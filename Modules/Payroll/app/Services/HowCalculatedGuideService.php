@@ -27,14 +27,22 @@ final class HowCalculatedGuideService
     private const EXAMPLE_LATE_MINUTES = 30;
 
     /**
+     * @param  array{
+     *   basic?: string,
+     *   working_days?: string,
+     *   expected_days?: string,
+     *   ot_hours?: string,
+     *   late_minutes?: int|string,
+     *   extra_days?: string
+     * }  $examples
      * @return array{
      *   as_of: string,
-     *   common: list<string>,
-     *   categories: list<array{code: string, name: string, method: string, lines: list<string>}>,
+     *   common: list<array{label: string, example: string}>,
+     *   categories: list<array{code: string, name: string, method: string, lines: list<array{label: string, example: string}>}>,
      *   missing: list<string>
      * }
      */
-    public function build(Company $company, ?string $asOf = null): array
+    public function build(Company $company, ?string $asOf = null, array $examples = []): array
     {
         $day = $asOf !== null && $asOf !== ''
             ? CarbonImmutable::parse($asOf)->toDateString()
@@ -62,58 +70,78 @@ final class HowCalculatedGuideService
             $missing[] = 'No company pay settings.';
         }
 
-        $basic = self::EXAMPLE_BASIC;
-        $credited = self::EXAMPLE_CREDITED;
-        $expected = self::EXAMPLE_EXPECTED;
+        $basic = $this->exampleString($examples, 'basic', self::EXAMPLE_BASIC);
+        $credited = $this->exampleString($examples, 'working_days', self::EXAMPLE_CREDITED);
+        $expected = $this->exampleString($examples, 'expected_days', self::EXAMPLE_EXPECTED);
+        $otHours = $this->exampleString($examples, 'ot_hours', self::EXAMPLE_OT_HOURS);
+        $extraDays = $this->exampleString($examples, 'extra_days', self::EXAMPLE_EXTRA_DAYS);
+        $lateMinutes = max(0, (int) ($examples['late_minutes'] ?? self::EXAMPLE_LATE_MINUTES));
+
         $epfBase = Money::fromCents(Money::ratio(
-            Money::toCents($basic),
-            Money::toHundredths($credited),
-            Money::toHundredths($expected),
+            Money::toCents($this->money($basic)),
+            Money::toHundredths($this->money($credited)),
+            max(1, Money::toHundredths($this->days1($expected))),
         ));
 
         $common = [];
-        $common[] = $this->money($basic).' × '.$this->money($credited).' ÷ '.$this->days1($expected).' = '.$this->money($epfBase);
+        $common[] = $this->line(
+            'basic salary × working days ÷ expected days = net basic salary',
+            $this->money($basic).' × '.$this->money($credited).' ÷ '.$this->days1($expected).' = '.$this->money($epfBase),
+        );
 
         if ($epfEe !== null) {
-            $common[] = $this->money($this->percentOf($epfBase, $epfEe))
-                .' on EPF base '.$this->money($epfBase)
-                .' (EPF employee '.$this->money($epfEe).'%)';
+            $amount = $this->percentOf($epfBase, $epfEe);
+            $common[] = $this->line(
+                'EPF employee % × EPF base = EPF employee',
+                $this->money($epfEe).'% × '.$this->money($epfBase).' = '.$this->money($amount),
+            );
         }
         if ($epfEr !== null) {
-            $common[] = $this->money($this->percentOf($epfBase, $epfEr))
-                .' on EPF base '.$this->money($epfBase)
-                .' (EPF employer '.$this->money($epfEr).'%)';
+            $amount = $this->percentOf($epfBase, $epfEr);
+            $common[] = $this->line(
+                'EPF employer % × EPF base = EPF employer',
+                $this->money($epfEr).'% × '.$this->money($epfBase).' = '.$this->money($amount),
+            );
         }
         if ($etf !== null) {
-            $common[] = $this->money($this->percentOf($epfBase, $etf))
-                .' on EPF base '.$this->money($epfBase)
-                .' (ETF '.$this->money($etf).'%)';
+            $amount = $this->percentOf($epfBase, $etf);
+            $common[] = $this->line(
+                'ETF % × EPF base = ETF',
+                $this->money($etf).'% × '.$this->money($epfBase).' = '.$this->money($amount),
+            );
         }
 
         if ($settings !== null) {
             $otRate = Money::fromCents(Money::ratio(
-                Money::toCents($basic) * Money::toCents((string) $settings->ot_multiplier),
+                Money::toCents($this->money($basic)) * Money::toCents((string) $settings->ot_multiplier),
                 1,
                 (int) $settings->hours_per_month * 100,
             ));
             $otAmount = Money::fromCents(Money::ratio(
                 Money::toCents($otRate),
-                Money::toHundredths(self::EXAMPLE_OT_HOURS),
+                Money::toHundredths($this->money($otHours)),
                 100,
             ));
-            $common[] = $this->money($basic).' × '.$this->money((string) $settings->ot_multiplier)
-                .' ÷ '.(string) $settings->hours_per_month.' = '.$this->money($otRate).' OT rate';
-            $common[] = $this->money($otRate).' × '.$this->money(self::EXAMPLE_OT_HOURS)
-                .' hours = '.$this->money($otAmount);
+            $common[] = $this->line(
+                'basic salary × OT multiplier ÷ hours per month = OT rate',
+                $this->money($basic).' × '.$this->money((string) $settings->ot_multiplier)
+                    .' ÷ '.(string) $settings->hours_per_month.' = '.$this->money($otRate),
+            );
+            $common[] = $this->line(
+                'OT rate × OT hours = OT amount',
+                $this->money($otRate).' × '.$this->money($otHours).' = '.$this->money($otAmount),
+            );
 
             $lateDivisor = max(1, (int) $settings->late_divisor);
             $lateAmount = Money::fromCents(Money::ratio(
-                Money::toCents($basic),
-                self::EXAMPLE_LATE_MINUTES,
+                Money::toCents($this->money($basic)),
+                $lateMinutes,
                 $lateDivisor,
             ));
-            $common[] = self::EXAMPLE_LATE_MINUTES.' chargeable late minutes on basic '.$this->money($basic)
-                .' ÷ '.$lateDivisor.' = '.$this->money($lateAmount);
+            $common[] = $this->line(
+                'late minutes × basic salary ÷ late divisor = late deduction',
+                $lateMinutes.' × '.$this->money($basic).' ÷ '.$lateDivisor.' = '.$this->money($lateAmount),
+            );
         }
 
         $categories = [];
@@ -141,6 +169,7 @@ final class HowCalculatedGuideService
                         : ExtraDayMethod::from((string) $rule->extra_day_method),
                     $basic,
                     $expected,
+                    $extraDays,
                     $settings,
                 ),
             ];
@@ -152,7 +181,12 @@ final class HowCalculatedGuideService
                     'code' => (string) $category->code,
                     'name' => (string) $category->name,
                     'method' => 'Not set',
-                    'lines' => ['No extra-day method for this category.'],
+                    'lines' => [
+                        $this->line(
+                            'extra day method',
+                            'No extra-day method for this category.',
+                        ),
+                    ],
                 ];
             }
         }
@@ -165,17 +199,23 @@ final class HowCalculatedGuideService
         ];
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<array{label: string, example: string}>
+     */
     private function categoryLines(
         ExtraDayMethod $method,
         string $basic,
         string $expected,
+        string $extra,
         ?CompanyPaySetting $settings,
     ): array {
-        $extra = self::EXAMPLE_EXTRA_DAYS;
-
         if ($settings === null) {
-            return ['Set company pay settings to see the worked example.'];
+            return [
+                $this->line(
+                    'extra day pay',
+                    'Set company pay settings to see the worked example.',
+                ),
+            ];
         }
 
         $mult = (string) $settings->ot_multiplier;
@@ -184,28 +224,54 @@ final class HowCalculatedGuideService
 
         if ($method === ExtraDayMethod::HOURLY) {
             $amount = Money::fromCents(Money::ratio(
-                Money::toCents($basic) * $hoursDay * Money::toHundredths($extra) * Money::toCents($mult),
+                Money::toCents($this->money($basic)) * $hoursDay * Money::toHundredths($this->money($extra)) * Money::toCents($mult),
                 1,
                 $hoursMonth * 100 * 100,
             ));
 
             return [
-                $this->money($basic).' × '.$this->money($mult).' × '.$hoursDay
-                    .' × '.$this->money($extra).' ÷ '.$hoursMonth.' = '.$this->money($amount)
-                    .' (hourly extra day)',
+                $this->line(
+                    'basic salary × OT multiplier × hours per day × extra days ÷ hours per month = extra day pay',
+                    $this->money($basic).' × '.$this->money($mult).' × '.$hoursDay
+                        .' × '.$this->money($extra).' ÷ '.$hoursMonth.' = '.$this->money($amount),
+                ),
             ];
         }
 
         $amount = Money::fromCents(Money::ratio(
-            Money::toCents($basic) * Money::toHundredths($extra) * Money::toCents($mult),
+            Money::toCents($this->money($basic)) * Money::toHundredths($this->money($extra)) * Money::toCents($mult),
             1,
-            Money::toHundredths($expected) * 100,
+            max(1, Money::toHundredths($this->days1($expected))) * 100,
         ));
 
         return [
-            $this->money($basic).' × '.$this->money($mult).' × '.$this->money($extra)
-                .' ÷ '.$this->days1($expected).' = '.$this->money($amount)
-                .' (daily extra day)',
+            $this->line(
+                'basic salary × OT multiplier × extra days ÷ expected days = extra day pay',
+                $this->money($basic).' × '.$this->money($mult).' × '.$this->money($extra)
+                    .' ÷ '.$this->days1($expected).' = '.$this->money($amount),
+            ),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $examples
+     */
+    private function exampleString(array $examples, string $key, string $fallback): string
+    {
+        $value = $examples[$key] ?? null;
+        if (! is_string($value) || trim($value) === '' || ! is_numeric($value)) {
+            return $fallback;
+        }
+
+        return $value;
+    }
+
+    /** @return array{label: string, example: string} */
+    private function line(string $label, string $example): array
+    {
+        return [
+            'label' => $label,
+            'example' => $example,
         ];
     }
 

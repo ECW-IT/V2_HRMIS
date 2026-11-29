@@ -44,9 +44,30 @@ class HowCalculatedScreenTest extends TestCase
 
         Livewire::test(HowCalculatedIndex::class)
             ->assertSee('How calculated')
+            ->assertSee('basic salary × working days ÷ expected days = net basic salary')
             ->assertSee('45000.00 × 24.00 ÷ 25.0 = 43200.00')
-            ->assertSee('on EPF base 43200.00')
+            ->assertSee('EPF employee % × EPF base = EPF employee')
+            ->assertSee('8.00% × 43200.00 = 3456.00')
             ->assertSee('HCAT')
-            ->assertSee('DAILY');
+            ->assertSee('DAILY')
+            ->assertSee('basic salary × OT multiplier × extra days ÷ expected days = extra day pay');
+    }
+
+    public function test_editable_examples_recalculate_formulas(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(PayRuleSeeder::class);
+        $company = $this->company();
+        $this->seed(PayRuleSeeder::class);
+
+        $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(HowCalculatedIndex::class)
+            ->set('basicSalary', '50000.00')
+            ->set('workingDays', '20.00')
+            ->set('expectedDays', '25.0')
+            ->assertSee('50000.00 × 20.00 ÷ 25.0 = 40000.00')
+            ->assertSee('8.00% × 40000.00 = 3200.00');
     }
 }
