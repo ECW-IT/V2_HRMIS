@@ -14,6 +14,7 @@ use Modules\Payroll\Livewire\CategoryPayRulesIndex;
 use Modules\Payroll\Livewire\CompanyPaySettingsIndex;
 use Modules\Payroll\Livewire\CompensationIndex;
 use Modules\Payroll\Livewire\EmployeeCompensationPanel;
+use Modules\Payroll\Livewire\HowCalculatedIndex;
 use Modules\Payroll\Livewire\LoansIndex;
 use Modules\Payroll\Livewire\LoanTypesIndex;
 use Modules\Payroll\Livewire\PayComponentsIndex;
@@ -66,6 +67,7 @@ class PayrollServiceProvider extends ModuleServiceProvider
         Livewire::component('payroll.attendance-tiers-index', AttendanceTiersIndex::class);
         Livewire::component('payroll.category-pay-rules-index', CategoryPayRulesIndex::class);
         Livewire::component('payroll.company-pay-settings-index', CompanyPaySettingsIndex::class);
+        Livewire::component('payroll.how-calculated-index', HowCalculatedIndex::class);
         Livewire::component('payroll.loans-index', LoansIndex::class);
         Livewire::component('payroll.salary-advances-index', SalaryAdvancesIndex::class);
         Livewire::component('payroll.pay-entries-index', PayEntriesIndex::class);

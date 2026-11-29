@@ -36,6 +36,7 @@ final class PayrollNav
             $items[] = self::item('📶', 'Attendance tiers', 'payroll.attendance-tiers', 'attendance-tiers', $active);
             $items[] = self::item('🎖️', 'Category pay rules', 'payroll.category-pay-rules', 'category-pay-rules', $active);
             $items[] = self::item('⚙️', 'Company pay settings', 'payroll.company-pay-settings', 'company-pay-settings', $active);
+            $items[] = self::item('➗', 'How calculated', 'payroll.how-calculated', 'how-calculated', $active);
         }
 
         if ($user?->can('loan.manage')) {

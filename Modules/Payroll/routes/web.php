@@ -6,6 +6,7 @@ use Modules\Payroll\Livewire\AttendanceTiersIndex;
 use Modules\Payroll\Livewire\CategoryPayRulesIndex;
 use Modules\Payroll\Livewire\CompanyPaySettingsIndex;
 use Modules\Payroll\Livewire\CompensationIndex;
+use Modules\Payroll\Livewire\HowCalculatedIndex;
 use Modules\Payroll\Livewire\LoansIndex;
 use Modules\Payroll\Livewire\LoanTypesIndex;
 use Modules\Payroll\Livewire\PayComponentsIndex;
@@ -30,6 +31,7 @@ Route::middleware(['auth', 'password.changed', 'can:payroll.view'])->group(funct
     Route::get('/payroll/attendance-tiers', AttendanceTiersIndex::class)->name('payroll.attendance-tiers');
     Route::get('/payroll/category-pay-rules', CategoryPayRulesIndex::class)->name('payroll.category-pay-rules');
     Route::get('/payroll/company-pay-settings', CompanyPaySettingsIndex::class)->name('payroll.company-pay-settings');
+    Route::get('/payroll/how-calculated', HowCalculatedIndex::class)->name('payroll.how-calculated');
 });
 
 Route::middleware(['auth', 'password.changed', 'can:loan.manage'])
