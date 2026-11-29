@@ -1,9 +1,9 @@
-<div class="space-y-4">
+<div class="space-y-3">
     @include('corehr::partials.action-feedback')
 
-    <div class="rounded bg-white p-5 shadow">
-        <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Photo</h3>
-        <div class="flex flex-wrap items-center gap-4">
+    <div class="rounded bg-white p-3 shadow">
+        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Photo</h3>
+        <div class="flex flex-wrap items-center gap-3">
             <div wire:key="person-photo-{{ $person->photo_path ?? 'none' }}-{{ $photo ? 'pending' : 'saved' }}">
                 @if($photo)
                     <img src="{{ $photo->temporaryUrl() }}" alt="Selected photo preview"
@@ -36,8 +36,8 @@
         </div>
     </div>
 
-    <div class="rounded bg-white p-5 shadow">
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+    <div class="rounded bg-white p-3 shadow">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div class="rounded border bg-gray-50 px-3 py-2 text-sm text-gray-700">
                 <span class="mb-1 block text-xs text-gray-500">NIC</span>
                 <span class="font-mono text-xs">{{ $person->nic ?: '—' }}</span>
@@ -201,7 +201,7 @@
             @if($canEdit && $showContactForm)
                 <div class="rounded border bg-gray-50 p-3">
                     <p class="mb-3 text-xs font-medium text-gray-600">{{ $editingContactId ? 'Edit contact' : 'Add contact' }}</p>
-                    <div class="grid grid-cols-1 items-end gap-4 md:grid-cols-2">
+                    <div class="grid grid-cols-1 items-end gap-3 md:grid-cols-2">
                         <div>
                             <label class="mb-1 block text-xs font-medium text-gray-600">Type</label>
                             <select wire:model="newContactType" class="w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
@@ -237,14 +237,14 @@
     @endif
 
     <div class="overflow-x-auto rounded bg-white shadow">
-        <div class="flex items-center justify-between border-b px-5 py-3">
+        <div class="flex items-center justify-between border-b px-3 py-2">
             <h3 class="text-sm font-semibold text-gray-700">Emergency contacts</h3>
             @if($canEdit)
                 <button type="button" wire:click="openAddEmergency" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Add emergency contact</button>
             @endif
         </div>
         <table class="w-full table-compact text-sm">
-            <thead class="border-b bg-gray-50">
+            <thead class="erp-thead border-b">
                 <tr>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Name</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Relationship</th>
@@ -277,14 +277,14 @@
     </div>
 
     <div class="overflow-x-auto rounded bg-white shadow">
-        <div class="flex items-center justify-between border-b px-5 py-3">
+        <div class="flex items-center justify-between border-b px-3 py-2">
             <h3 class="text-sm font-semibold text-gray-700">Dependents</h3>
             @if($canEdit)
                 <button type="button" wire:click="openAddDependent" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Add dependent</button>
             @endif
         </div>
         <table class="w-full table-compact text-sm">
-            <thead class="border-b bg-gray-50">
+            <thead class="erp-thead border-b">
                 <tr>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Name</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Relationship</th>
@@ -315,14 +315,14 @@
     </div>
 
     <div class="overflow-x-auto rounded bg-white shadow">
-        <div class="flex items-center justify-between border-b px-5 py-3">
+        <div class="flex items-center justify-between border-b px-3 py-2">
             <h3 class="text-sm font-semibold text-gray-700">Qualifications</h3>
             @if($canEdit)
                 <button type="button" wire:click="openAddQualification" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Add qualification</button>
             @endif
         </div>
         <table class="w-full table-compact text-sm">
-            <thead class="border-b bg-gray-50">
+            <thead class="erp-thead border-b">
                 <tr>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Title</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Type</th>
@@ -355,14 +355,14 @@
     </div>
 
     <div class="overflow-x-auto rounded bg-white shadow">
-        <div class="flex items-center justify-between border-b px-5 py-3">
+        <div class="flex items-center justify-between border-b px-3 py-2">
             <h3 class="text-sm font-semibold text-gray-700">Experience</h3>
             @if($canEdit)
                 <button type="button" wire:click="openAddExperience" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Add experience</button>
             @endif
         </div>
         <table class="w-full table-compact text-sm">
-            <thead class="border-b bg-gray-50">
+            <thead class="erp-thead border-b">
                 <tr>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Job title</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Employer</th>

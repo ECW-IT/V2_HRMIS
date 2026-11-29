@@ -222,7 +222,15 @@ class EmployeesIndex extends Component
             return;
         }
 
-        $company = Company::query()->findOrFail($companyId);
+        $company = Company::query()->find($companyId);
+        if ($company === null) {
+            session()->forget('company_id');
+            $this->hireImportErrors = ['Select a company in the header first.'];
+            $this->hireImportMessage = '';
+
+            return;
+        }
+
         $result = $hireService->process($company, $import->rows);
 
         $this->hireImportErrors = $result['errors'];
@@ -300,7 +308,16 @@ class EmployeesIndex extends Component
             return;
         }
 
-        $company = Company::query()->findOrFail($companyId);
+        $company = Company::query()->find($companyId);
+        if ($company === null) {
+            session()->forget('company_id');
+            $this->payrollImportErrors = ['Select a company in the header first.'];
+            $this->payrollImportWarnings = [];
+            $this->payrollImportMessage = '';
+
+            return;
+        }
+
         $result = $payrollService->process($company, $import->rows, $this->payrollEffectiveFrom);
 
         $this->payrollImportErrors = $result['errors'];
@@ -374,7 +391,15 @@ class EmployeesIndex extends Component
             return;
         }
 
-        $company = Company::query()->findOrFail($companyId);
+        $company = Company::query()->find($companyId);
+        if ($company === null) {
+            session()->forget('company_id');
+            $this->fingerprintImportErrors = ['Select a company in the header first.'];
+            $this->fingerprintImportMessage = '';
+
+            return;
+        }
+
         $result = $enrolService->process($company, $import->rows);
 
         $this->fingerprintImportErrors = $result['errors'];

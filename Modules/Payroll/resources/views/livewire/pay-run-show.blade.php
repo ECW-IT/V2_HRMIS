@@ -66,7 +66,7 @@
 
     <div class="mb-4 overflow-x-auto rounded bg-white shadow">
         <table class="min-w-full text-sm">
-            <thead class="text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead class="erp-thead text-left text-xs uppercase tracking-wide">
                 <tr>
                     <th class="px-3 py-2">Employee</th>
                     <th class="px-3 py-2">Name</th>
@@ -104,15 +104,26 @@
                     @if ($selectedEmployeeId === $employee->id)
                         <tr class="border-t bg-slate-50" wire:key="pay-run-lines-{{ $employee->id }}">
                             <td colspan="8" class="px-3 py-2">
+                                @php
+                                    $otHours = number_format(((int) $employee->ot_minutes) / 60, 2, '.', '');
+                                @endphp
+                                <div class="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                                    <span>Expected days {{ $employee->expected_days }}</span>
+                                    <span>Credited days {{ $employee->credited_days }}</span>
+                                    <span>No-pay days {{ $employee->nopay_days }}</span>
+                                    <span>Late minutes {{ $employee->late_minutes_chargeable }}</span>
+                                    <span>OT hours {{ $otHours }}</span>
+                                </div>
                                 <table class="min-w-full text-sm">
-                                    <thead class="text-left text-xs uppercase tracking-wide text-slate-500">
+                                    <thead class="erp-thead text-left text-xs uppercase tracking-wide">
                                         <tr>
                                             <th class="py-1 pr-3">Code</th>
                                             <th class="py-1 pr-3">Kind</th>
                                             <th class="py-1 pr-3">Sheet</th>
                                             <th class="py-1 pr-3">Quantity</th>
                                             <th class="py-1 pr-3">Rate</th>
-                                            <th class="py-1">Amount</th>
+                                            <th class="py-1 pr-3">Amount</th>
+                                            <th class="py-1">How calculated</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -123,11 +134,12 @@
                                                 <td class="py-1 pr-3">{{ $line->sheet }}</td>
                                                 <td class="py-1 pr-3">{{ $line->quantity }}</td>
                                                 <td class="py-1 pr-3">{{ $line->rate }}</td>
-                                                <td class="py-1">{{ $line->amount }}</td>
+                                                <td class="py-1 pr-3">{{ $line->amount }}</td>
+                                                <td class="py-1 text-slate-600">{{ $explainer->explain($employee, $line) }}</td>
                                             </tr>
                                         @empty
                                             <tr>
-                                                <td colspan="6" class="py-2 text-slate-500">No lines.</td>
+                                                <td colspan="7" class="py-2 text-slate-500">No lines.</td>
                                             </tr>
                                         @endforelse
                                     </tbody>
@@ -181,7 +193,7 @@
 
             @if ($run->overrides->isNotEmpty())
                 <table class="mt-4 min-w-full text-sm">
-                    <thead class="text-left text-xs uppercase tracking-wide text-slate-500">
+                    <thead class="erp-thead text-left text-xs uppercase tracking-wide">
                         <tr>
                             <th class="py-1 pr-3">Employee</th>
                             <th class="py-1 pr-3">Component</th>

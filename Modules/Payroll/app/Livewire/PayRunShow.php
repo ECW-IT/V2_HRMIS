@@ -16,6 +16,7 @@ use Modules\Payroll\Models\PayRun;
 use Modules\Payroll\Models\PayRunOverride;
 use Modules\Payroll\Services\PayRunOverrideService;
 use Modules\Payroll\Services\PayRunService;
+use Modules\Payroll\Support\PayLineExplainer;
 use Modules\Payroll\Support\PayrollNav;
 
 class PayRunShow extends Component
@@ -227,6 +228,7 @@ class PayRunShow extends Component
         return view('payroll::livewire.pay-run-show', [
             'run' => $run,
             'components' => PayComponent::query()->where('is_active', true)->orderBy('code')->get(),
+            'explainer' => app(PayLineExplainer::class),
             'canManage' => $user?->can('payrun.manage') ?? false,
             'canApprove' => $user?->can('payrun.approve') ?? false,
             'canLock' => $user?->can('payrun.lock') ?? false,

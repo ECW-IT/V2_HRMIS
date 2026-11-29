@@ -2,7 +2,7 @@
     $input = 'w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500';
 @endphp
 
-<div class="mb-6 space-y-4">
+<div class="mb-3 space-y-3">
     @if ($notice)
         <div class="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{{ $notice }}</div>
     @endif
@@ -40,7 +40,7 @@
     <div class="overflow-hidden rounded border bg-white">
         <div class="border-b bg-gray-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500">History</div>
         <table class="min-w-full text-sm">
-            <thead class="text-left text-xs text-gray-500">
+            <thead class="erp-thead text-left text-xs">
                 <tr>
                     <th class="px-3 py-2">From</th>
                     <th class="px-3 py-2">Basic</th>
@@ -76,9 +76,9 @@
         <div class="overflow-hidden rounded border bg-white">
             <div class="border-b bg-gray-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{{ $section['label'] }}</div>
             <table class="min-w-full text-sm">
-                <thead class="text-left text-xs text-gray-500">
+                <thead class="erp-thead text-left text-xs">
                     <tr>
-                        <th class="px-3 py-2">Code</th>
+                        <th class="px-3 py-2">Name</th>
                         <th class="px-3 py-2">Amount</th>
                         <th class="px-3 py-2">From</th>
                         <th class="px-3 py-2">To</th>
@@ -90,7 +90,7 @@
                 <tbody>
                     @forelse ($section['rows'] as $row)
                         <tr class="border-t">
-                            <td class="px-3 py-2 font-medium">{{ $row->payComponent?->code }}</td>
+                            <td class="px-3 py-2 font-medium">{{ $row->payComponent?->name }}</td>
                             <td class="px-3 py-2">{{ $row->amount }}</td>
                             <td class="px-3 py-2">{{ $row->effective_from->toDateString() }}</td>
                             <td class="px-3 py-2">{{ $row->effective_to?->toDateString() ?? 'Open' }}</td>
@@ -118,7 +118,7 @@
     @endif
 
     @if ($showCompensationForm)
-        <div class="rounded border bg-white p-4">
+        <div class="rounded border bg-white p-3">
             @if ($formError)
                 <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
             @endif
@@ -165,7 +165,7 @@
     @endif
 
     @if ($showComponentForm)
-        <div class="rounded border bg-white p-4">
+        <div class="rounded border bg-white p-3">
             @if ($formError)
                 <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
             @endif

@@ -11,7 +11,7 @@
     <div class="overflow-x-auto rounded bg-white shadow">
         <div class="border-b px-5 py-3 text-sm font-semibold text-gray-700">Requests</div>
         <table class="w-full table-compact text-sm">
-            <thead class="border-b bg-gray-50">
+            <thead class="erp-thead border-b">
                 <tr>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Date</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Type</th>
@@ -41,7 +41,7 @@
                 <p class="text-sm text-gray-700">Balance {{ $line['balance'] }}</p>
             </div>
             <table class="w-full table-compact text-sm">
-                <thead class="border-b bg-gray-50">
+                <thead class="erp-thead border-b">
                     <tr>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Entry</th>
                         <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Days</th>

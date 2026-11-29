@@ -70,7 +70,7 @@
                     <p class="text-xs text-slate-400">No field changes recorded.</p>
                 @else
                     <table class="min-w-full text-left text-xs">
-                        <thead class="text-slate-500">
+                        <thead class="erp-thead">
                             <tr>
                                 <th class="py-1 pr-3 font-medium">Field</th>
                                 <th class="py-1 pr-3 font-medium">Old</th>

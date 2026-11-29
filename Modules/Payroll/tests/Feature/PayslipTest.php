@@ -35,15 +35,18 @@ class PayslipTest extends TestCase
         $earnings = collect($data['earnings'])->keyBy('code');
         $this->assertSame('57600.00', $earnings['BASIC']['amount']);
         $this->assertSame('24.00', $earnings['BASIC']['quantity']);
+        $this->assertSame('60000.00 × 24.00 ÷ 25.0 = 57600.00', $earnings['BASIC']['explanation']);
         $this->assertSame('3750.00', $earnings['OT']['amount']);
         $this->assertSame('10.00', $earnings['OT']['quantity']);
         $this->assertSame('375.00', $earnings['OT']['rate']);
+        $this->assertSame('375.00 × 10.00 hours = 3750.00', $earnings['OT']['explanation']);
         $this->assertSame('4000.00', $earnings['ATT_ALLOW']['amount']);
         $this->assertSame('9600.00', $earnings['PERF']['amount']);
         $this->assertSame('5000.00', $earnings['FUEL']['amount']);
 
         $deductions = collect($data['deductions'])->keyBy('code');
         $this->assertSame('125.00', $deductions['LATE']['amount']);
+        $this->assertSame('30 chargeable late minutes on basic 60000.00 = 125.00', $deductions['LATE']['explanation']);
         $this->assertSame('4608.00', $deductions['EPF_EE']['amount']);
         $this->assertSame('10000.00', $deductions['ADVANCE']['amount']);
         $this->assertSame('5000.00', $deductions['LOAN']['amount']);

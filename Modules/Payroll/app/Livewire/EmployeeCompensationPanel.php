@@ -265,7 +265,7 @@ class EmployeeCompensationPanel extends Component
         $toOptions = fn ($rows) => $rows
             ->map(fn (PayComponent $component) => [
                 'id' => $component->code,
-                'label' => $component->code.' — '.$component->name,
+                'label' => $component->name,
             ])
             ->values()
             ->all();

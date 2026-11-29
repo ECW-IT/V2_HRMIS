@@ -15,7 +15,7 @@
 
     <div class="overflow-x-auto rounded bg-white shadow">
         <table class="min-w-full text-sm">
-            <thead class="text-left text-xs uppercase tracking-wide text-slate-500">
+            <thead class="erp-thead text-left text-xs uppercase tracking-wide">
                 <tr>
                     <th class="px-3 py-2">Period</th>
                     <th class="px-3 py-2">Status</th>

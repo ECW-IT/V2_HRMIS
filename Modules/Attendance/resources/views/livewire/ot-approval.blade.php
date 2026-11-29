@@ -37,7 +37,7 @@
 
     <div class="overflow-x-auto rounded bg-white shadow">
         <table class="w-full table-compact text-sm">
-            <thead class="border-b bg-gray-50">
+            <thead class="erp-thead border-b">
                 <tr>
                     <th class="px-3 py-2">
                         <input type="checkbox" aria-label="Select all" wire:click="toggleAll" @checked($allSelected) @disabled($rows->isEmpty()) />

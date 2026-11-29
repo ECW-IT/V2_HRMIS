@@ -133,7 +133,7 @@
         <div class="rounded bg-white p-5 shadow md:col-span-2">
             <h3 class="mb-3 border-b pb-2 text-sm font-semibold text-gray-700">Other employments</h3>
             <table class="w-full table-compact text-sm">
-                <thead class="border-b bg-gray-50">
+                <thead class="erp-thead border-b">
                     <tr>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Company</th>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Employee no.</th>

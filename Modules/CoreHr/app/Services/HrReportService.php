@@ -2,6 +2,7 @@
 
 namespace Modules\CoreHr\Services;
 
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Enums\EventType;
@@ -18,6 +19,7 @@ use RuntimeException;
 final class HrReportService
 {
     public const TYPES = [
+        'detail' => 'Employee Detail Report',
         'summary' => 'Employee Summary Sheet',
         'active' => 'Active Employees',
         'inactive' => 'Inactive Employees',
@@ -38,7 +40,11 @@ final class HrReportService
      *   date_to?: string|null,
      *   month?: string|null,
      *   leave_mode?: string|null,
-     *   leave_date?: string|null
+     *   leave_date?: string|null,
+     *   status?: string|null,
+     *   org_unit_id?: int|null,
+     *   selected_columns?: list<string>,
+     *   user?: User|null
      * }  $filters
      * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
      */
@@ -49,6 +55,7 @@ final class HrReportService
         }
 
         return match ($type) {
+            'detail' => $this->detail($company, $filters),
             'summary' => $this->summary($company, (int) ($filters['employment_id'] ?? 0)),
             'active' => $this->statusList($company, EmploymentStatus::ACTIVE),
             'inactive' => $this->statusList($company, EmploymentStatus::SUSPENDED),
@@ -62,6 +69,30 @@ final class HrReportService
             'leave' => $this->leave($company, $filters),
             default => throw new RuntimeException('Unknown report type.'),
         };
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    private function detail(Company $company, array $filters): array
+    {
+        $user = $filters['user'] ?? null;
+        if (! $user instanceof User) {
+            throw new RuntimeException('Authentication required.');
+        }
+
+        $selected = $filters['selected_columns'] ?? [];
+        if (! is_array($selected)) {
+            $selected = [];
+        }
+
+        return app(EmployeeDetailReportService::class)->run(
+            $company,
+            $filters,
+            array_values(array_filter($selected, fn ($k) => is_string($k) && $k !== '')),
+            $user,
+        );
     }
 
     /** @return array{title: string, headings: list<string>, rows: list<list<string|null>>} */

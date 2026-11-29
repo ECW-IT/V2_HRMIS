@@ -4,9 +4,9 @@ namespace Modules\Organisation\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
-use Modules\Organisation\Exceptions\DuplicateLevel;
 use Modules\Organisation\Exceptions\DuplicateName;
 use Modules\Organisation\Exceptions\InvalidCategoryBreak;
+use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Services\EmployeeCategoryService;
 use Tests\TestCase;
 
@@ -26,11 +26,41 @@ class EmployeeCategoryServiceTest extends TestCase
         app(EmployeeCategoryService::class)->create(['code' => 'FAC2', 'name' => ' factory ', 'level' => 2]);
     }
 
-    public function test_category_level_must_be_unique(): void
+    public function test_creating_at_an_existing_level_shifts_the_others_up(): void
     {
-        app(EmployeeCategoryService::class)->create(['code' => 'FAC', 'name' => 'Factory', 'level' => 1]);
-        $this->expectException(DuplicateLevel::class);
-        app(EmployeeCategoryService::class)->create(['code' => 'OFF', 'name' => 'Office', 'level' => 1]);
+        $svc = app(EmployeeCategoryService::class);
+        $svc->create(['code' => 'FAC', 'name' => 'Factory', 'level' => 1]);
+        $svc->create(['code' => 'OFF', 'name' => 'Office', 'level' => 2]);
+
+        $svc->create(['code' => 'EXE', 'name' => 'Executive', 'level' => 1]);
+
+        $this->assertSame(
+            ['EXE' => 1, 'FAC' => 2, 'OFF' => 3],
+            EmployeeCategory::query()->orderBy('level')->pluck('level', 'code')->all(),
+        );
+    }
+
+    public function test_moving_a_category_level_shifts_neighbours(): void
+    {
+        $svc = app(EmployeeCategoryService::class);
+        $a = $svc->create(['code' => 'A', 'name' => 'Alpha', 'level' => 1]);
+        $svc->create(['code' => 'B', 'name' => 'Bravo', 'level' => 2]);
+        $svc->create(['code' => 'C', 'name' => 'Charlie', 'level' => 3]);
+        $d = $svc->create(['code' => 'D', 'name' => 'Delta', 'level' => 4]);
+
+        $svc->update($d, ['level' => 2]);
+
+        $this->assertSame(
+            ['A' => 1, 'D' => 2, 'B' => 3, 'C' => 4],
+            EmployeeCategory::query()->orderBy('level')->pluck('level', 'code')->all(),
+        );
+
+        $svc->update($a->fresh(), ['level' => 3]);
+
+        $this->assertSame(
+            ['D' => 1, 'B' => 2, 'A' => 3, 'C' => 4],
+            EmployeeCategory::query()->orderBy('level')->pluck('level', 'code')->all(),
+        );
     }
 
     public function test_renaming_a_category_to_an_existing_name_is_refused(): void

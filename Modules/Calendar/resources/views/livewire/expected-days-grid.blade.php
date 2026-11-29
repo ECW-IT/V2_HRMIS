@@ -35,7 +35,7 @@
 
         <div class="overflow-x-auto rounded border bg-white">
             <table class="min-w-full text-left text-sm">
-                <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                <thead class="erp-thead text-xs uppercase">
                     <tr>
                         <th class="sticky left-0 bg-slate-50 px-3 py-2">Category</th>
                         @foreach ($periodColumns as $period)

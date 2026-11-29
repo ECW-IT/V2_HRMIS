@@ -60,7 +60,7 @@
                 <div class="mb-4 overflow-x-auto rounded border">
                     <p class="border-b bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-600">Past employments</p>
                     <table class="min-w-full text-xs">
-                        <thead class="text-left text-gray-500">
+                        <thead class="erp-thead text-left">
                             <tr>
                                 <th class="px-3 py-1.5">Company</th>
                                 <th class="px-3 py-1.5">Employee no.</th>
@@ -502,7 +502,7 @@
                                 :value="$row['code'] ?? ''"
                                 :options="$attachableEarningComponents->map(fn ($c) => [
                                     'id' => $c->code,
-                                    'label' => $c->code.' — '.$c->name,
+                                    'label' => $c->name,
                                 ])->values()"
                                 empty-label="Select"
                                 aria-label="Earning component"

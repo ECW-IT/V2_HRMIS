@@ -1,8 +1,8 @@
-<div class="space-y-4">
+<div class="space-y-3">
     @include('corehr::partials.action-feedback')
 
-    <div class="rounded bg-white p-5 shadow">
-        <div class="mb-4 flex items-center justify-between border-b pb-2">
+    <div class="rounded bg-white p-3 shadow">
+        <div class="mb-2 flex items-center justify-between border-b pb-1.5">
             <h3 class="text-sm font-semibold text-gray-700">Current account</h3>
             @can('employee.bank.manage')
                 @if(! $showForm)
@@ -36,10 +36,10 @@
     </div>
 
     @if($showForm)
-        <div class="rounded bg-white p-5 shadow">
-            <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Change bank account</h3>
+        <div class="rounded bg-white p-3 shadow">
+            <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Change bank account</h3>
 
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
                     <input wire:model="effectiveFrom" type="date"
@@ -89,7 +89,7 @@
                 @endif
             </div>
 
-            <div class="mt-5 flex justify-end gap-2">
+            <div class="mt-3 flex justify-end gap-2">
                 <button type="button" wire:click="closeForm" class="rounded border px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
                 <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save"
                     class="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">Save</button>
@@ -98,11 +98,11 @@
     @endif
 
     <div class="overflow-x-auto rounded bg-white shadow">
-        <div class="border-b px-5 py-3">
+        <div class="border-b px-3 py-2">
             <h3 class="text-sm font-semibold text-gray-700">History</h3>
         </div>
         <table class="w-full table-compact text-sm">
-            <thead class="border-b bg-gray-50">
+            <thead class="erp-thead border-b">
                 <tr>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">From</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">To</th>

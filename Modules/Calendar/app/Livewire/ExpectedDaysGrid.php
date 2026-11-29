@@ -155,7 +155,8 @@ class ExpectedDaysGrid extends Component
         $now = Carbon::now(config('app.timezone'))->startOfMonth();
         $columns = collect();
 
-        for ($offset = -2; $offset <= 3; $offset++) {
+        // Last 3 months through next 3 months (inclusive of the current month).
+        for ($offset = -3; $offset <= 3; $offset++) {
             $month = $now->copy()->addMonths($offset);
             $columns->push($periods->ensure($company, (int) $month->year, (int) $month->month));
         }

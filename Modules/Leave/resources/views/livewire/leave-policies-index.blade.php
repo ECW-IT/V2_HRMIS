@@ -17,7 +17,7 @@
 
     <div class="overflow-hidden rounded-lg border border-slate-200 bg-white">
         <table class="min-w-full divide-y divide-slate-200 text-sm">
-            <thead class="bg-slate-50 text-left text-slate-600">
+            <thead class="erp-thead text-left">
                 <tr>
                     <th class="px-3 py-2">Leave type</th>
                     <th class="px-3 py-2">Company</th>

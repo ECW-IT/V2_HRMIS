@@ -13,7 +13,7 @@
         <div class="mb-4 overflow-hidden rounded bg-white shadow">
             <div class="border-b bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">From {{ $from }}</div>
             <table class="min-w-full text-sm">
-                <thead class="text-left text-xs uppercase tracking-wide text-slate-500">
+                <thead class="erp-thead text-left text-xs uppercase tracking-wide">
                     <tr>
                         <th class="px-3 py-2">Sequence</th>
                         <th class="px-3 py-2">Width</th>

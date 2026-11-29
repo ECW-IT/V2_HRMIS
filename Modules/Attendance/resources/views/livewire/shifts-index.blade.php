@@ -17,7 +17,7 @@
 
     <div class="overflow-x-auto rounded border bg-white">
         <table class="min-w-full text-left text-sm">
-            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+            <thead class="erp-thead text-xs uppercase">
                 <tr>
                     <th class="px-3 py-2">Code</th>
                     <th class="px-3 py-2">Name</th>
@@ -144,7 +144,7 @@
                 @else
                     <div class="mt-4 overflow-x-auto rounded border">
                         <table class="min-w-full text-left text-sm">
-                            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                            <thead class="erp-thead text-xs uppercase">
                                 <tr>
                                     <th class="px-3 py-2">Employee no</th>
                                     <th class="px-3 py-2">Name</th>

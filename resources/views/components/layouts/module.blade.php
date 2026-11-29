@@ -6,7 +6,7 @@
 
 <x-layouts.app
     :title="$moduleName . ($title ? ' · ' . $title : '') ?: config('app.name')"
-    :lightNav="true"
+    :lightNav="false"
 >
     {{-- MODULE MENU: injected into the top bar --}}
     <x-slot:moduleMenu>
@@ -20,8 +20,8 @@
                             @click.outside="open = false"
                             class="flex items-center gap-1 rounded px-3 py-1 text-xs font-medium transition-colors
                                 {{ ($item['active'] ?? false)
-                                    ? 'bg-indigo-50 text-indigo-700'
-                                    : 'text-gray-600 hover:bg-gray-100 hover:text-gray-800' }}"
+                                    ? 'bg-white/15 text-white'
+                                    : 'text-white/80 hover:bg-white/10 hover:text-white' }}"
                         >
                             @isset($item['icon'])
                                 <span class="leading-none">{{ $item['icon'] }}</span>
@@ -46,7 +46,7 @@
                             @foreach($item['children'] as $child)
                                 <a
                                     href="{{ $child['route'] ?? '#' }}"
-                                    class="block px-3 py-1.5 text-xs text-gray-700 hover:bg-indigo-50 hover:text-indigo-700"
+                                    class="block px-3 py-1.5 text-xs text-gray-700 hover:bg-[var(--color-erp-accent-soft)] hover:text-[var(--color-erp-navbar)]"
                                     @click="open = false"
                                 >
                                     {{ $child['label'] }}
@@ -60,8 +60,8 @@
                         href="{{ $item['route'] ?? '#' }}"
                         class="flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium transition-colors
                             {{ ($item['active'] ?? false)
-                                ? 'bg-indigo-50 text-indigo-700'
-                                : 'text-gray-600 hover:bg-gray-100 hover:text-gray-800' }}"
+                                ? 'bg-white/15 text-white'
+                                : 'text-white/80 hover:bg-white/10 hover:text-white' }}"
                     >
                         @isset($item['icon'])
                             <span class="leading-none">{{ $item['icon'] }}</span>

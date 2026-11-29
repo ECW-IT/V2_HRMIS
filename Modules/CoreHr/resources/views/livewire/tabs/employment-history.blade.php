@@ -29,7 +29,7 @@
             <h3 class="text-sm font-semibold text-gray-700">Assignments</h3>
         </div>
         <table class="w-full table-compact text-sm">
-            <thead class="border-b bg-gray-50">
+            <thead class="erp-thead border-b">
                 <tr>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">From</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">To</th>

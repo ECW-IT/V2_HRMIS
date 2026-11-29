@@ -17,7 +17,7 @@
 
     <div class="overflow-hidden rounded border bg-white">
         <table class="table-compact min-w-full text-left">
-            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+            <thead class="erp-thead text-xs uppercase">
                 <tr>
                     <th class="px-3 py-2">Company</th>
                     <th class="px-3 py-2">Window</th>

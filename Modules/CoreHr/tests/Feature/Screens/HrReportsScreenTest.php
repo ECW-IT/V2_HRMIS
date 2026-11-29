@@ -212,4 +212,84 @@ class HrReportsScreenTest extends TestCase
             ->call('download');
         Excel::assertDownloaded('hr-report-leave.xlsx', fn (HrReportExport $export) => true);
     }
+
+    public function test_detail_report_shows_only_selected_columns(): void
+    {
+        $c = $this->company();
+        $e = $this->hired('2026-01-01', $c);
+        $this->loginAs('hr-manager', $c);
+        CompanyContext::set($c->id);
+
+        Livewire::test(HrReportsIndex::class)
+            ->set('reportType', 'detail')
+            ->set('selectedColumns', ['employee_no', 'name_with_initials', 'nic'])
+            ->call('runReport')
+            ->assertSet('error', null)
+            ->assertSet('headings', ['Employee no.', 'Name with initials', 'NIC'])
+            ->assertSee($e->employee_no);
+    }
+
+    public function test_detail_report_requires_at_least_one_column(): void
+    {
+        $c = $this->company();
+        $this->hired('2026-01-01', $c);
+        $this->loginAs('hr-manager', $c);
+        CompanyContext::set($c->id);
+
+        Livewire::test(HrReportsIndex::class)
+            ->set('reportType', 'detail')
+            ->set('selectedColumns', [])
+            ->call('runReport')
+            ->assertSet('error', 'Select at least one column.')
+            ->assertSet('reportTitle', '');
+    }
+
+    public function test_detail_report_hides_payroll_columns_without_permission(): void
+    {
+        $c = $this->company();
+        $this->hired('2026-01-01', $c);
+        $this->loginAs('hr-officer', $c);
+        CompanyContext::set($c->id);
+
+        $html = Livewire::test(HrReportsIndex::class)
+            ->set('reportType', 'detail')
+            ->html();
+
+        $this->assertStringContainsString('Employee (HRM)', $html);
+        $this->assertStringContainsString('Attendance', $html);
+        $this->assertStringContainsString('Leave', $html);
+        $this->assertStringNotContainsString('Basic salary', $html);
+        $this->assertStringNotContainsString('value="basic_salary"', $html);
+        $this->assertStringNotContainsString('value="account_no"', $html);
+    }
+
+    public function test_detail_report_requires_month_for_attendance_columns(): void
+    {
+        $c = $this->company();
+        $this->hired('2026-01-01', $c);
+        $this->loginAs('hr-manager', $c);
+        CompanyContext::set($c->id);
+
+        Livewire::test(HrReportsIndex::class)
+            ->set('reportType', 'detail')
+            ->set('selectedColumns', ['employee_no', 'worked_days'])
+            ->set('month', '')
+            ->call('runReport')
+            ->assertSet('error', 'Select a month (YYYY-MM) for attendance or leave columns.');
+    }
+
+    public function test_detail_report_excel_downloads_selected_columns(): void
+    {
+        $c = $this->company();
+        $this->hired('2026-01-01', $c);
+        $this->loginAs('hr-manager', $c);
+        CompanyContext::set($c->id);
+
+        Excel::fake();
+        Livewire::test(HrReportsIndex::class)
+            ->set('reportType', 'detail')
+            ->set('selectedColumns', ['employee_no', 'status'])
+            ->call('download');
+        Excel::assertDownloaded('hr-report-detail.xlsx', fn (HrReportExport $export) => true);
+    }
 }

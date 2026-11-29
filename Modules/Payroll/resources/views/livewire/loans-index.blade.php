@@ -52,7 +52,7 @@
                 </div>
                 @if ($loan->instalmentRows->isNotEmpty())
                     <table class="mt-3 min-w-full text-sm">
-                        <thead class="text-left text-xs uppercase tracking-wide text-slate-500">
+                        <thead class="erp-thead text-left text-xs uppercase tracking-wide">
                             <tr>
                                 <th class="py-1 pr-3">Due</th>
                                 <th class="py-1 pr-3">Amount</th>

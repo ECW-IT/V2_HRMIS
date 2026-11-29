@@ -82,7 +82,7 @@
 
             <div class="mb-4 overflow-hidden rounded border bg-white">
                 <table class="min-w-full text-left text-sm">
-                    <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                    <thead class="erp-thead text-xs uppercase">
                         <tr>
                             <th class="px-3 py-2"></th>
                             <th class="px-3 py-2">Employee</th>

@@ -28,6 +28,7 @@ All tokens are defined in `resources/css/app.css` inside `@theme { }`.
 |---|---|
 | `.popup` | Applies `border-radius: var(--radius-popup)` — use on every dropdown/modal |
 | `.table-compact` | 28 px rows, 13 px text — use on dense data tables |
+| `.erp-thead` | Soft cyan table header fill + navy `th` text — use on `<thead>` |
 | `.cell-editable` | Pointer cursor + ERP row-hover on hover — editable table cells |
 | `.cell-input` | Borderless full-width input inside an editable table cell |
 
@@ -53,7 +54,7 @@ This renders the full HTML document, fixed top navbar, and the page body slot.
 
 File: `resources/views/components/layouts/module.blade.php`
 
-Wraps `x-layouts.app` with `lightNav=true` and injects a module-specific nav into the top bar.
+Wraps `x-layouts.app` with the dark navy navbar (`lightNav=false`) and injects a module-specific nav into the top bar.
 
 **Props:**
 - `moduleName` (string) — e.g. `'Procurement'`, shown in the browser title
@@ -95,7 +96,7 @@ public function boot(): void
     'icon'   => '📋',           // emoji or null
     'label'  => 'Purchase Requests',
     'route'  => route('...'),   // resolved URL string, or '#' if not active
-    'active' => true,           // highlights this item in indigo
+    'active' => true,           // highlights this item on the dark navy bar
     // Optional: dropdown children
     'children' => [
         ['label' => 'Sub Item', 'route' => route('...')],
@@ -201,10 +202,10 @@ For cards with a header bar (title + action button):
 ```blade
 <div class="overflow-x-auto rounded bg-white shadow">
     <table class="w-full text-sm">
-        <thead class="border-b bg-gray-50">
+        <thead class="erp-thead border-b">
             <tr>
-                <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Column</th>
-                <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Amount</th>
+                <th class="px-3 py-2 text-left text-xs font-semibold">Column</th>
+                <th class="px-3 py-2 text-right text-xs font-semibold">Amount</th>
             </tr>
         </thead>
         <tbody class="divide-y">

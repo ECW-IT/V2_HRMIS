@@ -24,7 +24,7 @@
 
     <div class="overflow-hidden rounded border bg-white">
         <table class="min-w-full text-left text-sm">
-            <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+            <thead class="erp-thead text-xs uppercase">
                 <tr>
                     <th class="px-3 py-2">Name</th>
                     <th class="px-3 py-2">Email</th>

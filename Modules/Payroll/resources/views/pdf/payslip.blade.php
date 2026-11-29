@@ -51,7 +51,12 @@
         <tbody>
         @foreach ($p['earnings'] as $line)
             <tr>
-                <td>{{ $line['name'] }}</td>
+                <td>
+                    {{ $line['name'] }}
+                    @if (!empty($line['explanation']))
+                        <div class="muted">{{ $line['explanation'] }}</div>
+                    @endif
+                </td>
                 <td class="num">{{ $line['quantity'] }}</td>
                 <td class="num">{{ $line['rate'] }}</td>
                 <td class="num">{{ $line['amount'] }}</td>
@@ -66,7 +71,12 @@
         <tbody>
         @foreach ($p['deductions'] as $line)
             <tr>
-                <td>{{ $line['name'] }}</td>
+                <td>
+                    {{ $line['name'] }}
+                    @if (!empty($line['explanation']))
+                        <div class="muted">{{ $line['explanation'] }}</div>
+                    @endif
+                </td>
                 <td class="num">{{ $line['quantity'] }}</td>
                 <td class="num">{{ $line['rate'] }}</td>
                 <td class="num">{{ $line['amount'] }}</td>

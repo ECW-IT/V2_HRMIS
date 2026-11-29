@@ -18,6 +18,54 @@
             </select>
         </div>
 
+        @if ($reportType === 'detail')
+            <div class="md:col-span-3">
+                <div class="mb-2 flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-medium text-gray-600">Select columns</span>
+                    <button type="button" wire:click="selectAllColumns" class="rounded border px-2 py-0.5 text-xs">Select all</button>
+                    <button type="button" wire:click="deselectAllColumns" class="rounded border px-2 py-0.5 text-xs">Deselect all</button>
+                </div>
+                @foreach ($columnGroups as $group => $columns)
+                    @if ($columns !== [])
+                        <div class="mb-2 text-xs font-semibold text-slate-600">{{ $groupLabels[$group] ?? $group }}</div>
+                        <div class="mb-3 flex flex-wrap gap-2">
+                            @foreach ($columns as $key => $label)
+                                <label class="flex cursor-pointer items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100">
+                                    <input type="checkbox" wire:model.live="selectedColumns" value="{{ $key }}" class="rounded border">
+                                    {{ $label }}
+                                </label>
+                            @endforeach
+                        </div>
+                    @endif
+                @endforeach
+            </div>
+
+            <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Status</label>
+                <select wire:model="statusFilter" class="w-full rounded border px-3 py-1.5 text-sm">
+                    <option value="all">All</option>
+                    <option value="ACTIVE">Active</option>
+                    <option value="SUSPENDED">Inactive</option>
+                    <option value="EXITED">Exited</option>
+                </select>
+            </div>
+            <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Org unit</label>
+                <select wire:model="orgUnitId" class="w-full rounded border px-3 py-1.5 text-sm">
+                    <option value="">All</option>
+                    @foreach ($orgUnits as $id => $name)
+                        <option value="{{ $id }}">{{ $name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            @if ($needsDetailPeriod)
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Month</label>
+                    <input type="month" wire:model="month" class="w-full rounded border px-3 py-1.5 text-sm">
+                </div>
+            @endif
+        @endif
+
         @if (in_array($reportType, ['summary', 'history'], true))
             <div class="md:col-span-2">
                 <label class="mb-1 block text-xs font-medium text-gray-600">Employee</label>
@@ -74,7 +122,7 @@
         <div class="overflow-x-auto rounded bg-white shadow">
             <div class="border-b px-3 py-2 text-sm font-medium text-slate-700">{{ $reportTitle }} ({{ count($rows) }})</div>
             <table class="table-compact min-w-full text-left text-sm">
-                <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                <thead class="erp-thead text-xs uppercase">
                     <tr>
                         @foreach ($headings as $heading)
                             <th class="px-3 py-2">{{ $heading }}</th>

@@ -275,7 +275,7 @@
 
     <div class="overflow-x-auto rounded bg-white shadow">
         <table class="w-full table-compact text-sm">
-            <thead class="border-b bg-gray-50">
+            <thead class="erp-thead border-b">
                 <tr>
                     <th class="px-3 py-2 text-center text-xs font-semibold text-gray-600">Profile</th>
 
@@ -371,8 +371,8 @@
 
     @if($editing)
         <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">
-            <div class="my-6 w-full max-w-4xl rounded-lg bg-white shadow-xl">
-                <div class="flex items-center justify-between border-b px-5 py-3">
+            <div class="my-3 w-full max-w-4xl rounded-lg bg-white shadow-xl">
+                <div class="flex items-center justify-between border-b px-3 py-2">
                     <div>
                         <h2 class="text-base font-semibold text-gray-800">Edit employee</h2>
                         <p class="text-xs text-gray-500">
@@ -383,7 +383,7 @@
                     <button type="button" wire:click="closeEdit" class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Close</button>
                 </div>
 
-                <div class="border-b px-5 py-3">
+                <div class="border-b px-3 py-2">
                     <ol class="flex flex-wrap gap-2 text-xs">
                         @foreach($editSteps as $number => $label)
                             <li>
@@ -396,7 +396,7 @@
                     </ol>
                 </div>
 
-                <div class="max-h-[70vh] overflow-y-auto p-5">
+                <div class="max-h-[70vh] overflow-y-auto p-3">
                     @if($editStep === 1)
                         <livewire:corehr.tabs.personal :employment="$editing" :key="'edit-personal-'.$editing->id" />
                     @elseif($editStep === 2)
@@ -405,7 +405,7 @@
                         @can('compensation.view')
                             <livewire:payroll.employee-compensation-panel :employment="$editing" :key="'edit-pay-'.$editing->id" />
                         @else
-                            <p class="mb-6 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                            <p class="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                                 No permission to view compensation.
                             </p>
                         @endcan
@@ -420,7 +420,7 @@
                     @endif
                 </div>
 
-                <div class="flex items-center justify-between border-t px-5 py-3">
+                <div class="flex items-center justify-between border-t px-3 py-2">
                     <button type="button" wire:click="setEditStep({{ max(1, $editStep - 1) }})"
                         class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 {{ $editStep === 1 ? 'invisible' : '' }}">
                         Back

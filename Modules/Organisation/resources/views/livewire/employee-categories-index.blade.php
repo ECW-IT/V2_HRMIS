@@ -15,7 +15,7 @@
 
     <div class="overflow-hidden rounded border bg-white">
         <table class="min-w-full text-left text-sm">
-            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+            <thead class="erp-thead text-xs uppercase">
                 <tr>
                     <th class="px-3 py-2">Level</th>
                     {{-- <th class="px-3 py-2">Code</th> --}}

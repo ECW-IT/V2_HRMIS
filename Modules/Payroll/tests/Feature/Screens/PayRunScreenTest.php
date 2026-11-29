@@ -11,11 +11,14 @@ use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Models\Company;
+use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Livewire\PayRunShow;
 use Modules\Payroll\Livewire\PayRunsIndex;
+use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Models\PayRun;
 use Modules\Payroll\Models\PayRunEmployee;
+use Modules\Payroll\Models\PayRunLine;
 use Modules\Payroll\Models\PayRunOverride;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
@@ -191,6 +194,52 @@ class PayRunScreenTest extends TestCase
             ->assertSee('A reason of at least 10 characters is required.');
 
         $this->assertSame(0, PayRunOverride::query()->count());
+    }
+
+    public function test_selecting_an_employee_shows_how_basic_was_calculated(): void
+    {
+        $company = $this->company();
+        $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $run = PayRun::factory()->create([
+            'company_id' => $company->id,
+            'pay_period_id' => PayPeriod::factory()->create(['company_id' => $company->id])->id,
+            'status' => PayRunStatus::CALCULATED,
+        ]);
+        $employment = Employment::factory()->create(['company_id' => $company->id]);
+        $employee = PayRunEmployee::factory()->create([
+            'pay_run_id' => $run->id,
+            'company_id' => $company->id,
+            'employment_id' => $employment->id,
+            'basic_salary' => '45000.00',
+            'expected_days' => '24.0',
+            'credited_days' => '23.00',
+            'nopay_days' => '1.00',
+            'late_minutes_chargeable' => 0,
+            'ot_minutes' => 0,
+        ]);
+
+        $basic = PayComponent::query()->where('code', 'BASIC')->first()
+            ?? PayComponent::factory()->create(['code' => 'BASIC']);
+
+        PayRunLine::factory()->create([
+            'pay_run_employee_id' => $employee->id,
+            'pay_component_id' => $basic->id,
+            'code' => 'BASIC',
+            'kind' => ComponentKind::EARNING,
+            'quantity' => '23.00',
+            'rate' => '45000.00',
+            'amount' => '43125.00',
+            'display_order' => 10,
+        ]);
+
+        Livewire::test(PayRunShow::class, ['run' => $run])
+            ->call('selectEmployee', $employee->id)
+            ->assertSee('Expected days')
+            ->assertSee('Credited days')
+            ->assertSee('How calculated')
+            ->assertSee('45000.00 × 23.00 ÷ 24.0 = 43125.00');
     }
 
     private function runFor(Company $company): PayRun

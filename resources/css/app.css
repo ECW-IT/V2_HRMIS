@@ -52,6 +52,15 @@
         font-size: 0.8125rem;
     }
 
+    /* Soft cyan table header with navy label text */
+    .erp-thead {
+        background-color: var(--color-erp-accent-soft);
+    }
+
+    .erp-thead th {
+        color: var(--color-erp-navbar) !important;
+    }
+
     .cell-editable {
         cursor: pointer;
     }

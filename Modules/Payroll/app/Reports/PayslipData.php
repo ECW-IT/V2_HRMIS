@@ -18,6 +18,7 @@ use Modules\Payroll\Models\PayRunEmployee;
 use Modules\Payroll\Services\FundService;
 use Modules\Payroll\Services\LoanService;
 use Modules\Payroll\Services\YtdService;
+use Modules\Payroll\Support\PayLineExplainer;
 use Modules\Payroll\Support\TaxYear;
 
 final class PayslipData
@@ -27,6 +28,7 @@ final class PayslipData
         private readonly LoanService $loans,
         private readonly FundService $funds,
         private readonly YtdService $ytd,
+        private readonly PayLineExplainer $explainer,
     ) {}
 
     /** Everything the payslip shows for one employee in one run. */
@@ -61,6 +63,7 @@ final class PayslipData
                 'rate' => $line->rate !== null ? $this->access->money((string) $line->rate) : null,
                 'amount' => $this->access->money((string) $line->amount),
                 'is_override' => (bool) $line->is_override,
+                'explanation' => $this->explainer->explain($e, $line),
             ];
             if ($line->kind === ComponentKind::EARNING) {
                 $earnings[] = $item;

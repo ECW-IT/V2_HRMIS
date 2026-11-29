@@ -43,7 +43,7 @@
 
     <div class="overflow-hidden rounded border bg-white">
         <table class="min-w-full text-left text-sm">
-            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+            <thead class="erp-thead text-xs uppercase">
                 <tr>
                     @if ($tab === 'waiting')
                         <th class="px-3 py-2">
@@ -134,7 +134,7 @@
                         <p class="px-3 py-4 text-sm text-slate-600">Compensation change (hidden)</p>
                     @else
                         <table class="min-w-full text-sm">
-                            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                            <thead class="erp-thead text-xs uppercase">
                                 <tr>
                                     <th class="px-3 py-2 text-left">Field</th>
                                     <th class="px-3 py-2 text-left">Current</th>

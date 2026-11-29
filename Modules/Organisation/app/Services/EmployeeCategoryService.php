@@ -3,7 +3,6 @@
 namespace Modules\Organisation\Services;
 
 use Illuminate\Support\Facades\DB;
-use Modules\Organisation\Exceptions\DuplicateLevel;
 use Modules\Organisation\Exceptions\DuplicateName;
 use Modules\Organisation\Exceptions\InvalidCategoryBreak;
 use Modules\Organisation\Models\EmployeeCategory;
@@ -15,14 +14,16 @@ final class EmployeeCategoryService
     {
         $nameKey = self::nameKey($data['name']);
         $this->assertUniqueNameKey($nameKey);
-        $this->assertUniqueLevel((int) $data['level']);
+        $level = (int) $data['level'];
 
-        return DB::transaction(function () use ($data, $nameKey) {
+        return DB::transaction(function () use ($data, $nameKey, $level) {
+            $this->makeRoomForLevel($level);
+
             $category = EmployeeCategory::query()->create([
                 'code' => $data['code'],
                 'name' => $data['name'],
                 'name_key' => $nameKey,
-                'level' => (int) $data['level'],
+                'level' => $level,
                 'is_active' => true,
                 'early_ot' => (bool) ($data['early_ot'] ?? false),
                 'evening_ot' => (bool) ($data['evening_ot'] ?? false),
@@ -48,11 +49,12 @@ final class EmployeeCategoryService
         }
 
         $level = array_key_exists('level', $data) ? (int) $data['level'] : $category->level;
-        if ($level !== $category->level) {
-            $this->assertUniqueLevel($level, $category->id);
-        }
 
         return DB::transaction(function () use ($category, $data, $name, $nameKey, $level) {
+            if ($level !== $category->level) {
+                $this->moveLevel($category, $level);
+            }
+
             $category->update([
                 'code' => $data['code'] ?? $category->code,
                 'name' => $name,
@@ -132,15 +134,75 @@ final class EmployeeCategoryService
         }
     }
 
-    private function assertUniqueLevel(int $level, ?int $ignoreId = null): void
+    /** Open a slot at $level by bumping that level and every higher one by one. */
+    private function makeRoomForLevel(int $level): void
     {
-        $exists = EmployeeCategory::query()
-            ->where('level', $level)
-            ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
+        $occupied = EmployeeCategory::query()->where('level', $level)->exists();
+        if (! $occupied) {
+            return;
+        }
+
+        $ids = EmployeeCategory::query()
+            ->where('level', '>=', $level)
+            ->orderByDesc('level')
+            ->pluck('id', 'level');
+
+        foreach ($ids as $currentLevel => $id) {
+            EmployeeCategory::query()->whereKey($id)->update(['level' => (int) $currentLevel + 1]);
+        }
+    }
+
+    /** Move $category to $newLevel, shifting neighbours so levels stay unique. */
+    private function moveLevel(EmployeeCategory $category, int $newLevel): void
+    {
+        $oldLevel = (int) $category->level;
+        if ($newLevel === $oldLevel) {
+            return;
+        }
+
+        $targetTaken = EmployeeCategory::query()
+            ->where('level', $newLevel)
+            ->whereKeyNot($category->id)
             ->exists();
 
-        if ($exists) {
-            throw new DuplicateLevel('An employee category with this level already exists.');
+        if (! $targetTaken) {
+            $category->update(['level' => $newLevel]);
+
+            return;
         }
+
+        // Park on a free high level so the unique index stays happy while we shift.
+        $tempLevel = max(
+            (int) EmployeeCategory::query()->max('level') + 1,
+            $oldLevel + 1,
+            $newLevel + 1,
+        );
+        $category->update(['level' => $tempLevel]);
+
+        if ($newLevel < $oldLevel) {
+            // Moving up: bump [newLevel, oldLevel) one step higher.
+            $rows = EmployeeCategory::query()
+                ->where('level', '>=', $newLevel)
+                ->where('level', '<', $oldLevel)
+                ->orderByDesc('level')
+                ->get(['id', 'level']);
+
+            foreach ($rows as $row) {
+                EmployeeCategory::query()->whereKey($row->id)->update(['level' => (int) $row->level + 1]);
+            }
+        } else {
+            // Moving down: pull (oldLevel, newLevel] one step lower.
+            $rows = EmployeeCategory::query()
+                ->where('level', '>', $oldLevel)
+                ->where('level', '<=', $newLevel)
+                ->orderBy('level')
+                ->get(['id', 'level']);
+
+            foreach ($rows as $row) {
+                EmployeeCategory::query()->whereKey($row->id)->update(['level' => (int) $row->level - 1]);
+            }
+        }
+
+        $category->update(['level' => $newLevel]);
     }
 }

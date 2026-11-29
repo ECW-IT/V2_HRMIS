@@ -3,14 +3,17 @@
 namespace Modules\CoreHr\Livewire;
 
 use App\Support\Company\CompanyContext;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\CoreHr\Exports\HrReportExport;
 use Modules\CoreHr\Models\Employment;
+use Modules\CoreHr\Services\EmployeeDetailReportService;
 use Modules\CoreHr\Services\HrReportService;
 use Modules\CoreHr\Support\EmployeesNav;
 use Modules\Organisation\Models\Company;
+use Modules\Organisation\Models\OrgUnit;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -29,6 +32,13 @@ class HrReportsIndex extends Component
     public string $leaveMode = 'range';
 
     public string $leaveDate = '';
+
+    public string $statusFilter = 'all';
+
+    public string|int|null $orgUnitId = null;
+
+    /** @var list<string> */
+    public array $selectedColumns = [];
 
     public ?string $error = null;
 
@@ -53,6 +63,7 @@ class HrReportsIndex extends Component
         $this->dateFrom = $now->copy()->startOfMonth()->toDateString();
         $this->dateTo = $now->toDateString();
         $this->leaveDate = $now->toDateString();
+        $this->selectedColumns = EmployeeDetailReportService::DEFAULT_COLUMNS;
     }
 
     public function updatedReportType(): void
@@ -61,6 +72,20 @@ class HrReportsIndex extends Component
         $this->headings = [];
         $this->rows = [];
         $this->reportTitle = '';
+
+        if ($this->reportType === 'detail') {
+            $this->selectedColumns = EmployeeDetailReportService::DEFAULT_COLUMNS;
+        }
+    }
+
+    public function selectAllColumns(): void
+    {
+        $this->selectedColumns = array_keys($this->detailService()->flatCatalog(Auth::user()));
+    }
+
+    public function deselectAllColumns(): void
+    {
+        $this->selectedColumns = [];
     }
 
     public function runReport(HrReportService $reports): void
@@ -108,6 +133,12 @@ class HrReportsIndex extends Component
             'month' => $this->month,
             'leave_mode' => $this->leaveMode,
             'leave_date' => $this->leaveDate,
+            'status' => $this->statusFilter,
+            'org_unit_id' => $this->orgUnitId !== null && $this->orgUnitId !== ''
+                ? (int) $this->orgUnitId
+                : null,
+            'selected_columns' => $this->selectedColumns,
+            'user' => Auth::user(),
         ];
     }
 
@@ -119,6 +150,11 @@ class HrReportsIndex extends Component
         }
 
         return Company::query()->findOrFail($id);
+    }
+
+    private function detailService(): EmployeeDetailReportService
+    {
+        return app(EmployeeDetailReportService::class);
     }
 
     public function render(): View
@@ -137,9 +173,34 @@ class HrReportsIndex extends Component
                     $e->id => $e->employee_no.' — '.$e->person->name_with_initials,
                 ]);
 
+        $orgUnits = $companyId === null
+            ? collect()
+            : OrgUnit::query()
+                ->where('company_id', $companyId)
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get()
+                ->mapWithKeys(fn (OrgUnit $u) => [$u->id => $u->name]);
+
+        $columnGroups = $this->reportType === 'detail'
+            ? $this->detailService()->columnCatalog(Auth::user())
+            : ['hrm' => [], 'attendance' => [], 'payroll' => [], 'leave' => []];
+
+        $needsDetailPeriod = $this->reportType === 'detail'
+            && $this->detailService()->needsPeriod($this->selectedColumns);
+
         return view('corehr::livewire.hr-reports-index', [
             'reportTypes' => HrReportService::TYPES,
             'employees' => $employees,
+            'orgUnits' => $orgUnits,
+            'columnGroups' => $columnGroups,
+            'needsDetailPeriod' => $needsDetailPeriod,
+            'groupLabels' => [
+                'hrm' => 'Employee (HRM)',
+                'attendance' => 'Attendance',
+                'payroll' => 'Payroll',
+                'leave' => 'Leave',
+            ],
         ])->layout('components.layouts.module', [
             'moduleName' => 'Employees',
             'title' => 'HR reports',

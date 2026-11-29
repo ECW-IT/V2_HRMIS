@@ -2,14 +2,14 @@
     $input = 'w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500';
 @endphp
 
-<div class="space-y-4">
+<div class="space-y-3">
     <p class="rounded bg-blue-50 px-3 py-2 text-xs text-blue-800">
         Employee number, EPF number and hire date cannot be edited here.
     </p>
 
-    <div class="rounded border bg-white p-4">
-        <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Employment</h3>
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+    <div class="rounded border bg-white p-3">
+        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Employment</h3>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div class="rounded border bg-gray-50 px-3 py-2 text-sm text-gray-700">
                 <span class="mb-1 block text-xs text-gray-500">Employee no.</span>
                 <span class="font-mono text-xs">{{ $employment->employee_no }}</span>
@@ -55,15 +55,15 @@
         @endif
     </div>
 
-    <div class="rounded border bg-white p-4">
-        <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Assignment</h3>
+    <div class="rounded border bg-white p-3">
+        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Assignment</h3>
         @if ($message !== '')
             <p class="mb-3 text-xs text-emerald-600">{{ $message }}</p>
         @endif
         @if ($errorMessage !== '')
             <p class="mb-3 text-xs text-red-600">{{ $errorMessage }}</p>
         @endif
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
                 <input type="date" wire:model="effectiveFrom" class="{{ $input }} @error('effectiveFrom') border-red-400 @enderror">
@@ -113,8 +113,8 @@
         </div>
     </div>
 
-    <div class="rounded border bg-white p-4">
-        <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Shift</h3>
+    <div class="rounded border bg-white p-3">
+        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Shift</h3>
         @if ($shiftMessage !== '')
             <p class="mb-3 text-xs text-emerald-600">{{ $shiftMessage }}</p>
         @endif
@@ -126,7 +126,7 @@
         @else
             <p class="mb-3 text-xs text-gray-600">No time profile is in force.</p>
         @endif
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
                 <input type="date" wire:model="shiftEffectiveFrom" class="{{ $input }} @error('shiftEffectiveFrom') border-red-400 @enderror">
@@ -150,8 +150,8 @@
         </div>
     </div>
 
-    <div class="rounded border bg-white p-4">
-        <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">OT mode</h3>
+    <div class="rounded border bg-white p-3">
+        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">OT mode</h3>
         @if ($otModeMessage !== '')
             <p class="mb-3 text-xs text-emerald-600">{{ $otModeMessage }}</p>
         @endif
@@ -166,7 +166,7 @@
         @if ($categoryTimeStatus !== '')
             <p class="mb-3 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
         @endif
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
                 <input type="date" wire:model="otEffectiveFrom" class="{{ $input }} @error('otEffectiveFrom') border-red-400 @enderror">
@@ -190,8 +190,8 @@
         </div>
     </div>
 
-    <div class="rounded border bg-white p-4">
-        <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Late deduction</h3>
+    <div class="rounded border bg-white p-3">
+        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Late deduction</h3>
         @if ($lateDeductionMessage !== '')
             <p class="mb-3 text-xs text-emerald-600">{{ $lateDeductionMessage }}</p>
         @endif
@@ -206,7 +206,7 @@
         @if ($categoryTimeStatus !== '')
             <p class="mb-3 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
         @endif
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
                 <input type="date" wire:model="lateEffectiveFrom" class="{{ $input }} @error('lateEffectiveFrom') border-red-400 @enderror">
@@ -229,8 +229,8 @@
         </div>
     </div>
 
-    <div class="rounded border bg-white p-4">
-        <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Break available</h3>
+    <div class="rounded border bg-white p-3">
+        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Break available</h3>
         @if ($breakAvailableMessage !== '')
             <p class="mb-3 text-xs text-emerald-600">{{ $breakAvailableMessage }}</p>
         @endif
@@ -245,7 +245,7 @@
         @if ($categoryTimeStatus !== '')
             <p class="mb-3 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
         @endif
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
                 <input type="date" wire:model="breakEffectiveFrom" class="{{ $input }} @error('breakEffectiveFrom') border-red-400 @enderror">
@@ -268,8 +268,8 @@
         </div>
     </div>
 
-    <div class="rounded border bg-white p-4">
-        <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Office / shop category</h3>
+    <div class="rounded border bg-white p-3">
+        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Office / shop category</h3>
         <div class="flex flex-wrap items-end gap-3">
             <div class="min-w-[14rem] flex-1">
                 <label class="mb-1 block text-xs font-medium text-gray-600">Category</label>
@@ -289,9 +289,9 @@
         @endif
     </div>
 
-    <div class="rounded border bg-white p-4">
-        <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Module flags</h3>
-        <div class="flex flex-wrap items-center gap-4">
+    <div class="rounded border bg-white p-3">
+        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Module flags</h3>
+        <div class="flex flex-wrap items-center gap-3">
             <label class="flex items-center gap-1.5 text-sm">
                 <input type="checkbox" wire:model.live="hrmisActive" class="rounded border" @disabled($employment->isResigned()) /> HRMIS active
             </label>

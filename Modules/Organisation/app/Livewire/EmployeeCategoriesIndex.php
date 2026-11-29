@@ -75,7 +75,7 @@ class EmployeeCategoriesIndex extends Component
         $validated = $this->validate([
             'code' => ['required', 'string', 'max:20', Rule::unique('employee_categories', 'code')->ignore($this->editingId)],
             'name' => ['required', 'string', 'max:150'],
-            'level' => ['required', 'integer', 'min:1', Rule::unique('employee_categories', 'level')->ignore($this->editingId)],
+            'level' => ['required', 'integer', 'min:1'],
             'earlyOt' => ['boolean'],
             'eveningOt' => ['boolean'],
             'lateDeduction' => ['boolean'],
