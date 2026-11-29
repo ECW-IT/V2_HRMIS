@@ -13,6 +13,7 @@ use Modules\Payroll\Enums\CalcMethod;
 use Modules\Payroll\Enums\PayEntryStatus;
 use Modules\Payroll\Exceptions\InvalidPayEntry;
 use Modules\Payroll\Imports\PayEntriesImport;
+use Modules\Payroll\Imports\PayEntriesSimpleImport;
 use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Models\PayEntry;
 
@@ -60,6 +61,36 @@ final class PayEntryService
             'status' => PayEntryStatus::CANCELLED,
             'cancelled_by' => $by->id,
             'cancelled_at' => now(),
+        ]);
+
+        return $entry->fresh();
+    }
+
+    /** $data keys: quantity?, amount?, reference?, note?. Component and employment stay as on the entry. */
+    public function update(PayEntry $entry, array $data, User $by): PayEntry
+    {
+        $this->authorize($by, (int) $entry->company_id);
+        $period = PayPeriod::query()->findOrFail($entry->pay_period_id);
+        $this->assertPeriodAcceptsEntries($period);
+
+        if ($entry->status !== PayEntryStatus::ACTIVE) {
+            throw new InvalidPayEntry('Only an active pay entry can be edited.');
+        }
+
+        $employment = Employment::query()->findOrFail($entry->employment_id);
+        $component = PayComponent::query()->findOrFail($entry->pay_component_id);
+
+        [$component, $quantity, $amount] = $this->validatedFields($employment, $period, [
+            'component_code' => $component->code,
+            'quantity' => $data['quantity'] ?? null,
+            'amount' => $data['amount'] ?? null,
+        ]);
+
+        $entry->update([
+            'quantity' => $quantity,
+            'amount' => $amount,
+            'reference' => $data['reference'] ?? null,
+            'note' => $data['note'] ?? null,
         ]);
 
         return $entry->fresh();
@@ -130,6 +161,89 @@ final class PayEntryService
                     'amount' => $amount,
                     'reference' => $row['reference'],
                     'note' => $row['note'],
+                    'status' => PayEntryStatus::ACTIVE,
+                    'created_by' => $by->id,
+                    'cancelled_by' => null,
+                    'cancelled_at' => null,
+                ];
+            } catch (InvalidPayEntry $e) {
+                $errors[$rowNumber] = $e->getMessage();
+            }
+        }
+
+        if ($errors !== []) {
+            return ['added' => 0, 'errors' => $errors];
+        }
+
+        DB::transaction(function () use ($prepared) {
+            foreach ($prepared as $payload) {
+                PayEntry::query()->create($payload);
+            }
+        });
+
+        return ['added' => count($prepared), 'errors' => []];
+    }
+
+    /**
+     * Reads a simple Excel file (Emp no, Name?, Amount). Component comes from the UI.
+     * Returns ['added' => n, 'errors' => [rowNumber => message]]. Adds nothing when there is any error.
+     */
+    public function importAmounts(PayPeriod $p, string $componentCode, string $path, User $by): array
+    {
+        $this->authorize($by, (int) $p->company_id);
+        $this->assertPeriodAcceptsEntries($p);
+
+        $import = new PayEntriesSimpleImport;
+        Excel::import($import, $path);
+
+        if (count($import->rows) > 2000) {
+            throw new InvalidPayEntry('A pay entry file may have at most 2000 rows.');
+        }
+
+        $errors = [];
+        $prepared = [];
+
+        foreach ($import->rows as $row) {
+            $rowNumber = $row['row'];
+
+            // Template lists every employee with a blank Amount; only filled amounts are imported.
+            if ($row['amount'] === null || $row['amount'] === '') {
+                continue;
+            }
+
+            try {
+                if ($row['employee_no'] === '') {
+                    throw new InvalidPayEntry('Employee number is required.');
+                }
+
+                $employment = Employment::query()
+                    ->where('company_id', $p->company_id)
+                    ->where('employee_no', $row['employee_no'])
+                    ->first();
+
+                if ($employment === null) {
+                    throw new InvalidPayEntry('Unknown employee number.');
+                }
+
+                $this->assertEmployedInPeriod($employment, $p);
+
+                $data = [
+                    'component_code' => $componentCode,
+                    'quantity' => null,
+                    'amount' => $row['amount'],
+                ];
+
+                [$component, $quantity, $amount] = $this->validatedFields($employment, $p, $data);
+
+                $prepared[] = [
+                    'company_id' => $employment->company_id,
+                    'pay_period_id' => $p->id,
+                    'employment_id' => $employment->id,
+                    'pay_component_id' => $component->id,
+                    'quantity' => $quantity,
+                    'amount' => $amount,
+                    'reference' => null,
+                    'note' => null,
                     'status' => PayEntryStatus::ACTIVE,
                     'created_by' => $by->id,
                     'cancelled_by' => null,

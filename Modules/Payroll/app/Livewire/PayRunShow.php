@@ -8,6 +8,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\View\View;
 use Livewire\Component;
 use Modules\CoreHr\Models\Employment;
+use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Payroll\Enums\PayRunEmployeeStatus;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Exceptions\PayRunBlocked;
@@ -39,6 +40,8 @@ class PayRunShow extends Component
 
     public ?string $notice = null;
 
+    public bool $showCategoryPayRulesLink = false;
+
     public function mount(PayRun $run): void
     {
         abort_unless(PayrollNav::canSeePayRuns(), 403);
@@ -56,6 +59,8 @@ class PayRunShow extends Component
             $updated = $runs->calculate($this->run, auth()->user());
         } catch (PayRunBlocked $e) {
             $this->formError = $this->blockedMessage($e);
+            $this->showCategoryPayRulesLink = $this->blockedByExtraDayMethod($e)
+                && (auth()->user()?->can('payroll.config') ?? false);
 
             return;
         } catch (DomainException $e) {
@@ -234,6 +239,7 @@ class PayRunShow extends Component
             'canLock' => $user?->can('payrun.lock') ?? false,
             'canOverride' => $user?->can('payrun.override') ?? false,
             'canExport' => $user?->can('payroll.export') ?? false,
+            'canConfigure' => $user?->can('payroll.config') ?? false,
             'canSendBack' => ($user?->can('payrun.approve') ?? false) || ($user?->can('payrun.manage') ?? false),
             'openForChange' => $openForChange,
             'draft' => PayRunStatus::DRAFT,
@@ -251,15 +257,30 @@ class PayRunShow extends Component
     {
         $this->formError = null;
         $this->notice = null;
+        $this->showCategoryPayRulesLink = false;
     }
 
     private function blockedMessage(PayRunBlocked $e): string
     {
         $titles = [];
         foreach ($e->checks as $check) {
-            if ($check->blocking && ! $check->ok) {
-                $titles[] = $check->title;
+            if (! $check->blocking || $check->ok) {
+                continue;
             }
+
+            $title = $check->title;
+            if ($check->code === 'PR05' && $check->employmentIds !== []) {
+                $names = EmployeeCategory::query()
+                    ->whereIn('id', $check->employmentIds)
+                    ->orderBy('level')
+                    ->orderBy('name')
+                    ->pluck('name')
+                    ->all();
+                if ($names !== []) {
+                    $title .= ' ('.implode(', ', $names).')';
+                }
+            }
+            $titles[] = $title;
         }
 
         if ($titles === []) {
@@ -267,5 +288,16 @@ class PayRunShow extends Component
         }
 
         return $e->getMessage().' '.implode('. ', $titles).'.';
+    }
+
+    private function blockedByExtraDayMethod(PayRunBlocked $e): bool
+    {
+        foreach ($e->checks as $check) {
+            if ($check->blocking && ! $check->ok && $check->code === 'PR05') {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

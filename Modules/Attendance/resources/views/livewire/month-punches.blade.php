@@ -45,7 +45,12 @@
     </div>
 
     @if ($notice !== '')
-        <p class="mb-4 text-sm text-slate-700">{{ $notice }}</p>
+        <p @class([
+            'mb-4 rounded border px-3 py-2 text-sm',
+            'border-emerald-200 bg-emerald-50 text-emerald-800' => $noticeTone === 'success',
+            'border-red-200 bg-red-50 text-red-700' => $noticeTone === 'error',
+            'border-slate-200 bg-slate-50 text-slate-700' => $noticeTone === 'info',
+        ])>{{ $notice }}</p>
     @endif
 
     @foreach ($rows as $index => $row)

@@ -192,7 +192,7 @@ final class PayRunService
             throw new InvalidPayRunAction('The pay run still has employees in error.');
         }
 
-        if ((int) $run->calculated_by === (int) $by->id) {
+        if ((int) $run->calculated_by === (int) $by->id && ! $by->hasRole('super-admin')) {
             throw new InvalidPayRunAction('The approver must be different from the calculator.');
         }
 

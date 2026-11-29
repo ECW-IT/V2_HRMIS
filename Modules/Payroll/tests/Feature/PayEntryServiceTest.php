@@ -189,6 +189,40 @@ class PayEntryServiceTest extends TestCase
         $this->assertCount(0, $this->svc->for($e->id, $p));
     }
 
+    public function test_update_changes_amount_and_reason(): void
+    {
+        $e = $this->paid();
+        $by = $this->manager($e);
+        $p = $this->decemberPeriod($e->company);
+
+        $entry = $this->svc->add($e, $p, [
+            'component_code' => 'MEALS',
+            'amount' => '1000.00',
+            'note' => 'Initial',
+        ], $by);
+
+        $updated = $this->svc->update($entry, [
+            'amount' => '2500.00',
+            'note' => 'Corrected after review',
+        ], $by);
+
+        $this->assertSame('2500.00', $updated->amount);
+        $this->assertSame('Corrected after review', $updated->note);
+    }
+
+    public function test_update_refuses_cancelled_entries(): void
+    {
+        $e = $this->paid();
+        $by = $this->manager($e);
+        $p = $this->decemberPeriod($e->company);
+
+        $entry = $this->svc->add($e, $p, ['component_code' => 'MEALS', 'amount' => '1000.00'], $by);
+        $this->svc->cancel($entry, $by);
+
+        $this->expectException(InvalidPayEntry::class);
+        $this->svc->update($entry->fresh(), ['amount' => '2000.00'], $by);
+    }
+
     public function test_entries_are_limited_to_the_users_companies(): void
     {
         $e = $this->paid();

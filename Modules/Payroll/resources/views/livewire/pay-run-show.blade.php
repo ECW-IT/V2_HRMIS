@@ -1,6 +1,16 @@
 <div class="p-4">
     @if ($formError)
-        <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
+        <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p>{{ $formError }}</p>
+            @if ($showCategoryPayRulesLink && $canConfigure)
+                <p class="mt-2">
+                    <a href="{{ route('payroll.category-pay-rules') }}" class="font-medium underline">
+                        Open category pay rules
+                    </a>
+                    to set HOURLY or DAILY for each missing category, then calculate again.
+                </p>
+            @endif
+        </div>
     @endif
     @if ($notice)
         <div class="mb-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{{ $notice }}</div>

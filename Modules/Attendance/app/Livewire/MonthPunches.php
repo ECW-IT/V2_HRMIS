@@ -32,6 +32,9 @@ class MonthPunches extends Component
 
     public string $notice = '';
 
+    /** success | info | error */
+    public string $noticeTone = 'info';
+
     public function mount(): void
     {
         $this->authorize('attendance.punch.view');
@@ -70,6 +73,7 @@ class MonthPunches extends Component
     {
         $this->authorize('attendance.punch.view');
         $this->notice = '';
+        $this->noticeTone = 'info';
 
         try {
             $result = $months->load(
@@ -83,6 +87,7 @@ class MonthPunches extends Component
             $this->loaded = false;
             $this->locked = false;
             $this->notice = $e->getMessage();
+            $this->noticeTone = 'error';
 
             return;
         }
@@ -92,6 +97,7 @@ class MonthPunches extends Component
         $this->loaded = true;
         if ($this->locked) {
             $this->notice = 'This pay period is closed.';
+            $this->noticeTone = 'info';
         }
     }
 
@@ -101,6 +107,7 @@ class MonthPunches extends Component
 
         try {
             $this->notice = $months->save($this->month, $this->rows);
+            $this->noticeTone = 'success';
             $result = $months->load(
                 $this->mode,
                 $this->month,
@@ -111,6 +118,7 @@ class MonthPunches extends Component
             $this->locked = $result['locked'];
         } catch (DomainException $e) {
             $this->notice = $e->getMessage();
+            $this->noticeTone = 'error';
         }
     }
 }

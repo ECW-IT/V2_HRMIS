@@ -13,6 +13,7 @@ use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Models\Company;
 use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Enums\PayRunStatus;
+use Modules\Payroll\Livewire\CategoryPayRulesIndex;
 use Modules\Payroll\Livewire\PayRunShow;
 use Modules\Payroll\Livewire\PayRunsIndex;
 use Modules\Payroll\Models\PayComponent;
@@ -20,6 +21,7 @@ use Modules\Payroll\Models\PayRun;
 use Modules\Payroll\Models\PayRunEmployee;
 use Modules\Payroll\Models\PayRunLine;
 use Modules\Payroll\Models\PayRunOverride;
+use Modules\Payroll\Services\PayRunService;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -118,6 +120,35 @@ class PayRunScreenTest extends TestCase
             ->assertSee("The period's time data is not closed");
 
         $this->assertSame(PayRunStatus::DRAFT, $run->fresh()->status);
+    }
+
+    public function test_super_admin_sees_missing_extra_day_categories_and_can_open_rules(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+
+        $employment = $this->paid();
+        $company = $employment->company;
+        $category = $this->categoryFor($employment);
+        $period = $this->closedPeriod($company);
+        $this->summary($employment, $period);
+
+        $admin = $this->loginAs('super-admin', $company);
+        CompanyContext::set($company->id);
+
+        $run = app(PayRunService::class)->open($period, $admin);
+
+        Livewire::test(PayRunShow::class, ['run' => $run])
+            ->call('calculate')
+            ->assertSee('The pay run cannot be calculated.')
+            ->assertSee('Categories in the run without an extra-day method')
+            ->assertSee($category->name)
+            ->assertSee('Open category pay rules')
+            ->assertSet('showCategoryPayRulesLink', true);
+
+        $this->get(route('payroll.category-pay-rules'))->assertOk();
+        Livewire::test(CategoryPayRulesIndex::class)
+            ->call('openCreate')
+            ->assertSet('showForm', true);
     }
 
     public function test_approve_send_back_and_lock_follow_the_run_status(): void

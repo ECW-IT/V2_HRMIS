@@ -404,8 +404,13 @@ class PayRunServiceTest extends TestCase
         $this->assertSame(0, $run->fresh()->error_count);
         $this->assertSame('110400.00', (string) $run->fresh()->net_pay);
 
-        // 2. The calculator may not approve their own run, even with the permission.
-        $this->assertRefused(InvalidPayRunAction::class, fn () => $runs->approve($run->fresh(), $boss));
+        // 2. A super-admin may approve their own calculation; segregation still applies to other roles.
+        $approvedByBoss = $runs->approve($run->fresh(), $boss);
+        $this->assertSame(PayRunStatus::APPROVED, $approvedByBoss->status);
+        $this->assertSame($boss->id, (int) $approvedByBoss->approved_by);
+        $this->assertNotNull($approvedByBoss->approved_at);
+
+        $runs->sendBack($run->fresh(), $boss, 'Continue remaining approval checks');
         $this->assertSame(PayRunStatus::CALCULATED, $run->fresh()->status);
 
         // 3. A newer version of the time data makes the run stale.
@@ -426,7 +431,7 @@ class PayRunServiceTest extends TestCase
         $this->assertSame(PayRunStatus::APPROVED, $approved->status);
         $this->assertSame($approver->id, (int) $approved->approved_by);
         $this->assertNotNull($approved->approved_at);
-        $this->assertSame(1, $approved->events()->where('event', 'APPROVED')->count());
+        $this->assertSame(2, $approved->events()->where('event', 'APPROVED')->count());
     }
 
     public function test_send_back_returns_an_approved_run_to_calculated(): void

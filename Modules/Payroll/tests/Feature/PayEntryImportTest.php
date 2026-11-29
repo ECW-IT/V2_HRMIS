@@ -145,4 +145,121 @@ class PayEntryImportTest extends TestCase
         $this->expectException(InvalidPayEntry::class);
         $this->svc->import($p, $path, $by);
     }
+
+    /** @param  list<array{0: string, 1: ?string, 2: ?string}>  $rows */
+    private function makeAmountsFile(array $rows): string
+    {
+        $export = new class($rows) implements FromArray, WithHeadings
+        {
+            /** @param list<array{0: string, 1: ?string, 2: ?string}> $rows */
+            public function __construct(private array $rows) {}
+
+            public function headings(): array
+            {
+                return ['Emp no', 'Name', 'Amount'];
+            }
+
+            public function array(): array
+            {
+                return $this->rows;
+            }
+        };
+
+        $relative = 'testing/pay-entry-amounts-'.uniqid('', true).'.xlsx';
+        Excel::store($export, $relative, 'local');
+
+        return Storage::disk('local')->path($relative);
+    }
+
+    public function test_import_amounts_adds_every_row_with_ui_component(): void
+    {
+        $e1 = $this->paid();
+        $e2 = $this->paid(c: $e1->company);
+        $p = app(PayPeriodService::class)->ensure($e1->company, 2026, 12);
+        $by = $this->manager($e1->company);
+
+        $path = $this->makeAmountsFile([
+            [$e1->employee_no, 'Alice', '1000.00'],
+            [$e2->employee_no, null, '2000.50'],
+        ]);
+
+        $result = $this->svc->importAmounts($p, 'MEALS', $path, $by);
+
+        $this->assertSame(['added' => 2, 'errors' => []], $result);
+        $this->assertSame(2, PayEntry::query()->count());
+        $this->assertTrue(
+            PayEntry::query()
+                ->where('employment_id', $e1->id)
+                ->where('amount', '1000.00')
+                ->whereHas('payComponent', fn ($q) => $q->where('code', 'MEALS'))
+                ->exists()
+        );
+        $this->assertTrue(
+            PayEntry::query()
+                ->where('employment_id', $e2->id)
+                ->where('amount', '2000.50')
+                ->exists()
+        );
+    }
+
+    public function test_import_amounts_ignores_name_and_matches_emp_no(): void
+    {
+        $e = $this->paid();
+        $p = app(PayPeriodService::class)->ensure($e->company, 2026, 12);
+        $by = $this->manager($e->company);
+
+        $path = $this->makeAmountsFile([
+            [$e->employee_no, 'Wrong Name Does Not Matter', '750.00'],
+        ]);
+
+        $result = $this->svc->importAmounts($p, 'MEALS', $path, $by);
+
+        $this->assertSame(1, $result['added']);
+        $this->assertSame($e->id, PayEntry::query()->sole()->employment_id);
+    }
+
+    public function test_import_amounts_one_bad_row_adds_nothing(): void
+    {
+        $e1 = $this->paid();
+        $e2 = $this->paid(c: $e1->company);
+        $p = app(PayPeriodService::class)->ensure($e1->company, 2026, 12);
+        $by = $this->manager($e1->company);
+
+        $path = $this->makeAmountsFile([
+            [$e1->employee_no, 'One', '1000.00'],
+            [$e2->employee_no, 'Two', '2000.00'],
+            ['NO-SUCH-EMP', 'Ghost', '3000.00'],
+        ]);
+
+        $result = $this->svc->importAmounts($p, 'MEALS', $path, $by);
+
+        $this->assertSame(0, $result['added']);
+        $this->assertArrayHasKey(4, $result['errors']);
+        $this->assertSame('Unknown employee number.', $result['errors'][4]);
+        $this->assertSame(0, PayEntry::query()->count());
+    }
+
+    public function test_import_amounts_skips_blank_amount_rows(): void
+    {
+        $e1 = $this->paid();
+        $e2 = $this->paid(c: $e1->company);
+        $p = app(PayPeriodService::class)->ensure($e1->company, 2026, 12);
+        $by = $this->manager($e1->company);
+
+        $path = $this->makeAmountsFile([
+            [$e1->employee_no, 'Filled', '1500.00'],
+            [$e2->employee_no, 'Blank', ''],
+        ]);
+
+        $result = $this->svc->importAmounts($p, 'MEALS', $path, $by);
+
+        $this->assertSame(['added' => 1, 'errors' => []], $result);
+        $this->assertSame(1, PayEntry::query()->count());
+        $this->assertTrue(
+            PayEntry::query()
+                ->where('employment_id', $e1->id)
+                ->where('amount', '1500.00')
+                ->exists()
+        );
+    }
 }
