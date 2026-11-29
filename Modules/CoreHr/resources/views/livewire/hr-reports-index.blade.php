@@ -18,7 +18,7 @@
             </select>
         </div>
 
-        @if ($reportType === 'detail')
+        @if ($usesColumnPicker)
             <div class="md:col-span-3">
                 <div class="mb-2 flex flex-wrap items-center gap-2">
                     <span class="text-xs font-medium text-gray-600">Select columns</span>
@@ -40,15 +40,17 @@
                 @endforeach
             </div>
 
-            <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">Status</label>
-                <select wire:model="statusFilter" class="w-full rounded border px-3 py-1.5 text-sm">
-                    <option value="all">All</option>
-                    <option value="ACTIVE">Active</option>
-                    <option value="SUSPENDED">Inactive</option>
-                    <option value="EXITED">Exited</option>
-                </select>
-            </div>
+            @if ($reportType === 'detail')
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Status</label>
+                    <select wire:model="statusFilter" class="w-full rounded border px-3 py-1.5 text-sm">
+                        <option value="all">All</option>
+                        <option value="ACTIVE">Active</option>
+                        <option value="SUSPENDED">Inactive</option>
+                        <option value="EXITED">Exited</option>
+                    </select>
+                </div>
+            @endif
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Org unit</label>
                 <select wire:model="orgUnitId" class="w-full rounded border px-3 py-1.5 text-sm">

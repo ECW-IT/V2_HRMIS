@@ -176,6 +176,34 @@
                 <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
             @endif
             <div class="grid gap-3 sm:grid-cols-2">
+                @unless ($editingComponent)
+                    <div class="sm:col-span-2">
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Employees</label>
+                        <div class="max-h-40 overflow-y-auto rounded border border-slate-200 p-2">
+                            @forelse ($employments as $row)
+                                <label class="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-slate-50">
+                                    <input type="checkbox" wire:model.live="selectedEmploymentIds" value="{{ $row->id }}" class="rounded border">
+                                    {{ $row->employee_no }} — {{ $row->person?->first_name }} {{ $row->person?->last_name }}
+                                </label>
+                            @empty
+                                <p class="px-1 py-2 text-sm text-slate-500">No employees.</p>
+                            @endforelse
+                        </div>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Amount mode</label>
+                        <div class="flex flex-wrap gap-4 text-sm">
+                            <label class="flex items-center gap-2">
+                                <input type="radio" wire:model.live="amountMode" value="same" class="border">
+                                Same amount for all
+                            </label>
+                            <label class="flex items-center gap-2">
+                                <input type="radio" wire:model.live="amountMode" value="different" class="border">
+                                Different amount per employee
+                            </label>
+                        </div>
+                    </div>
+                @endunless
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Component</label>
                     @if ($editingComponent)
@@ -189,10 +217,12 @@
                         </select>
                     @endif
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Amount</label>
-                    <input type="text" wire:model="component_amount" class="w-full rounded border px-3 py-2 text-sm">
-                </div>
+                @if ($editingComponent || $amountMode === 'same')
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Amount</label>
+                        <input type="text" wire:model="component_amount" class="w-full rounded border px-3 py-2 text-sm">
+                    </div>
+                @endif
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">From</label>
                     <input type="date" wire:model="component_from" class="w-full rounded border px-3 py-2 text-sm">
@@ -207,6 +237,31 @@
                     <label class="mb-1 block text-xs font-medium text-gray-600">Note</label>
                     <input type="text" wire:model="component_note" class="w-full rounded border px-3 py-2 text-sm">
                 </div>
+                @if (! $editingComponent && $amountMode === 'different')
+                    <div class="sm:col-span-2 overflow-hidden rounded border">
+                        <div class="border-b bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">Amount per employee</div>
+                        <table class="min-w-full text-sm">
+                            <thead class="erp-thead text-left text-xs uppercase tracking-wide">
+                                <tr>
+                                    <th class="px-3 py-2">Employee</th>
+                                    <th class="px-3 py-2">Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse ($selectedEmployments as $row)
+                                    <tr class="border-t">
+                                        <td class="px-3 py-2">{{ $row->employee_no }} — {{ $row->person?->first_name }} {{ $row->person?->last_name }}</td>
+                                        <td class="px-3 py-2">
+                                            <input type="text" wire:model="perEmployeeAmounts.{{ $row->id }}" class="w-full rounded border px-2 py-1.5 text-sm">
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="2" class="px-3 py-4 text-center text-slate-500">Select employees above.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
             </div>
             <div class="mt-4 flex justify-end gap-2">
                 <button type="button" wire:click="closeForm" class="rounded border px-3 py-1.5 text-sm">Cancel</button>

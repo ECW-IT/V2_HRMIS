@@ -57,8 +57,8 @@ final class HrReportService
         return match ($type) {
             'detail' => $this->detail($company, $filters),
             'summary' => $this->summary($company, (int) ($filters['employment_id'] ?? 0)),
-            'active' => $this->statusList($company, EmploymentStatus::ACTIVE),
-            'inactive' => $this->statusList($company, EmploymentStatus::SUSPENDED),
+            'active' => $this->statusList($company, EmploymentStatus::ACTIVE, $filters),
+            'inactive' => $this->statusList($company, EmploymentStatus::SUSPENDED, $filters),
             'resigned' => $this->resigned($company, (string) ($filters['date_from'] ?? ''), (string) ($filters['date_to'] ?? '')),
             'recruitment' => $this->recruitment($company, (string) ($filters['date_from'] ?? ''), (string) ($filters['date_to'] ?? '')),
             'history' => $this->history($company, (int) ($filters['employment_id'] ?? 0)),
@@ -140,31 +140,39 @@ final class HrReportService
         ];
     }
 
-    /** @return array{title: string, headings: list<string>, rows: list<list<string|null>>} */
-    private function statusList(Company $company, EmploymentStatus $status): array
+    /**
+     * Active/inactive list using the same selectable columns as the detail report.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    private function statusList(Company $company, EmploymentStatus $status, array $filters = []): array
     {
-        $rows = Employment::query()
-            ->where('company_id', $company->id)
-            ->where('status', $status)
-            ->with('person')
-            ->orderBy('employee_no')
-            ->get()
-            ->map(fn (Employment $e) => [
-                $e->employee_no,
-                $e->person->name_with_initials,
-                $e->hire_date?->toDateString(),
-                $e->type?->value ?? (string) $e->type,
-                $status->value,
-            ])
-            ->all();
-
         $key = $status === EmploymentStatus::ACTIVE ? 'active' : 'inactive';
+        $user = $filters['user'] ?? null;
+        if (! $user instanceof User) {
+            throw new RuntimeException('Authentication required.');
+        }
 
-        return [
-            'title' => self::TYPES[$key],
-            'headings' => ['Employee no.', 'Name', 'Hire date', 'Type', 'Status'],
-            'rows' => $rows,
-        ];
+        $selected = $filters['selected_columns'] ?? [];
+        if (! is_array($selected)) {
+            $selected = [];
+        }
+
+        $result = app(EmployeeDetailReportService::class)->run(
+            $company,
+            [
+                'status' => $status->value,
+                'org_unit_id' => $filters['org_unit_id'] ?? null,
+                'month' => $filters['month'] ?? null,
+            ],
+            array_values(array_filter($selected, fn ($k) => is_string($k) && $k !== '')),
+            $user,
+        );
+
+        $result['title'] = self::TYPES[$key];
+
+        return $result;
     }
 
     /** @return array{title: string, headings: list<string>, rows: list<list<string|null>>} */

@@ -17,10 +17,19 @@ use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Services\CompensationRequestService;
 use Modules\Payroll\Services\CompensationService;
 use Modules\Payroll\Support\PayrollNav;
+use Modules\Workflow\Enums\ApprovalStatus;
 
 class CompensationIndex extends Component
 {
     public string $employmentId = '';
+
+    /** @var list<string> */
+    public array $selectedEmploymentIds = [];
+
+    public string $amountMode = 'same';
+
+    /** @var array<string, string> */
+    public array $perEmployeeAmounts = [];
 
     public bool $showCompensationForm = false;
 
@@ -102,8 +111,21 @@ class CompensationIndex extends Component
         $this->component_from = '';
         $this->component_to = '';
         $this->component_note = '';
+        $this->amountMode = 'same';
+        $this->perEmployeeAmounts = [];
+        $this->selectedEmploymentIds = $this->employmentId !== '' ? [$this->employmentId] : [];
         $this->showComponentForm = true;
         $this->showCompensationForm = false;
+    }
+
+    public function updatedSelectedEmploymentIds(): void
+    {
+        $this->syncPerEmployeeAmounts();
+    }
+
+    public function updatedAmountMode(): void
+    {
+        $this->syncPerEmployeeAmounts();
     }
 
     public function openEditComponent(int $componentId): void
@@ -137,6 +159,8 @@ class CompensationIndex extends Component
         $this->component_from = now(config('app.timezone'))->toDateString();
         $this->component_to = '';
         $this->component_note = (string) ($row->note ?? '');
+        $this->selectedEmploymentIds = [];
+        $this->perEmployeeAmounts = [];
         $this->showComponentForm = true;
         $this->showCompensationForm = false;
     }
@@ -166,7 +190,7 @@ class CompensationIndex extends Component
             'change_reason' => ['nullable', 'string'],
         ]);
 
-        $this->submit($requests, 'SET_COMPENSATION', [
+        $this->submit($requests, 'SET_COMPENSATION', Employment::query()->findOrFail((int) $this->employmentId), [
             'from' => $this->from,
             'basic_salary' => $this->basic_salary,
             'ot_rate_mode' => $this->ot_rate_mode,
@@ -191,7 +215,7 @@ class CompensationIndex extends Component
                 'component_note' => ['nullable', 'string'],
             ]);
 
-            $this->submit($requests, 'CHANGE_COMPONENT', [
+            $this->submit($requests, 'CHANGE_COMPONENT', Employment::query()->findOrFail((int) $this->employmentId), [
                 'employee_component_id' => $this->editingComponentId,
                 'amount' => $this->component_amount,
                 'from' => $this->component_from,
@@ -202,21 +226,84 @@ class CompensationIndex extends Component
         }
 
         $this->validate([
-            'employmentId' => ['required', 'integer'],
+            'selectedEmploymentIds' => ['required', 'array', 'min:1'],
+            'selectedEmploymentIds.*' => ['integer'],
+            'amountMode' => ['required', 'in:same,different'],
             'component_code' => ['required', 'string'],
-            'component_amount' => ['required', 'string'],
             'component_from' => ['required', 'date'],
             'component_to' => ['nullable', 'date'],
             'component_note' => ['nullable', 'string'],
+            'component_amount' => [$this->amountMode === 'same' ? 'required' : 'nullable', 'string'],
         ]);
 
-        $this->submit($requests, 'ADD_COMPONENT', [
-            'component_code' => $this->component_code,
-            'amount' => $this->component_amount,
-            'from' => $this->component_from,
-            'to' => $this->component_to !== '' ? $this->component_to : null,
-            'note' => $this->component_note !== '' ? $this->component_note : null,
-        ]);
+        if ($this->amountMode === 'different') {
+            foreach ($this->selectedEmploymentIds as $id) {
+                $amount = trim((string) ($this->perEmployeeAmounts[(string) $id] ?? ''));
+                if ($amount === '') {
+                    $this->formError = 'Enter an amount for each selected employee.';
+
+                    return;
+                }
+            }
+        }
+
+        $user = auth()->user();
+        $saved = 0;
+        $pending = 0;
+
+        foreach ($this->selectedEmploymentIds as $id) {
+            $employment = Employment::query()->findOrFail((int) $id);
+
+            if ($user?->person_id !== null && (int) $user->person_id === (int) $employment->person_id) {
+                $this->formError = 'You cannot change your own compensation. Remove yourself from the selection.';
+
+                return;
+            }
+
+            $amount = $this->amountMode === 'same'
+                ? $this->component_amount
+                : (string) ($this->perEmployeeAmounts[(string) $id] ?? '');
+
+            try {
+                $approval = $requests->request(
+                    $user,
+                    'ADD_COMPONENT',
+                    $employment,
+                    [
+                        'component_code' => $this->component_code,
+                        'amount' => $amount,
+                        'from' => $this->component_from,
+                        'to' => $this->component_to !== '' ? $this->component_to : null,
+                        'note' => $this->component_note !== '' ? $this->component_note : null,
+                    ],
+                );
+            } catch (DomainException|AuthorizationException $e) {
+                $this->formError = $e->getMessage();
+
+                return;
+            }
+
+            $status = $approval->status instanceof ApprovalStatus
+                ? $approval->status
+                : ApprovalStatus::from((string) $approval->status);
+
+            if ($status === ApprovalStatus::APPROVED) {
+                $saved++;
+            } else {
+                $pending++;
+            }
+        }
+
+        $count = $saved + $pending;
+        if ($pending > 0 && $saved === 0) {
+            $this->notice = 'Sent for approval for '.$count.' employees.';
+        } elseif ($pending > 0) {
+            $this->notice = 'Saved for '.$saved.' employees; sent for approval for '.$pending.'.';
+        } else {
+            $this->notice = 'Saved for '.$count.' employees.';
+        }
+
+        $this->closeForm();
     }
 
     public function endComponent(int $componentId, CompensationRequestService $requests): void
@@ -230,7 +317,7 @@ class CompensationIndex extends Component
             'end_on' => ['required', 'date'],
         ]);
 
-        $this->submit($requests, 'END_COMPONENT', [
+        $this->submit($requests, 'END_COMPONENT', Employment::query()->findOrFail((int) $this->employmentId), [
             'employee_component_id' => $componentId,
             'on' => $this->end_on,
         ]);
@@ -243,9 +330,10 @@ class CompensationIndex extends Component
         $employment = $this->selectedEmployment();
 
         $today = now(config('app.timezone'))->toDateString();
+        $employments = Employment::query()->with('person')->orderBy('employee_no')->get();
 
         return view('payroll::livewire.compensation-index', [
-            'employments' => Employment::query()->with('person')->orderBy('employee_no')->get(),
+            'employments' => $employments,
             'employment' => $employment,
             'current' => $employment !== null ? $compensation->on($employment, $today) : null,
             'history' => $employment !== null
@@ -258,6 +346,7 @@ class CompensationIndex extends Component
             'tiers' => AttendanceAllowanceTier::query()->orderBy('code')->pluck('code')->unique()->values(),
             'modes' => OtRateMode::cases(),
             'canManage' => auth()->user()?->can('compensation.manage') ?? false,
+            'selectedEmployments' => $employments->whereIn('id', array_map('intval', $this->selectedEmploymentIds))->values(),
         ])->layout('components.layouts.module', [
             'moduleName' => 'Payroll',
             'title' => 'Compensation',
@@ -284,14 +373,28 @@ class CompensationIndex extends Component
         $this->change_reason = '';
     }
 
+    private function syncPerEmployeeAmounts(): void
+    {
+        if ($this->amountMode !== 'different') {
+            return;
+        }
+
+        $next = [];
+        foreach ($this->selectedEmploymentIds as $id) {
+            $key = (string) $id;
+            $next[$key] = (string) ($this->perEmployeeAmounts[$key] ?? '');
+        }
+        $this->perEmployeeAmounts = $next;
+    }
+
     /** @param  array<string, mixed>  $data */
-    private function submit(CompensationRequestService $requests, string $operation, array $data): void
+    private function submit(CompensationRequestService $requests, string $operation, Employment $employment, array $data): void
     {
         try {
             $approval = $requests->request(
                 auth()->user(),
                 $operation,
-                Employment::query()->findOrFail((int) $this->employmentId),
+                $employment,
                 $data,
             );
         } catch (DomainException $e) {

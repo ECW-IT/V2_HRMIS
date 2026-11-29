@@ -200,8 +200,11 @@ class HrReportsScreenTest extends TestCase
         Excel::fake();
         Livewire::test(HrReportsIndex::class)
             ->set('reportType', 'active')
+            ->set('selectedColumns', ['employee_no', 'nic', 'org_unit'])
             ->call('download');
-        Excel::assertDownloaded('hr-report-active.xlsx', fn (HrReportExport $export) => true);
+        Excel::assertDownloaded('hr-report-active.xlsx', function (HrReportExport $export) {
+            return $export->headings() === ['Employee no.', 'NIC', 'Org unit'];
+        });
 
         Excel::fake();
         Livewire::test(HrReportsIndex::class)
