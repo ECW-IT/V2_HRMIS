@@ -3,6 +3,7 @@
 namespace Modules\CoreHr\Livewire;
 
 use App\Support\Company\CompanyContext;
+use App\Support\Reports\ReportsNav;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -11,7 +12,6 @@ use Modules\CoreHr\Exports\HrReportExport;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\EmployeeDetailReportService;
 use Modules\CoreHr\Services\HrReportService;
-use Modules\CoreHr\Support\EmployeesNav;
 use Modules\Organisation\Models\Company;
 use Modules\Organisation\Models\OrgUnit;
 use RuntimeException;
@@ -228,9 +228,9 @@ class HrReportsIndex extends Component
                 'leave' => 'Leave',
             ],
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Employees',
-            'title' => 'HR reports',
-            'moduleNav' => EmployeesNav::items('reports'),
+            'moduleName' => 'Reports',
+            'title' => 'Employee reports',
+            'moduleNav' => ReportsNav::items('employees'),
         ]);
     }
 }

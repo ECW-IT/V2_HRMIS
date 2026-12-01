@@ -9,6 +9,7 @@ use Modules\Attendance\Console\ResolvePendingPunches;
 use Modules\Attendance\Contracts\LeaveDayProvider;
 use Modules\Attendance\Enums\AdjustmentStatus;
 use Modules\Attendance\Http\Middleware\AuthenticateDevice;
+use Modules\Attendance\Livewire\AttendanceReportsIndex;
 use Modules\Attendance\Livewire\DailyBoard;
 use Modules\Attendance\Livewire\DeviceGroupsIndex;
 use Modules\Attendance\Livewire\DevicesIndex;
@@ -89,6 +90,7 @@ class AttendanceServiceProvider extends ModuleServiceProvider
         Livewire::component('attendance.period-shifts-index', PeriodShiftsIndex::class);
         Livewire::component('attendance.tabs.time-profile', TimeProfile::class);
         Livewire::component('attendance.daily-board', DailyBoard::class);
+        Livewire::component('attendance.attendance-reports-index', AttendanceReportsIndex::class);
         Livewire::component('attendance.employee-timecards', EmployeeTimecards::class);
         Livewire::component('attendance.exceptions', Exceptions::class);
         Livewire::component('attendance.late-review', LateReview::class);

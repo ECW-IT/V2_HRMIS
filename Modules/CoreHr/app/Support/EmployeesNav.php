@@ -32,13 +32,6 @@ final class EmployeesNav
         }
 
         $items[] = [
-            'icon' => '📊',
-            'label' => 'Reports',
-            'route' => route('employees.reports'),
-            'active' => $active === 'reports',
-        ];
-
-        $items[] = [
             'icon' => '✅',
             'label' => 'Readiness',
             'route' => route('employees.readiness'),

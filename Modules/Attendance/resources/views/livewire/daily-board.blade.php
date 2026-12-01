@@ -18,10 +18,22 @@
             </div>
         </div>
         <div class="flex flex-wrap gap-2">
-            <button type="button" wire:click="export" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Export</button>
-            <button type="button" wire:click="downloadReport" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Absent report</button>
-            <button type="button" wire:click="downloadAttendanceReport" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Attendance report</button>
-            <button type="button" wire:click="downloadIncompleteReport" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Incomplete report</button>
+            <button type="button" wire:click="export" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">
+                <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
+                Export
+            </button>
+            <button type="button" wire:click="downloadReport" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">
+                <i class="bi bi-person-x" aria-hidden="true"></i>
+                Absent report
+            </button>
+            <button type="button" wire:click="downloadAttendanceReport" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">
+                <i class="bi bi-person-check" aria-hidden="true"></i>
+                Attendance report
+            </button>
+            <button type="button" wire:click="downloadIncompleteReport" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">
+                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                Incomplete report
+            </button>
         </div>
     </div>
 

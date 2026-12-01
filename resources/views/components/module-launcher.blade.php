@@ -11,7 +11,7 @@
         ['icon' => '🗓️', 'label' => 'Calendar', 'route' => 'calendar.holidays.index'],
         ['icon' => '💰', 'label' => 'Payroll', 'route' => 'payroll.components'],
         ['icon' => '✅', 'label' => 'Approvals', 'route' => 'approvals.index'],
-        ['icon' => '📊', 'label' => 'Reports', 'route' => null],
+        ['icon' => '📊', 'label' => 'Reports', 'route' => 'reports.index'],
         ['icon' => '📜', 'label' => 'Audit', 'route' => null],
         ['icon' => '⚙️', 'label' => 'Settings', 'route' => 'settings.banks.index'],
     ];

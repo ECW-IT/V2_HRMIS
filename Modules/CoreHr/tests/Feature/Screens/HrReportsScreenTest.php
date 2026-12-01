@@ -40,7 +40,7 @@ class HrReportsScreenTest extends TestCase
     public function test_screen_needs_employee_view(): void
     {
         $this->actingAs(User::factory()->allCompanies()->create(['must_change_password' => false]))
-            ->get(route('employees.reports'))
+            ->get(route('reports.employees'))
             ->assertForbidden();
     }
 

@@ -2,7 +2,10 @@
 
 use App\Livewire\ChangePassword;
 use App\Livewire\Login;
+use App\Livewire\Reports\ReportsHome;
 use Illuminate\Support\Facades\Route;
+use Modules\Attendance\Livewire\AttendanceReportsIndex;
+use Modules\CoreHr\Livewire\HrReportsIndex;
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', Login::class)->name('login');
@@ -19,6 +22,14 @@ Route::post('/logout', function () {
 
 Route::middleware(['auth', 'password.changed'])->group(function () {
     Route::view('/', 'dashboard')->name('home');
+
+    Route::get('/reports', ReportsHome::class)->name('reports.index');
+    Route::middleware('can:timecard.view')
+        ->get('/reports/attendance', AttendanceReportsIndex::class)
+        ->name('reports.attendance');
+    Route::middleware('can:employee.view')
+        ->get('/reports/employees', HrReportsIndex::class)
+        ->name('reports.employees');
 });
 
 Route::get('/password/change', ChangePassword::class)

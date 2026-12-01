@@ -632,6 +632,142 @@ final class DailyAttendanceReportService
         ];
     }
 
+    /**
+     * Flat present rows for the hub (daily or range).
+     *
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    public function tabularPresent(string $from, string $to, string $orgUnitId = '', string $shiftId = ''): array
+    {
+        $headings = ['No.', 'Date', 'Section', 'Emp no', 'Name', 'Status', 'First in', 'Last out'];
+        $rows = [];
+        $no = 1;
+
+        foreach ($this->datesInRange($from, $to) as $date) {
+            $report = $this->buildPresent($date, $orgUnitId, $shiftId);
+            foreach ($report['groups'] as $group) {
+                foreach ($group['employees'] as $employee) {
+                    $rows[] = [
+                        (string) $no++,
+                        $date,
+                        $group['name'],
+                        $employee['employee_no'],
+                        $employee['name'],
+                        $employee['status'],
+                        $employee['first_in'] !== '' ? $employee['first_in'] : null,
+                        $employee['last_out'] !== '' ? $employee['last_out'] : null,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'title' => $this->rangeTitle('Present report', $from, $to),
+            'headings' => $headings,
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * Flat absent/on-leave rows for the hub (daily or range).
+     *
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    public function tabularAbsent(string $from, string $to, string $orgUnitId = '', string $shiftId = ''): array
+    {
+        $headings = ['No.', 'Date', 'Section', 'Emp no', 'Name', 'Absent / leave', 'Remark'];
+        $rows = [];
+        $no = 1;
+
+        foreach ($this->datesInRange($from, $to) as $date) {
+            $report = $this->build($date, $orgUnitId, $shiftId);
+            foreach ($report['groups'] as $group) {
+                foreach ($group['employees'] as $employee) {
+                    $rows[] = [
+                        (string) $no++,
+                        $date,
+                        $group['name'],
+                        $employee['employee_no'],
+                        $employee['name'],
+                        $employee['absent_leave'],
+                        $employee['remark'] !== '' ? $employee['remark'] : null,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'title' => $this->rangeTitle('Absent report', $from, $to),
+            'headings' => $headings,
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * Flat invalid/incomplete rows for the hub (daily or range).
+     *
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    public function tabularIncomplete(string $from, string $to, string $orgUnitId = '', string $shiftId = ''): array
+    {
+        $headings = ['No.', 'Date', 'Section', 'Emp no', 'Name', 'Status', 'First in', 'Last out'];
+        $rows = [];
+        $no = 1;
+
+        foreach ($this->datesInRange($from, $to) as $date) {
+            $report = $this->buildIncomplete($date, $orgUnitId, $shiftId);
+            foreach ($report['groups'] as $group) {
+                foreach ($group['employees'] as $employee) {
+                    $rows[] = [
+                        (string) $no++,
+                        $date,
+                        $group['name'],
+                        $employee['employee_no'],
+                        $employee['name'],
+                        $employee['status'],
+                        $employee['first_in'] !== '' ? $employee['first_in'] : null,
+                        $employee['last_out'] !== '' ? $employee['last_out'] : null,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'title' => $this->rangeTitle('Invalid report', $from, $to),
+            'headings' => $headings,
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function datesInRange(string $from, string $to): array
+    {
+        $start = Carbon::parse($this->safeDate($from))->startOfDay();
+        $end = Carbon::parse($this->safeDate($to))->startOfDay();
+        if ($end->lt($start)) {
+            [$start, $end] = [$end, $start];
+        }
+
+        $dates = [];
+        $cursor = $start->copy();
+        while ($cursor->lte($end)) {
+            $dates[] = $cursor->toDateString();
+            $cursor->addDay();
+        }
+
+        return $dates;
+    }
+
+    private function rangeTitle(string $label, string $from, string $to): string
+    {
+        $from = $this->safeDate($from);
+        $to = $this->safeDate($to);
+
+        return $from === $to ? $label.' — '.$from : $label.' — '.$from.' to '.$to;
+    }
+
     private function isAttendedStatus(string $base): bool
     {
         return in_array($base, ['In', 'Present', 'Half', 'Short', 'Missing punch', 'Too little presence'], true);

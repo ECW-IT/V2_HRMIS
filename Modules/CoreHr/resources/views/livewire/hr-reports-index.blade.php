@@ -1,6 +1,6 @@
 <div class="p-4">
     <div class="mb-4">
-        <h1 class="text-lg font-semibold text-slate-800">HR reports</h1>
+        <h1 class="text-lg font-semibold text-slate-800">Employee reports</h1>
         <p class="text-sm text-slate-500">Company-scoped employee and leave reports.</p>
     </div>
 
