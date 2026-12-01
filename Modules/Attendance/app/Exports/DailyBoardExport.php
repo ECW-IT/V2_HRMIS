@@ -13,7 +13,7 @@ final class DailyBoardExport implements FromArray, WithHeadings
     /** @return list<string> */
     public function headings(): array
     {
-        return ['Employee no.', 'Name', 'Org unit', 'Shift', 'Status', 'First in', 'Last out', 'Late minutes'];
+        return ['Employee no.', 'Name', 'Org unit', 'Shift', 'Status', 'First in', 'Last out', 'Morning late', 'Evening late'];
     }
 
     /** @return list<list<string>> */
@@ -27,7 +27,8 @@ final class DailyBoardExport implements FromArray, WithHeadings
             (string) $row['status'],
             (string) $row['first_in'],
             (string) $row['last_out'],
-            (string) $row['late'],
+            (string) ($row['late_in'] ?? ''),
+            (string) ($row['early_out'] ?? ''),
         ], $this->rows);
     }
 }

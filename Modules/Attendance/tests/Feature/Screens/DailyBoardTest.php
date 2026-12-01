@@ -337,6 +337,139 @@ class DailyBoardTest extends TestCase
             ->assertFileDownloaded('incomplete-attendance-report-2026-12-10.pdf');
     }
 
+    public function test_board_shows_morning_and_evening_late_separately(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, ['late_deduction' => true]);
+        $this->punch($employment, '2026-12-01 08:36:00');
+        $this->punch($employment, '2026-12-01 16:30:00');
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('date', '2026-12-01')
+            ->assertSee('Morning late')
+            ->assertSee('Evening late')
+            ->assertSeeHtml('>31</td>')
+            ->assertSeeHtml('>30</td>');
+    }
+
+    public function test_board_shows_evening_late_when_late_deduction_is_off(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $shift = $this->shift([
+            'start_time' => '08:30:00',
+            'end_time' => '17:30:00',
+            'late_from' => '08:36:00',
+            'morning_cutoff' => '10:30:00',
+            'half_day_from' => '12:30:00',
+            'early_leave_from' => '15:30:00',
+        ]);
+        $employment = $this->profiled('2026-01-01', $company, [
+            'shift_id' => $shift->id,
+            'late_deduction' => false,
+        ]);
+        $this->punch($employment, '2026-12-01 08:30:00');
+        $this->punch($employment, '2026-12-01 17:00:00');
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('date', '2026-12-01')
+            ->assertSeeHtml('>30</td>');
+
+        $this->assertDatabaseHas('timecards', [
+            'employment_id' => $employment->id,
+            'work_date' => '2026-12-01',
+            'late_in_minutes' => 0,
+            'early_out_minutes' => 30,
+            'short_leave' => 1,
+        ]);
+    }
+
+    public function test_board_sync_computes_timecard_when_punches_exist_without_card(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, ['late_deduction' => true]);
+        $this->punch($employment, '2026-12-01 08:36:00');
+        $this->punch($employment, '2026-12-01 16:30:00');
+
+        $this->assertDatabaseMissing('timecards', [
+            'employment_id' => $employment->id,
+            'work_date' => '2026-12-01',
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('date', '2026-12-01')
+            ->assertSeeHtml('>31</td>')
+            ->assertSeeHtml('>30</td>');
+
+        $this->assertDatabaseHas('timecards', [
+            'employment_id' => $employment->id,
+            'work_date' => '2026-12-01',
+            'late_in_minutes' => 31,
+            'early_out_minutes' => 30,
+        ]);
+    }
+
+    public function test_board_recomputes_existing_card_with_stale_evening_late(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $shift = $this->shift([
+            'start_time' => '08:30:00',
+            'end_time' => '17:30:00',
+            'late_from' => '08:36:00',
+            'morning_cutoff' => '10:30:00',
+            'half_day_from' => '12:30:00',
+            'early_leave_from' => '15:30:00',
+        ]);
+        $employment = $this->profiled('2026-01-01', $company, [
+            'shift_id' => $shift->id,
+            'late_deduction' => false,
+        ]);
+        $this->punch($employment, '2026-12-01 08:30:00');
+        $this->punch($employment, '2026-12-01 17:00:00');
+
+        $period = app(\Modules\Calendar\Services\PayPeriodService::class)->ensure($company, 2026, 12);
+        \Modules\Attendance\Models\Timecard::factory()->create([
+            'company_id' => $company->id,
+            'employment_id' => $employment->id,
+            'work_date' => '2026-12-01',
+            'pay_period_id' => $period->id,
+            'shift_id' => $shift->id,
+            'first_in' => '2026-12-01 08:30:00',
+            'last_out' => '2026-12-01 17:00:00',
+            'punch_count' => 2,
+            'day_type' => \Modules\Attendance\Enums\DayType::FULL,
+            'day_value' => 1,
+            'short_leave' => true,
+            'late_in_minutes' => 0,
+            'early_out_minutes' => 0,
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('date', '2026-12-01')
+            ->assertSeeHtml('>30</td>');
+
+        $this->assertDatabaseHas('timecards', [
+            'employment_id' => $employment->id,
+            'work_date' => '2026-12-01',
+            'early_out_minutes' => 30,
+        ]);
+    }
+
     public function test_incomplete_report_includes_too_little_presence_with_both_times(): void
     {
         Carbon::setTestNow('2026-12-10 09:00:00');

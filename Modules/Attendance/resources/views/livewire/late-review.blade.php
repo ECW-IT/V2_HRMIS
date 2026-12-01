@@ -32,7 +32,8 @@
                 <thead class="erp-thead border-b">
                     <tr>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Date</th>
-                        <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Late minutes</th>
+                        <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Morning late</th>
+                        <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Evening late</th>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600"></th>
                     </tr>
                 </thead>
@@ -40,7 +41,8 @@
                     @foreach($group['rows'] as $row)
                         <tr>
                             <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row->work_date->toDateString() }}</td>
-                            <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ (int) $row->late_in_minutes + (int) $row->early_out_minutes }}</td>
+                            <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ (int) $row->late_in_minutes }}</td>
+                            <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ (int) $row->early_out_minutes }}</td>
                             <td class="px-3 py-1.5 text-xs">
                                 @if($row->late_waived)
                                     <span class="text-gray-500">Waived</span>

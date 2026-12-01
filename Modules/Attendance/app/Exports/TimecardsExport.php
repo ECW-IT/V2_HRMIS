@@ -13,7 +13,7 @@ final class TimecardsExport implements FromArray, WithHeadings
     /** @return list<string> */
     public function headings(): array
     {
-        return ['Date', 'First in', 'Last out', 'Day', 'Day value', 'Late minutes', 'OT minutes'];
+        return ['Date', 'First in', 'Last out', 'Day', 'Day value', 'Morning late', 'Evening late', 'OT minutes'];
     }
 
     /** @return list<list<string>> */
@@ -25,7 +25,8 @@ final class TimecardsExport implements FromArray, WithHeadings
             (string) $row['last_out'],
             (string) $row['day'],
             (string) $row['day_value'],
-            (string) $row['late'],
+            (string) ($row['late_in'] ?? ''),
+            (string) ($row['early_out'] ?? ''),
             (string) $row['ot'],
         ], $this->rows);
     }

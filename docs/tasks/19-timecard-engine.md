@@ -295,7 +295,7 @@ public function test_late_from_comes_from_the_shift(): void
 | 16:30:00 | yes | 30 | |
 | 15:00:00 | yes | 120 | start of the early-leave window |
 | 14:59:00 | yes | 0 | half day — not a short-leave day (A5) |
-| 16:30:00 | no | 0 | |
+| 16:30:00 | no | 30 | evening late does not need late_deduction (morning late does) |
 
 **Overtime, evening** — data-provider `test_evening_ot(string $out, OtMode $mode, int $expected)` with in = 08:00:
 

@@ -137,7 +137,7 @@ class DayCalculatorTest extends TestCase
             ['16:30:00', true, 30],
             ['15:00:00', true, 120],
             ['14:59:00', true, 0],
-            ['16:30:00', false, 0],
+            ['16:30:00', false, 30],
         ];
     }
 

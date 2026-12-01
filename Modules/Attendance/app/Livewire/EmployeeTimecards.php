@@ -347,17 +347,20 @@ class EmployeeTimecards extends Component
             /** @var Timecard|null $card */
             $card = $cards->get($date);
             $ot = $card === null ? 0 : (int) $card->ot_morning_minutes + (int) $card->ot_evening_minutes;
-            $late = $card === null ? 0 : (int) $card->late_in_minutes + (int) $card->early_out_minutes;
+            $lateIn = $card === null ? 0 : (int) $card->late_in_minutes;
+            $earlyOut = $card === null ? 0 : (int) $card->early_out_minutes;
+            $lateTotal = $lateIn + $earlyOut;
             $rows[] = [
                 'date' => $date,
                 'first_in' => $card?->first_in?->timezone(config('app.timezone'))->format('H:i') ?? '',
                 'last_out' => $card?->last_out?->timezone(config('app.timezone'))->format('H:i') ?? '',
                 'day' => $this->dayLabel($card),
                 'day_value' => $card === null ? '' : number_format((float) $card->day_value, 2),
-                'late' => $card === null ? '' : (string) $late,
+                'late_in' => $card === null || $lateIn === 0 ? '' : (string) $lateIn,
+                'early_out' => $card === null || $earlyOut === 0 ? '' : (string) $earlyOut,
                 'ot' => $card === null ? '' : (string) $ot,
                 'timecard_id' => $card?->id,
-                'can_waive' => $card !== null && ! $card->late_waived && $late > 0,
+                'can_waive' => $card !== null && ! $card->late_waived && $lateTotal > 0,
                 'can_ot' => $card !== null && $card->exception === null && $card->ot_approved_minutes === null && $ot > 0,
                 'pending' => $pending->has($date),
             ];

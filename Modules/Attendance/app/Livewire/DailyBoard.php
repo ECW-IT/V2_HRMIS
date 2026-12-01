@@ -11,11 +11,13 @@ use Maatwebsite\Excel\Facades\Excel;
 use Modules\Attendance\Enums\DayType;
 use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Enums\TimecardException;
+use Modules\Attendance\Exceptions\TimecardLocked;
 use Modules\Attendance\Exports\DailyBoardExport;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Services\DailyAttendanceReportService;
+use Modules\Attendance\Services\TimecardService;
 use Modules\Attendance\Services\TimeProfileService;
 use Modules\Attendance\Support\AttendanceNav;
 use Modules\Attendance\Timecards\WorkDate;
@@ -159,6 +161,8 @@ class DailyBoard extends Component
             ->get()
             ->keyBy('employment_id');
 
+        $timecards = $this->syncStaleTimecards($employments, $date, $punchCounts, $timecards);
+
         $this->voidLeaveWhenAttended($ids, $date);
 
         $onLeave = LeaveRequest::query()
@@ -182,7 +186,9 @@ class DailyBoard extends Component
             $counts = $punchCounts->get($employment->id);
             $punchCount = (int) ($counts->punch_count ?? 0);
             $noProfile = $profile === null;
-            $late = $card !== null && ((int) $card->late_in_minutes + (int) $card->early_out_minutes) > 0;
+            $lateIn = $card !== null ? (int) $card->late_in_minutes : 0;
+            $earlyOut = $card !== null ? (int) $card->early_out_minutes : 0;
+            $late = ($lateIn + $earlyOut) > 0;
 
             if (in_array((int) $employment->id, $onLeave, true) && $punchCount === 0) {
                 $base = 'On leave';
@@ -233,12 +239,57 @@ class DailyBoard extends Component
                 'base_status' => $base,
                 'first_in' => $first,
                 'last_out' => $last,
-                'late' => $late ? (string) ((int) $card->late_in_minutes + (int) $card->early_out_minutes) : '',
+                'late_in' => $lateIn > 0 ? (string) $lateIn : '',
+                'early_out' => $earlyOut > 0 ? (string) $earlyOut : '',
                 'month' => substr($date, 0, 7),
             ];
         }
 
         return ['rows' => $rows, 'cards' => $cards];
+    }
+
+    /**
+     * Recompute cards for anyone with punches on this date so late minutes
+     * stay current (rules changes and missed queue jobs).
+     *
+     * @param  Collection<int, Employment>  $employments
+     * @param  Collection<int|string, mixed>  $punchCounts
+     * @param  Collection<int|string, Timecard>  $timecards
+     * @return Collection<int|string, Timecard>
+     */
+    private function syncStaleTimecards(
+        Collection $employments,
+        string $date,
+        Collection $punchCounts,
+        Collection $timecards,
+    ): Collection {
+        $service = app(TimecardService::class);
+        $dirty = false;
+
+        foreach ($employments as $employment) {
+            $counts = $punchCounts->get($employment->id);
+            $punchCount = (int) ($counts->punch_count ?? 0);
+            if ($punchCount === 0) {
+                continue;
+            }
+
+            try {
+                $service->compute($employment, $date);
+                $dirty = true;
+            } catch (TimecardLocked) {
+                // Closed period — leave existing card as-is.
+            }
+        }
+
+        if (! $dirty) {
+            return $timecards;
+        }
+
+        return Timecard::query()
+            ->whereIn('employment_id', $employments->pluck('id')->all())
+            ->whereDate('work_date', $date)
+            ->get()
+            ->keyBy('employment_id');
     }
 
     private function pastStatus(?Timecard $card): string

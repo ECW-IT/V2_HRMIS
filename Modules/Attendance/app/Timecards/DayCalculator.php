@@ -54,8 +54,10 @@ final class DayCalculator
             $lateIn = intdiv($first->getTimestamp() - $lateFrom->getTimestamp(), 60) + 1;
         }
 
+        // Evening late: any short-leave day (out from early_leave_from up to before end).
+        // Not gated by late_deduction — that flag only controls morning late-in.
         $earlyOut = 0;
-        if ($lateDeduction && $shortLeave) {
+        if ($shortLeave) {
             $earlyOut = (int) ceil(($end->getTimestamp() - $last->getTimestamp()) / 60);
         }
 
