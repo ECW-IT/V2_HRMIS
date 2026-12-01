@@ -11,6 +11,7 @@ use Modules\Payroll\Calculator\PayInput;
 use Modules\Payroll\Calculator\PayItem;
 use Modules\Payroll\Calculator\TierSpec;
 use Modules\Payroll\Enums\CalcMethod;
+use Modules\Payroll\Enums\OverrideStatus;
 use Modules\Payroll\Exceptions\PayCalculationError;
 use Modules\Payroll\Models\PayRun;
 use Modules\Payroll\Models\PayRunOverride;
@@ -202,6 +203,7 @@ final class InputBuilder
             ->with('payComponent')
             ->where('pay_run_id', $run->id)
             ->where('employment_id', $employmentId)
+            ->where('status', OverrideStatus::APPROVED)
             ->whereNull('cancelled_at')
             ->get();
 

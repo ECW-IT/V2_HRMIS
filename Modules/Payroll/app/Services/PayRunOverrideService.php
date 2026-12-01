@@ -10,6 +10,7 @@ use Modules\CoreHr\Models\Employment;
 use Modules\Payroll\Calculator\ComponentSpec;
 use Modules\Payroll\Calculator\PayCalculator;
 use Modules\Payroll\Calculator\PayInput;
+use Modules\Payroll\Enums\OverrideStatus;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Exceptions\InvalidPayRunAction;
 use Modules\Payroll\Exceptions\PayCalculationError;
@@ -17,6 +18,10 @@ use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Models\PayRun;
 use Modules\Payroll\Models\PayRunOverride;
 use Modules\Payroll\Run\InputBuilder;
+use Modules\Workflow\Enums\ApprovalActionType;
+use Modules\Workflow\Enums\ApprovalStatus;
+use Modules\Workflow\Models\ApprovalRequest;
+use Modules\Workflow\Services\ApprovalService;
 
 final class PayRunOverrideService
 {
@@ -25,11 +30,12 @@ final class PayRunOverrideService
         private readonly InputBuilder $builder,
         private readonly PayComponentService $components,
         private readonly PayRuleService $payRules,
+        private readonly ApprovalService $approvals,
     ) {}
 
     public function set(PayRun $run, Employment $e, string $componentCode, string $amount, string $reason, User $by): PayRunOverride
     {
-        $this->authorize($by, 'payrun.override', (int) $run->company_id);
+        $this->authorizeOverride($by, (int) $run->company_id);
         $this->assertOpen($run);
         $this->refuseSelf($by, $e);
 
@@ -55,12 +61,11 @@ final class PayRunOverrideService
         $this->assertOverrideAllowed($run, $e, (string) $component->code, $amount);
 
         return DB::transaction(function () use ($run, $e, $component, $amount, $reason, $by) {
-            PayRunOverride::query()
-                ->where('pay_run_id', $run->id)
-                ->where('employment_id', $e->id)
-                ->where('pay_component_id', $component->id)
-                ->whereNull('cancelled_at')
-                ->update(['cancelled_at' => now()]);
+            $this->cancelPendingFor($run, $e, (int) $component->id, $by);
+
+            $payRunEmployee = $run->employees()->where('employment_id', $e->id)->first();
+            $currentLine = $payRunEmployee?->lines()->where('code', $component->code)->first();
+            $oldAmount = $currentLine !== null ? $this->money($currentLine->amount) : null;
 
             $override = PayRunOverride::query()->create([
                 'pay_run_id' => $run->id,
@@ -68,30 +73,142 @@ final class PayRunOverrideService
                 'pay_component_id' => $component->id,
                 'amount' => $amount,
                 'reason' => $reason,
+                'status' => OverrideStatus::PENDING,
                 'set_by' => $by->id,
+                'approval_request_id' => null,
                 'cancelled_at' => null,
             ]);
 
-            $this->runs->recalculateEmployee($run->fresh(), (int) $e->id, $by);
+            $request = $this->approvals->submit(
+                'PAY_RUN_OVERRIDE',
+                (int) $run->company_id,
+                PayRunOverride::class,
+                $override->id,
+                ApprovalActionType::UPDATE,
+                [
+                    'pay_run_id' => $run->id,
+                    'employment_id' => $e->id,
+                    'pay_component_id' => $component->id,
+                    'component_code' => $component->code,
+                    'component_name' => (string) $component->name,
+                    'old_amount' => $oldAmount,
+                    'amount' => $amount,
+                    'reason' => $reason,
+                ],
+                $by,
+                $e->id,
+            );
+
+            $override->update(['approval_request_id' => $request->id]);
 
             return $override->fresh();
         });
     }
 
+    public function markApproved(PayRunOverride $o, int $approvalRequestId, User $by): void
+    {
+        if ($o->status !== OverrideStatus::PENDING || $o->cancelled_at !== null) {
+            throw new InvalidPayRunAction('Only a pending override can be approved.');
+        }
+
+        $run = $o->payRun;
+        $this->assertOpen($run);
+
+        DB::transaction(function () use ($o, $approvalRequestId, $by, $run) {
+            PayRunOverride::query()
+                ->where('pay_run_id', $o->pay_run_id)
+                ->where('employment_id', $o->employment_id)
+                ->where('pay_component_id', $o->pay_component_id)
+                ->whereKeyNot($o->id)
+                ->where('status', OverrideStatus::APPROVED)
+                ->whereNull('cancelled_at')
+                ->update([
+                    'cancelled_at' => now(),
+                    'status' => OverrideStatus::CANCELLED,
+                ]);
+
+            $o->update([
+                'status' => OverrideStatus::APPROVED,
+                'approval_request_id' => $approvalRequestId,
+                'cancelled_at' => null,
+            ]);
+
+            $this->runs->recalculateEmployee($run->fresh(), (int) $o->employment_id, $by);
+        });
+    }
+
+    public function markRejected(PayRunOverride $o): void
+    {
+        if ($o->status === OverrideStatus::PENDING && $o->cancelled_at === null) {
+            $o->update([
+                'status' => OverrideStatus::REJECTED,
+                'cancelled_at' => now(),
+            ]);
+        }
+    }
+
     public function cancel(PayRunOverride $o, User $by): void
     {
         $run = $o->payRun;
-        $this->authorize($by, 'payrun.override', (int) $run->company_id);
+        $this->authorizeOverride($by, (int) $run->company_id);
         $this->assertOpen($run);
 
-        if ($o->cancelled_at !== null) {
+        if ($o->cancelled_at !== null || in_array($o->status, [OverrideStatus::CANCELLED, OverrideStatus::REJECTED], true)) {
             throw new InvalidPayRunAction('The override is already cancelled.');
         }
 
         DB::transaction(function () use ($o, $run, $by) {
-            $o->update(['cancelled_at' => now()]);
-            $this->runs->recalculateEmployee($run->fresh(), (int) $o->employment_id, $by);
+            $wasApproved = $o->status === OverrideStatus::APPROVED;
+
+            if ($o->status === OverrideStatus::PENDING && $o->approval_request_id) {
+                $request = ApprovalRequest::query()->find($o->approval_request_id);
+                if ($request !== null && $request->status === ApprovalStatus::PENDING) {
+                    $this->approvals->cancel($request, $by);
+                }
+            }
+
+            $o->update([
+                'cancelled_at' => now(),
+                'status' => OverrideStatus::CANCELLED,
+            ]);
+
+            if ($wasApproved) {
+                $this->runs->recalculateEmployee($run->fresh(), (int) $o->employment_id, $by);
+            }
         });
+    }
+
+    public function pendingCount(PayRun $run): int
+    {
+        return PayRunOverride::query()
+            ->where('pay_run_id', $run->id)
+            ->where('status', OverrideStatus::PENDING)
+            ->whereNull('cancelled_at')
+            ->count();
+    }
+
+    private function cancelPendingFor(PayRun $run, Employment $e, int $componentId, User $by): void
+    {
+        $pending = PayRunOverride::query()
+            ->where('pay_run_id', $run->id)
+            ->where('employment_id', $e->id)
+            ->where('pay_component_id', $componentId)
+            ->where('status', OverrideStatus::PENDING)
+            ->whereNull('cancelled_at')
+            ->get();
+
+        foreach ($pending as $row) {
+            if ($row->approval_request_id) {
+                $request = ApprovalRequest::query()->find($row->approval_request_id);
+                if ($request !== null && $request->status === ApprovalStatus::PENDING) {
+                    $this->approvals->cancel($request, $by);
+                }
+            }
+            $row->update([
+                'cancelled_at' => now(),
+                'status' => OverrideStatus::CANCELLED,
+            ]);
+        }
     }
 
     private function assertOverrideAllowed(PayRun $run, Employment $e, string $code, string $amount): void
@@ -170,9 +287,10 @@ final class PayRunOverrideService
         }
     }
 
-    private function authorize(User $by, string $permission, int $companyId): void
+    private function authorizeOverride(User $by, int $companyId): void
     {
-        if (! $by->can($permission) || ! $this->canAccessCompany($by, $companyId)) {
+        $allowed = $by->can('payrun.override') || $by->can('payrun.manage');
+        if (! $allowed || ! $this->canAccessCompany($by, $companyId)) {
             throw new AuthorizationException('This action is unauthorized.');
         }
     }

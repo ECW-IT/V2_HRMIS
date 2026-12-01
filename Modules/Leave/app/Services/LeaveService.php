@@ -7,8 +7,11 @@ use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Exceptions\TimecardLocked;
+use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Services\TimecardService;
+use Modules\Attendance\Timecards\WorkDate;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Enums\EmploymentStatus;
@@ -34,7 +37,7 @@ final class LeaveService
         private readonly PayPeriodService $periods,
     ) {}
 
-    /** $opts: reason?, covering_employment_id?, pre_approved? (bool, needs leave.manage) */
+    /** $opts: reason?, covering_employment_id?, approved_by_employment_id?, pre_approved? (bool, needs leave.manage) */
     public function request(Employment $e, int $leaveTypeId, \DateTimeInterface|string $date, LeavePortion $portion, User $by, array $opts = []): LeaveRequest
     {
         $this->authorizeRequest($by, $e);
@@ -69,6 +72,7 @@ final class LeaveService
                     'days' => $days,
                     'reason' => $opts['reason'] ?? null,
                     'covering_employment_id' => $opts['covering_employment_id'] ?? null,
+                    'approved_by_employment_id' => $opts['approved_by_employment_id'] ?? null,
                     'status' => LeaveStatus::APPROVED,
                     'approval_request_id' => null,
                     'requested_by' => $by->id,
@@ -89,6 +93,7 @@ final class LeaveService
                 'days' => $days,
                 'reason' => $opts['reason'] ?? null,
                 'covering_employment_id' => $opts['covering_employment_id'] ?? null,
+                'approved_by_employment_id' => $opts['approved_by_employment_id'] ?? null,
                 'status' => LeaveStatus::PENDING,
                 'approval_request_id' => null,
                 'requested_by' => $by->id,
@@ -107,6 +112,7 @@ final class LeaveService
                     'portion' => $portion->value,
                     'days' => $days,
                     'reason' => $opts['reason'] ?? null,
+                    'approved_by_employment_id' => $opts['approved_by_employment_id'] ?? null,
                 ],
                 $by,
                 (int) $e->id,
@@ -119,7 +125,7 @@ final class LeaveService
     }
 
     /** One request per date, all or nothing. $skipDates: dates to leave out. @return Collection<LeaveRequest> */
-    public function requestRange(Employment $e, int $leaveTypeId, $from, $to, User $by, array $opts = [], array $skipDates = []): Collection
+    public function requestRange(Employment $e, int $leaveTypeId, $from, $to, User $by, array $opts = [], array $skipDates = [], LeavePortion $portion = LeavePortion::FULL): Collection
     {
         $fromDate = Carbon::parse($from, config('app.timezone'))->startOfDay();
         $toDate = Carbon::parse($to, config('app.timezone'))->startOfDay();
@@ -135,13 +141,112 @@ final class LeaveService
             $cursor->addDay();
         }
 
-        return DB::transaction(function () use ($e, $leaveTypeId, $dates, $by, $opts) {
+        return DB::transaction(function () use ($e, $leaveTypeId, $dates, $by, $opts, $portion) {
             $made = collect();
             foreach ($dates as $date) {
-                $made->push($this->request($e, $leaveTypeId, $date, LeavePortion::FULL, $by, $opts));
+                $made->push($this->request($e, $leaveTypeId, $date, $portion, $by, $opts));
             }
 
             return $made;
+        });
+    }
+
+    /**
+     * Update a pending leave that is still waiting for HOD (approval step 1).
+     *
+     * $opts: reason?, covering_employment_id?, approved_by_employment_id?
+     */
+    public function updatePending(
+        LeaveRequest $r,
+        Employment $e,
+        int $leaveTypeId,
+        \DateTimeInterface|string $date,
+        LeavePortion $portion,
+        User $by,
+        array $opts = [],
+    ): LeaveRequest {
+        $this->authorizeRequest($by, $e);
+
+        if ($r->status !== LeaveStatus::PENDING) {
+            throw new InvalidLeaveRequest('Only pending leave can be edited.');
+        }
+
+        $approval = $r->approvalRequest;
+        if ($approval === null || $approval->status !== ApprovalStatus::PENDING || (int) $approval->current_step !== 1) {
+            throw new InvalidLeaveRequest('This leave can only be edited before HOD approval.');
+        }
+
+        $isRequester = (int) $r->requested_by === (int) $by->id;
+        if (! $isRequester && ! $by->can('leave.manage')) {
+            throw new AuthorizationException('This action is unauthorized.');
+        }
+
+        $day = Carbon::parse($date, config('app.timezone'))->toDateString();
+        $type = LeaveType::query()->findOrFail($leaveTypeId);
+        $this->assertRequestAllowed($e, $type, $day, $portion, $opts, (int) $r->id);
+
+        $days = $portion === LeavePortion::FULL ? 1.0 : 0.5;
+        $period = $this->periodFor($e, $day);
+
+        if ($type->enforce_balance && $days > $this->balances->available($e, $leaveTypeId, $period)) {
+            $available = $this->balances->available($e, $leaveTypeId, $period);
+            throw new InsufficientLeaveBalance("Insufficient leave balance. Available: {$available}.");
+        }
+
+        return DB::transaction(function () use ($r, $e, $leaveTypeId, $day, $portion, $days, $by, $opts, $approval) {
+            $employmentChanged = (int) $r->employment_id !== (int) $e->id;
+
+            $r->update([
+                'company_id' => $e->company_id,
+                'employment_id' => $e->id,
+                'leave_type_id' => $leaveTypeId,
+                'date' => $day,
+                'portion' => $portion,
+                'days' => $days,
+                'reason' => $opts['reason'] ?? null,
+                'covering_employment_id' => $opts['covering_employment_id'] ?? null,
+                'approved_by_employment_id' => $opts['approved_by_employment_id'] ?? null,
+            ]);
+
+            $payload = [
+                'leave_type_id' => $leaveTypeId,
+                'date' => $day,
+                'portion' => $portion->value,
+                'days' => $days,
+                'reason' => $opts['reason'] ?? null,
+                'approved_by_employment_id' => $opts['approved_by_employment_id'] ?? null,
+            ];
+
+            if ($employmentChanged) {
+                if ((int) $approval->requested_by === (int) $by->id) {
+                    $this->approvals->cancel($approval, $by);
+                } else {
+                    $approval->update([
+                        'status' => ApprovalStatus::CANCELLED,
+                        'decided_at' => now(),
+                    ]);
+                }
+
+                $freshApproval = $this->approvals->submit(
+                    'LEAVE_REQUEST',
+                    (int) $e->company_id,
+                    LeaveRequest::class,
+                    $r->id,
+                    ApprovalActionType::CREATE,
+                    $payload,
+                    $by,
+                    (int) $e->id,
+                );
+                $r->update(['approval_request_id' => $freshApproval->id]);
+            } else {
+                $approval->update([
+                    'payload' => $payload,
+                    'employment_id' => $e->id,
+                    'company_id' => $e->company_id,
+                ]);
+            }
+
+            return $r->fresh(['approvalRequest.definition']);
         });
     }
 
@@ -207,6 +312,37 @@ final class LeaveService
         }
 
         throw new InvalidLeaveRequest('This leave request cannot be cancelled.');
+    }
+
+    /**
+     * Cancel pending/approved leave for the day when a resolved attendance punch exists.
+     * Skips quietly when the pay period is closed.
+     */
+    public function voidIfAttended(int $employmentId, string $date): ?LeaveRequest
+    {
+        $day = Carbon::parse($date, config('app.timezone'))->toDateString();
+
+        $leaves = LeaveRequest::withoutGlobalScopes()
+            ->where('employment_id', $employmentId)
+            ->whereDate('date', $day)
+            ->whereIn('status', [LeaveStatus::PENDING, LeaveStatus::APPROVED])
+            ->orderBy('id')
+            ->get();
+
+        if ($leaves->isEmpty() || ! $this->hasResolvedPunch($employmentId, $day)) {
+            return null;
+        }
+
+        $last = null;
+        foreach ($leaves as $leave) {
+            try {
+                $last = $this->cancelDueToAttendance($leave);
+            } catch (InvalidLeaveRequest) {
+                // Period locked — leave stays as-is.
+            }
+        }
+
+        return $last;
     }
 
     /** Approved leave days of the employment in the period, grouped: [leave_type_id => days]. */
@@ -296,6 +432,69 @@ final class LeaveService
         $this->recomputeTimecard((int) $request->employment_id, Carbon::parse($request->date)->toDateString());
     }
 
+    private function cancelDueToAttendance(LeaveRequest $r): LeaveRequest
+    {
+        if ($r->status === LeaveStatus::PENDING) {
+            return DB::transaction(function () use ($r) {
+                if ($r->approval_request_id !== null) {
+                    $approval = $r->approvalRequest;
+                    if ($approval !== null && $approval->status === ApprovalStatus::PENDING) {
+                        $approval->update([
+                            'status' => ApprovalStatus::CANCELLED,
+                            'decided_at' => now(),
+                        ]);
+                    }
+                }
+
+                $r->update(['status' => LeaveStatus::CANCELLED]);
+
+                return $r->fresh();
+            });
+        }
+
+        if ($r->status === LeaveStatus::APPROVED) {
+            $day = Carbon::parse($r->date)->toDateString();
+            if ($this->periods->isDateLocked((int) $r->company_id, $day)) {
+                throw new InvalidLeaveRequest('That period is closed.');
+            }
+
+            return DB::transaction(function () use ($r, $day) {
+                $period = $this->periodFor(Employment::query()->findOrFail($r->employment_id), $day);
+
+                LeaveLedgerEntry::query()->create([
+                    'employment_id' => $r->employment_id,
+                    'leave_type_id' => $r->leave_type_id,
+                    'pay_period_id' => $period->id,
+                    'kind' => LedgerEntryKind::RESTORED->value,
+                    'days' => (float) $r->days,
+                    'leave_request_id' => $r->id,
+                    'note' => 'Cancelled — attendance punch recorded',
+                    'created_by' => null,
+                    'created_at' => now(),
+                ]);
+
+                $r->update(['status' => LeaveStatus::CANCELLED]);
+                $this->recomputeTimecard((int) $r->employment_id, $day);
+
+                return $r->fresh();
+            });
+        }
+
+        throw new InvalidLeaveRequest('This leave request cannot be cancelled.');
+    }
+
+    private function hasResolvedPunch(int $employmentId, string $day): bool
+    {
+        [$from, $to] = WorkDate::window($day);
+
+        return Punch::query()
+            ->where('employment_id', $employmentId)
+            ->where('resolution', PunchResolution::RESOLVED)
+            ->where('punched_at', '>=', $from->format('Y-m-d H:i:s'))
+            ->where('punched_at', '<', $to->format('Y-m-d H:i:s'))
+            ->exists();
+    }
+
     private function recomputeTimecard(int $employmentId, string $day): void
     {
         try {
@@ -325,8 +524,14 @@ final class LeaveService
         return $by->companies()->where('companies.id', $companyId)->exists();
     }
 
-    private function assertRequestAllowed(Employment $e, LeaveType $type, string $day, LeavePortion $portion, array $opts): void
-    {
+    private function assertRequestAllowed(
+        Employment $e,
+        LeaveType $type,
+        string $day,
+        LeavePortion $portion,
+        array $opts,
+        ?int $excludeLeaveRequestId = null,
+    ): void {
         if (! $type->is_active) {
             throw new InvalidLeaveRequest('This leave type is not active.');
         }
@@ -337,7 +542,6 @@ final class LeaveService
 
         $hire = Carbon::parse($e->hire_date)->toDateString();
         $exit = $e->exit_date !== null ? Carbon::parse($e->exit_date)->toDateString() : null;
-        $today = Carbon::now(config('app.timezone'))->toDateString();
         $maxAhead = Carbon::now(config('app.timezone'))->addDays(90)->toDateString();
 
         if ($day < $hire) {
@@ -358,7 +562,7 @@ final class LeaveService
             throw new InvalidLeaveRequest("This employee has no entitlement to {$type->name}.");
         }
 
-        $this->assertNoOverlap($e, $day, $portion);
+        $this->assertNoOverlap($e, $day, $portion, $excludeLeaveRequestId);
 
         if (array_key_exists('covering_employment_id', $opts) && $opts['covering_employment_id'] !== null) {
             $coverId = (int) $opts['covering_employment_id'];
@@ -373,14 +577,29 @@ final class LeaveService
                 throw new InvalidLeaveRequest('The covering person must be in the same company.');
             }
         }
+
+        if (array_key_exists('approved_by_employment_id', $opts) && $opts['approved_by_employment_id'] !== null) {
+            $approverId = (int) $opts['approved_by_employment_id'];
+            if ($approverId === (int) $e->id) {
+                throw new InvalidLeaveRequest('The leave approved by employee cannot be the employee themself.');
+            }
+            $approver = Employment::query()->find($approverId);
+            if ($approver === null || $approver->status !== EmploymentStatus::ACTIVE) {
+                throw new InvalidLeaveRequest('The leave approved by employee is not active.');
+            }
+            if ((int) $approver->company_id !== (int) $e->company_id) {
+                throw new InvalidLeaveRequest('The leave approved by employee must be in the same company.');
+            }
+        }
     }
 
-    private function assertNoOverlap(Employment $e, string $day, LeavePortion $portion): void
+    private function assertNoOverlap(Employment $e, string $day, LeavePortion $portion, ?int $excludeLeaveRequestId = null): void
     {
         $existing = LeaveRequest::withoutGlobalScopes()
             ->where('employment_id', $e->id)
             ->whereDate('date', $day)
             ->whereIn('status', [LeaveStatus::PENDING, LeaveStatus::APPROVED])
+            ->when($excludeLeaveRequestId !== null, fn ($q) => $q->whereKeyNot($excludeLeaveRequestId))
             ->get();
 
         foreach ($existing as $row) {

@@ -3,7 +3,10 @@
 namespace Modules\Leave\Livewire;
 
 use Carbon\Carbon;
+use Illuminate\View\View;
 use Livewire\Component;
+use Modules\Attendance\Support\AttendanceNav;
+use Modules\CoreHr\Enums\EmploymentType;
 use Modules\CoreHr\Models\Employment;
 use Modules\Leave\Models\LeavePolicy;
 use Modules\Leave\Models\LeaveType;
@@ -14,6 +17,10 @@ use Modules\Organisation\Models\EmployeeCategory;
 class LeavePoliciesIndex extends Component
 {
     public ?int $filterTypeId = null;
+
+    public ?int $editingId = null;
+
+    public bool $showForm = false;
 
     public ?int $leaveTypeId = null;
 
@@ -40,6 +47,27 @@ class LeavePoliciesIndex extends Component
         $this->whoDate = $this->effectiveFrom;
     }
 
+    public function openCreate(): void
+    {
+        $this->authorize('leave.manage');
+        $this->resetForm();
+        $this->showForm = true;
+    }
+
+    public function edit(int $id): void
+    {
+        $this->authorize('leave.manage');
+        $policy = LeavePolicy::query()->findOrFail($id);
+        $this->editingId = $policy->id;
+        $this->leaveTypeId = (int) $policy->leave_type_id;
+        $this->companyId = $policy->company_id !== null ? (int) $policy->company_id : null;
+        $this->employeeCategoryId = $policy->employee_category_id !== null ? (int) $policy->employee_category_id : null;
+        $this->employmentType = (string) ($policy->employment_type ?? '');
+        $this->daysPerPeriod = (string) $policy->days_per_period;
+        $this->effectiveFrom = $policy->effective_from?->toDateString() ?? $this->effectiveFrom;
+        $this->showForm = true;
+    }
+
     public function save(): void
     {
         $this->authorize('leave.manage');
@@ -53,21 +81,26 @@ class LeavePoliciesIndex extends Component
             'effectiveFrom' => 'required|date',
         ]);
 
-        LeavePolicy::query()->create([
+        $payload = [
             'leave_type_id' => $data['leaveTypeId'],
             'company_id' => $data['companyId'] ?: null,
             'employee_category_id' => $data['employeeCategoryId'] ?: null,
             'employment_type' => $data['employmentType'] !== '' ? $data['employmentType'] : null,
             'days_per_period' => $data['daysPerPeriod'],
             'effective_from' => $data['effectiveFrom'],
-            'effective_to' => null,
-        ]);
+        ];
 
-        $this->leaveTypeId = null;
-        $this->companyId = null;
-        $this->employeeCategoryId = null;
-        $this->employmentType = '';
-        $this->daysPerPeriod = '8.0';
+        if ($this->editingId) {
+            LeavePolicy::query()->whereKey($this->editingId)->update($payload);
+        } else {
+            LeavePolicy::query()->create([
+                ...$payload,
+                'effective_to' => null,
+            ]);
+        }
+
+        $this->resetForm();
+        $this->showForm = false;
     }
 
     public function end(int $id): void
@@ -107,7 +140,19 @@ class LeavePoliciesIndex extends Component
         $this->whoResult = "{$policy->days_per_period} days/period (matched: ".implode(', ', $why).')';
     }
 
-    public function render()
+    public function resetForm(): void
+    {
+        $this->editingId = null;
+        $this->leaveTypeId = null;
+        $this->companyId = null;
+        $this->employeeCategoryId = null;
+        $this->employmentType = '';
+        $this->daysPerPeriod = '8.0';
+        $this->effectiveFrom = Carbon::now(config('app.timezone'))->toDateString();
+        $this->resetValidation();
+    }
+
+    public function render(): View
     {
         $query = LeavePolicy::query()->with(['leaveType', 'company', 'employeeCategory'])->orderByDesc('effective_from');
         if ($this->filterTypeId) {
@@ -119,6 +164,13 @@ class LeavePoliciesIndex extends Component
             'types' => LeaveType::query()->orderBy('code')->get(),
             'companies' => Company::query()->orderBy('name')->get(),
             'categories' => EmployeeCategory::query()->orderBy('level')->orderBy('name')->get(),
-        ])->layout('components.layouts.app');
+            'employmentTypes' => EmploymentType::cases(),
+            'employments' => Employment::query()->with('person')->orderBy('employee_no')->limit(500)->get(),
+            'canManage' => auth()->user()?->can('leave.manage') ?? false,
+        ])->layout('components.layouts.module', [
+            'moduleName' => 'Time & Leave',
+            'title' => 'Leave policies',
+            'moduleNav' => AttendanceNav::items('leave-policies'),
+        ]);
     }
 }

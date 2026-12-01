@@ -12,12 +12,17 @@ use Livewire\Livewire;
 use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Livewire\DailyBoard;
 use Modules\Attendance\Models\Punch;
+use Modules\Attendance\Services\DailyAttendanceReportService;
 use Modules\Attendance\Services\TimecardService;
 use Modules\CoreHr\Models\Employment;
 use Modules\Leave\Database\Seeders\LeaveSeeder;
 use Modules\Leave\Enums\LeavePortion;
+use Modules\Leave\Enums\LeaveStatus;
+use Modules\Leave\Models\LeaveRequest;
 use Modules\Leave\Models\LeaveType;
 use Modules\Leave\Services\LeaveService;
+use Modules\Organisation\Enums\OrgUnitType;
+use Modules\Organisation\Models\OrgUnit;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -59,6 +64,8 @@ class DailyBoardTest extends TestCase
         $this->assertMatchesRegularExpression('/'.preg_quote($in->person->name_with_initials, '/').'.{0,400}In/s', $html);
         $this->assertMatchesRegularExpression('/'.preg_quote($present->person->name_with_initials, '/').'.{0,400}Present/s', $html);
         $this->assertMatchesRegularExpression('/'.preg_quote($absent->person->name_with_initials, '/').'.{0,400}Absent/s', $html);
+        $this->assertStringContainsString('bg-red-50', $html);
+        $this->assertStringContainsString('bg-red-100', $html);
     }
 
     public function test_past_date_reads_timecards_and_shows_missing_punch(): void
@@ -75,6 +82,23 @@ class DailyBoardTest extends TestCase
             ->assertSee('Missing punch');
     }
 
+    public function test_too_little_presence_is_highlighted_on_the_board(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company);
+        $this->punch($employment, '2026-12-01 08:00:00');
+        $this->punch($employment, '2026-12-01 10:00:00');
+        app(TimecardService::class)->compute($employment, '2026-12-01');
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(DailyBoard::class)
+            ->set('date', '2026-12-01')
+            ->assertSee('Too little presence')
+            ->assertSeeHtml('bg-amber-50')
+            ->assertSeeHtml('bg-amber-100');
+    }
+
     public function test_employee_on_approved_leave_shows_on_leave(): void
     {
         Carbon::setTestNow('2026-12-10 09:00:00');
@@ -86,7 +110,46 @@ class DailyBoardTest extends TestCase
         $type = LeaveType::query()->where('code', 'ML')->firstOrFail();
         app(LeaveService::class)->request($employment, $type->id, '2026-12-10', LeavePortion::FULL, $user, ['pre_approved' => true]);
 
-        Livewire::test(DailyBoard::class)->assertSee('On leave');
+        Livewire::test(DailyBoard::class)
+            ->assertSee('On leave')
+            ->assertSeeHtml('bg-blue-50')
+            ->assertSeeHtml('bg-blue-100');
+    }
+
+    public function test_leave_with_punch_shows_as_attended_not_on_leave(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $this->seed(LeaveSeeder::class);
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company);
+        $employment->person->update(['name_with_initials' => 'H. Punched Leave']);
+        $user = $this->loginAs('hr-manager', $company);
+        $type = LeaveType::query()->where('code', 'ML')->firstOrFail();
+        app(LeaveService::class)->request(
+            $employment,
+            $type->id,
+            '2026-12-10',
+            LeavePortion::FULL,
+            $user,
+            ['pre_approved' => true, 'reason' => 'Should not matter'],
+        );
+        $this->punch($employment, '2026-12-10 08:00:00');
+
+        $html = Livewire::test(DailyBoard::class)->html();
+        $this->assertMatchesRegularExpression('/'.preg_quote('H. Punched Leave', '/').'.{0,400}In/s', $html);
+        $this->assertDoesNotMatchRegularExpression('/'.preg_quote('H. Punched Leave', '/').'.{0,400}On leave/s', $html);
+        $this->assertStringContainsString('08:00', $html);
+        $this->assertSame(
+            LeaveStatus::CANCELLED,
+            LeaveRequest::query()->where('employment_id', $employment->id)->value('status'),
+        );
+
+        $report = app(DailyAttendanceReportService::class)->build('2026-12-10');
+        $listed = collect($report['groups'])->flatMap(fn (array $group) => $group['employees'])->keyBy('employee_no');
+        $this->assertArrayNotHasKey($employment->employee_no, $listed->all());
+        $this->assertSame(1, $report['totals']['full_count']);
+        $this->assertSame(0, $report['totals']['absent_count']);
     }
 
     public function test_board_is_limited_to_the_selected_company_and_org_unit(): void
@@ -105,6 +168,212 @@ class DailyBoardTest extends TestCase
             ->assertSee($home->person->name_with_initials)
             ->assertDontSee($otherUnit->person->name_with_initials)
             ->assertDontSee($otherCompany->person->name_with_initials);
+    }
+
+    public function test_attendance_report_groups_by_section_with_absent_rate_and_leave_remark(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $this->seed(LeaveSeeder::class);
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $company = $this->company();
+        $section = OrgUnit::factory()->create([
+            'company_id' => $company->id,
+            'type' => OrgUnitType::SECTION,
+            'name' => 'Paint Section',
+            'is_active' => true,
+        ]);
+
+        $present = $this->profiled('2026-01-01', $company);
+        $present->person->update(['calling_name' => 'Kamal', 'name_with_initials' => 'K. Present']);
+        $present->currentAssignment()->update(['org_unit_id' => $section->id]);
+        $this->punch($present, '2026-12-10 08:00:00');
+        $this->punch($present, '2026-12-10 17:00:00');
+
+        $absent = $this->profiled('2026-01-01', $company);
+        $absent->person->update(['calling_name' => 'Nimal', 'name_with_initials' => 'N. Absent']);
+        $absent->currentAssignment()->update(['org_unit_id' => $section->id]);
+
+        $onLeave = $this->profiled('2026-01-01', $company);
+        $onLeave->person->update(['calling_name' => 'Sunil', 'name_with_initials' => 'S. Leave']);
+        $onLeave->currentAssignment()->update(['org_unit_id' => $section->id]);
+        $user = $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+        $type = LeaveType::query()->where('code', 'ML')->firstOrFail();
+        app(LeaveService::class)->request(
+            $onLeave,
+            $type->id,
+            '2026-12-10',
+            LeavePortion::FULL,
+            $user,
+            ['pre_approved' => true, 'reason' => 'Family function'],
+        );
+
+        $report = app(DailyAttendanceReportService::class)->build('2026-12-10');
+
+        $this->assertSame('Department (All)', $report['scope_label']);
+        $this->assertCount(1, $report['groups']);
+        $this->assertSame('Paint Section', $report['groups'][0]['name']);
+        $this->assertSame(3, $report['groups'][0]['full_count']);
+        $this->assertSame(2, $report['groups'][0]['absent_count']);
+        $this->assertSame('66.7', $report['groups'][0]['absent_rate']);
+        $this->assertSame(3, $report['totals']['full_count']);
+        $this->assertSame(2, $report['totals']['absent_count']);
+        $this->assertSame('66.7', $report['totals']['absent_rate']);
+
+        $byNo = collect($report['groups'][0]['employees'])->keyBy('employee_no');
+        $this->assertCount(2, $byNo);
+        $this->assertArrayNotHasKey($present->employee_no, $byNo->all());
+        $this->assertSame('Nimal', $byNo[$absent->employee_no]['name']);
+        $this->assertSame('Absent', $byNo[$absent->employee_no]['absent_leave']);
+        $this->assertSame('On leave', $byNo[$onLeave->employee_no]['absent_leave']);
+        $this->assertSame('Family function', $byNo[$onLeave->employee_no]['remark']);
+    }
+
+    public function test_board_downloads_attendance_report_pdf(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $this->profiled('2026-01-01', $company);
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(DailyBoard::class)
+            ->call('downloadReport')
+            ->assertFileDownloaded('employee-absent-report-2026-12-10.pdf');
+    }
+
+    public function test_present_report_lists_in_employees_with_first_in_and_last_out(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $section = OrgUnit::factory()->create([
+            'company_id' => $company->id,
+            'type' => OrgUnitType::SECTION,
+            'name' => 'IT Section',
+            'is_active' => true,
+        ]);
+
+        $in = $this->profiled('2026-01-01', $company);
+        $in->person->update(['calling_name' => 'In Emp']);
+        $in->currentAssignment()->update(['org_unit_id' => $section->id]);
+        $this->punch($in, '2026-12-10 08:00:00');
+
+        $present = $this->profiled('2026-01-01', $company);
+        $present->person->update(['calling_name' => 'Present Emp']);
+        $present->currentAssignment()->update(['org_unit_id' => $section->id]);
+        $this->punch($present, '2026-12-10 07:55:00');
+        $this->punch($present, '2026-12-10 17:05:00');
+
+        $absent = $this->profiled('2026-01-01', $company);
+        $absent->person->update(['calling_name' => 'Absent Emp']);
+        $absent->currentAssignment()->update(['org_unit_id' => $section->id]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        $report = app(DailyAttendanceReportService::class)->buildPresent('2026-12-10');
+
+        $this->assertSame(3, $report['totals']['full_count']);
+        $this->assertSame(2, $report['totals']['present_count']);
+        $this->assertSame('66.7', $report['totals']['present_rate']);
+
+        $byNo = collect($report['groups'][0]['employees'])->keyBy('employee_no');
+        $this->assertCount(2, $byNo);
+        $this->assertArrayNotHasKey($absent->employee_no, $byNo->all());
+        $this->assertSame('In', $byNo[$in->employee_no]['status']);
+        $this->assertSame('08:00', $byNo[$in->employee_no]['first_in']);
+        $this->assertSame('', $byNo[$in->employee_no]['last_out']);
+        $this->assertSame('Present', $byNo[$present->employee_no]['status']);
+        $this->assertSame('07:55', $byNo[$present->employee_no]['first_in']);
+        $this->assertSame('17:05', $byNo[$present->employee_no]['last_out']);
+
+        Livewire::test(DailyBoard::class)
+            ->call('downloadAttendanceReport')
+            ->assertFileDownloaded('employee-attendance-report-2026-12-10.pdf');
+    }
+
+    public function test_incomplete_report_lists_missing_in_or_out_excluding_present_absent_leave(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $section = OrgUnit::factory()->create([
+            'company_id' => $company->id,
+            'type' => OrgUnitType::SECTION,
+            'name' => 'Store Section',
+            'is_active' => true,
+        ]);
+
+        $incomplete = $this->profiled('2026-01-01', $company);
+        $incomplete->person->update(['calling_name' => 'Only In']);
+        $incomplete->currentAssignment()->update(['org_unit_id' => $section->id]);
+        $this->punch($incomplete, '2026-12-10 08:00:00');
+
+        $complete = $this->profiled('2026-01-01', $company);
+        $complete->person->update(['calling_name' => 'Full Day']);
+        $complete->currentAssignment()->update(['org_unit_id' => $section->id]);
+        $this->punch($complete, '2026-12-10 08:00:00');
+        $this->punch($complete, '2026-12-10 17:00:00');
+
+        $absent = $this->profiled('2026-01-01', $company);
+        $absent->person->update(['calling_name' => 'No Punch']);
+        $absent->currentAssignment()->update(['org_unit_id' => $section->id]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        $report = app(DailyAttendanceReportService::class)->buildIncomplete('2026-12-10');
+
+        $this->assertSame(3, $report['totals']['full_count']);
+        $this->assertSame(1, $report['totals']['incomplete_count']);
+        $byNo = collect($report['groups'][0]['employees'])->keyBy('employee_no');
+        $this->assertCount(1, $byNo);
+        $this->assertSame('In', $byNo[$incomplete->employee_no]['status']);
+        $this->assertSame('08:00', $byNo[$incomplete->employee_no]['first_in']);
+        $this->assertSame('', $byNo[$incomplete->employee_no]['last_out']);
+        $this->assertArrayNotHasKey($complete->employee_no, $byNo->all());
+        $this->assertArrayNotHasKey($absent->employee_no, $byNo->all());
+
+        Livewire::test(DailyBoard::class)
+            ->call('downloadIncompleteReport')
+            ->assertFileDownloaded('incomplete-attendance-report-2026-12-10.pdf');
+    }
+
+    public function test_incomplete_report_includes_too_little_presence_with_both_times(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $section = OrgUnit::factory()->create([
+            'company_id' => $company->id,
+            'type' => OrgUnitType::SECTION,
+            'name' => 'Short Section',
+            'is_active' => true,
+        ]);
+
+        $short = $this->profiled('2026-01-01', $company);
+        $short->person->update(['calling_name' => 'Short Stay']);
+        $short->currentAssignment()->update(['org_unit_id' => $section->id]);
+        $this->punch($short, '2026-12-01 08:00:00');
+        $this->punch($short, '2026-12-01 10:00:00');
+        app(TimecardService::class)->compute($short, '2026-12-01');
+
+        $present = $this->profiled('2026-01-01', $company);
+        $present->person->update(['calling_name' => 'Full Present']);
+        $present->currentAssignment()->update(['org_unit_id' => $section->id]);
+        $this->punch($present, '2026-12-01 08:00:00');
+        $this->punch($present, '2026-12-01 17:00:00');
+        app(TimecardService::class)->compute($present, '2026-12-01');
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        $report = app(DailyAttendanceReportService::class)->buildIncomplete('2026-12-01');
+        $byNo = collect($report['groups'][0]['employees'])->keyBy('employee_no');
+
+        $this->assertSame(2, $report['totals']['full_count']);
+        $this->assertSame(1, $report['totals']['incomplete_count']);
+        $this->assertSame('Too little presence', $byNo[$short->employee_no]['status']);
+        $this->assertSame('08:00', $byNo[$short->employee_no]['first_in']);
+        $this->assertSame('10:00', $byNo[$short->employee_no]['last_out']);
+        $this->assertArrayNotHasKey($present->employee_no, $byNo->all());
     }
 
     private function punch(Employment $employment, string $at): void

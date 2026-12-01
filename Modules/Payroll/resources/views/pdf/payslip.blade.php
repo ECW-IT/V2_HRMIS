@@ -2,121 +2,230 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Payslip</title>
+    <title>Pay sheet</title>
     <style>
-        body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #111; }
-        h1 { font-size: 14px; margin: 0 0 4px; }
-        h2 { font-size: 12px; margin: 12px 0 4px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-        th, td { border-bottom: 1px solid #ddd; padding: 3px 4px; text-align: left; }
-        th.num, td.num { text-align: right; }
-        .meta td { border: none; padding: 1px 4px; }
-        .page { page-break-after: always; }
-        .page:last-child { page-break-after: auto; }
-        .muted { color: #555; }
+        @page {
+            margin-top: 0;
+            margin-bottom: 10mm;
+            margin-left: 1mm;
+            margin-right: 1mm;
+        }
+        body {
+            font-family: aptosnarrow, arial, DejaVu Sans, sans-serif;
+            font-size: 9px;
+            font-weight: bold;
+            color: #000;
+            margin: 0;
+            padding: 0 0 16px;
+            width: 100%;
+        }
+        .slip {
+            width: 96%;
+            margin: 0 auto;
+            padding: 2px 1mm;
+            box-sizing: border-box;
+        }
+        table { width: 100%; border-collapse: collapse; }
+        .logo { width: 52px; height: auto; }
+        .company-name { font-size: 8px; text-align: right; line-height: 1.15; }
+        .company-meta { font-size: 7px; text-align: right; font-weight: bold; line-height: 1.1; }
+        hr {
+            border: 0;
+            border-top: 1px solid #000;
+            margin: 3px 0;
+        }
+        .title {
+            text-align: center;
+            font-size: 11px;
+            margin: 4px 0 3px;
+            text-transform: uppercase;
+        }
+        .days-box {
+            border: 1px solid #000;
+            text-align: center;
+            padding: 2px;
+            margin: 3px 0;
+            font-size: 9px;
+        }
+        .emp { margin: 3px 0 4px; }
+        .emp td { padding: 1px 0; font-size: 9px; }
+        .emp .lbl { width: 34%; text-transform: uppercase; }
+        .box {
+            width: 100%;
+            border: 1px solid #000;
+            border-collapse: collapse;
+            margin: 4px 0;
+        }
+        .box th, .box td {
+            border: 1px solid #000;
+            padding: 2px 3px;
+            vertical-align: top;
+        }
+        .box th {
+            text-align: left;
+            font-size: 9px;
+            text-transform: uppercase;
+        }
+        .box .num { width: 18px; }
+        .box .amt { text-align: right; white-space: nowrap; width: 28%; }
+        .box .total-label { text-align: right; }
+        .si { font-family: abhaya, aptosnarrow, sans-serif; font-weight: normal; font-size: 8px; }
+        .footer {
+            margin-top: 6px;
+            font-size: 7px;
+            font-weight: bold;
+            text-align: center;
+            line-height: 1.2;
+        }
     </style>
 </head>
 <body>
+<x-pdf-page-footer />
 @foreach ($payslips as $p)
-<section class="page">
-    <h1>{{ $p['company_name'] }}</h1>
-    <div class="muted">Payslip — {{ $p['period_label'] }}</div>
+@php
+    $logoPath = public_path('images/logo-icon.png');
+    $logoSrc = is_file($logoPath)
+        ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoPath))
+        : null;
+    $rowNum = 0;
+    $nextNum = function () use (&$rowNum): string {
+        $rowNum++;
 
-    <table class="meta">
-        <tr><td>Employee no.</td><td>{{ $p['employee_no'] }}</td><td>EPF no.</td><td>{{ $p['epf_no'] }}</td></tr>
-        <tr><td>Name</td><td>{{ $p['name'] }}</td><td>Job</td><td>{{ $p['job'] }}</td></tr>
-        <tr><td>Org unit</td><td>{{ $p['org_unit'] }}</td><td>Bank</td><td>
-            @if ($p['is_cash'])
-                Cash
-            @else
-                {{ $p['bank_name'] }} / {{ $p['bank_branch'] }} / {{ $p['account_no_masked'] }}
-            @endif
-        </td></tr>
-    </table>
+        return str_pad((string) $rowNum, 2, '0', STR_PAD_LEFT);
+    };
+    $fmt = function (?string $amount): string {
+        if ($amount === null || $amount === '') {
+            return '0.00';
+        }
 
-    <h2>Attendance</h2>
-    <table class="meta">
+        return number_format((float) $amount, 2, '.', ',');
+    };
+    $days = (string) ($p['credited_days'] ?? '0');
+    $daysDisplay = rtrim(rtrim($days, '0'), '.');
+    if ($daysDisplay === '') {
+        $daysDisplay = '0';
+    }
+@endphp
+<div class="slip">
+    <table>
         <tr>
-            <td>Expected days {{ $p['expected_days'] }}</td>
-            <td>Credited days {{ $p['credited_days'] }}</td>
-            <td>No-pay days {{ $p['nopay_days'] }}</td>
-            <td>Late minutes {{ $p['late_minutes_chargeable'] }}</td>
-            <td>OT hours {{ $p['ot_hours'] }}</td>
+            <td style="width: 28%; vertical-align: middle;">
+                @if ($logoSrc)
+                    <img class="logo" src="{{ $logoSrc }}" alt="ECW">
+                @endif
+            </td>
+            <td style="width: 72%; vertical-align: middle;">
+                <div class="company-name">{{ strtoupper((string) ($p['company_name'] ?? 'EDIRISINGHA CUSHION WORKS (PVT) LTD')) }}</div>
+                <div class="company-meta">{{ $p['company_address'] ?: 'NO 06, KANDY ROAD, NAWAGAMUWA, NITTAMBUWA' }}</div>
+                <div class="company-meta">GENERAL LINE - {{ $p['company_phone'] ?: '033 2286729' }}</div>
+            </td>
         </tr>
     </table>
 
-    <h2>Earnings</h2>
-    <table>
-        <thead><tr><th>Component</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+    <hr>
+
+    <div class="title">PAY SHEET - {{ $p['period_month_label'] }}</div>
+
+    <div class="days-box">
+        Working Days (<span class="si">වැඩ කළ දින ගණන</span>): {{ $daysDisplay }}
+    </div>
+
+    <table class="emp">
+        <tr>
+            <td class="lbl">Employee Name</td>
+            <td>: {{ $p['name'] }}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Employee No.</td>
+            <td>: {{ $p['employee_no'] }}</td>
+        </tr>
+        <tr>
+            <td class="lbl">Designation</td>
+            <td>: {{ $p['job'] ?: '—' }}</td>
+        </tr>
+    </table>
+
+    <table class="box">
         <tbody>
         @foreach ($p['earnings'] as $line)
             <tr>
-                <td>
-                    {{ $line['name'] }}
-                    @if (!empty($line['explanation']))
-                        <div class="muted">{{ $line['explanation'] }}</div>
-                    @endif
-                </td>
-                <td class="num">{{ $line['quantity'] }}</td>
-                <td class="num">{{ $line['rate'] }}</td>
-                <td class="num">{{ $line['amount'] }}</td>
+                <td class="num">{{ $nextNum() }}</td>
+                <td>{{ strtoupper((string) $line['name']) }}</td>
+                <td class="amt">{{ $fmt($line['amount']) }}</td>
             </tr>
+            @if (($line['code'] ?? '') === 'BASIC' && bccomp((string) ($p['epf_base'] ?? '0'), '0.00', 2) > 0)
+                <tr>
+                    <td class="num"></td>
+                    <td>SALARY FOR EPF (<span class="si">EPF සඳහා වැටුප</span>)</td>
+                    <td class="amt">{{ $fmt($p['epf_base']) }}</td>
+                </tr>
+            @endif
         @endforeach
-        </tbody>
-    </table>
-
-    <h2>Deductions</h2>
-    <table>
-        <thead><tr><th>Component</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
-        <tbody>
-        @foreach ($p['deductions'] as $line)
             <tr>
-                <td>
-                    {{ $line['name'] }}
-                    @if (!empty($line['explanation']))
-                        <div class="muted">{{ $line['explanation'] }}</div>
-                    @endif
-                </td>
-                <td class="num">{{ $line['quantity'] }}</td>
-                <td class="num">{{ $line['rate'] }}</td>
-                <td class="num">{{ $line['amount'] }}</td>
+                <td colspan="2" class="total-label">GROSS SALARY (<span class="si">මුළු වැටුප</span>)</td>
+                <td class="amt">{{ $fmt($p['gross']) }}</td>
             </tr>
-        @endforeach
         </tbody>
     </table>
 
-    <table class="meta" style="margin-top:10px">
-        <tr><td>Gross</td><td class="num">{{ $p['gross'] }}</td></tr>
-        <tr><td>Total deductions</td><td class="num">{{ $p['total_deductions'] }}</td></tr>
-        <tr><td><strong>Net pay</strong></td><td class="num"><strong>{{ $p['net_pay'] }}</strong></td></tr>
+    <table class="box">
+        <thead>
+            <tr>
+                <th colspan="3">DEDUCTIONS</th>
+            </tr>
+        </thead>
+        <tbody>
+        @forelse ($p['deductions'] as $line)
+            <tr>
+                <td class="num">{{ $nextNum() }}</td>
+                <td>{{ strtoupper((string) $line['name']) }}</td>
+                <td class="amt">{{ $fmt($line['amount']) }}</td>
+            </tr>
+        @empty
+            <tr>
+                <td colspan="3">No deductions</td>
+            </tr>
+        @endforelse
+            <tr>
+                <td colspan="2" class="total-label">TOTAL DEDUCTIONS (<span class="si">මුළු අඩු කිරීම</span>)</td>
+                <td class="amt">{{ $fmt($p['total_deductions']) }}</td>
+            </tr>
+        </tbody>
     </table>
 
-    @if (bccomp($p['carried_forward_out'], '0.00', 2) > 0)
-        <p>Carried forward to next month: {{ $p['carried_forward_out'] }}</p>
+    <table class="box">
+        <thead>
+            <tr>
+                <th colspan="3">SALARY SUMMARY</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td class="num">{{ $nextNum() }}</td>
+                <td>GROSS SALARY</td>
+                <td class="amt">{{ $fmt($p['gross']) }}</td>
+            </tr>
+            <tr>
+                <td class="num">{{ $nextNum() }}</td>
+                <td>TOTAL DEDUCTIONS</td>
+                <td class="amt">{{ $fmt($p['total_deductions']) }}</td>
+            </tr>
+            <tr>
+                <td class="num">{{ $nextNum() }}</td>
+                <td>NET SALARY</td>
+                <td class="amt">{{ $fmt($p['net_pay']) }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    @if (bccomp((string) ($p['carried_forward_out'] ?? '0'), '0.00', 2) > 0)
+        <p style="margin: 3px 0 0; font-size: 8px;">Carried forward: {{ $fmt($p['carried_forward_out']) }}</p>
     @endif
 
-    <p class="muted">Employer EPF {{ $p['employer_epf'] }} (paid by the company); ETF {{ $p['employer_etf'] }} (paid by the company).</p>
-
-    @if (count($p['loans']) > 0)
-        <h2>Loan balances</h2>
-        <ul>
-            @foreach ($p['loans'] as $loan)
-                <li>Outstanding {{ $loan['outstanding'] }}</li>
-            @endforeach
-        </ul>
-    @endif
-
-    @if (count($p['funds']) > 0)
-        <h2>Fund balances</h2>
-        <ul>
-            @foreach ($p['funds'] as $fund)
-                <li>{{ $fund['fund'] }}: {{ $fund['balance'] }}</li>
-            @endforeach
-        </ul>
-    @endif
-
-    <p class="muted">Year to date — tax {{ $p['ytd_tax'] }}; EPF (employee) {{ $p['ytd_epf_employee'] }}.</p>
-</section>
+    <div class="footer">
+        THANK YOU FOR BEING A VALUABLE MEMBER OF THE EDIRISINGHA CUSHION WORKS (PVT) LTD
+    </div>
+</div>
 @endforeach
 </body>
 </html>

@@ -42,6 +42,8 @@ class PayRunShow extends Component
 
     public bool $showCategoryPayRulesLink = false;
 
+    public bool $showHowCalculated = false;
+
     public function mount(PayRun $run): void
     {
         abort_unless(PayrollNav::canSeePayRuns(), 403);
@@ -140,16 +142,57 @@ class PayRunShow extends Component
 
     public function selectEmployee(int $payRunEmployeeId): void
     {
+        if ($this->selectedEmployeeId === $payRunEmployeeId) {
+            $this->closeSalaryDetails();
+
+            return;
+        }
+
         $this->selectedEmployeeId = $payRunEmployeeId;
+        $this->showHowCalculated = false;
         $employee = $this->run->employees()->whereKey($payRunEmployeeId)->first();
         if ($employee !== null) {
             $this->overrideEmploymentId = (string) $employee->employment_id;
         }
     }
 
+    public function closeSalaryDetails(): void
+    {
+        $this->selectedEmployeeId = null;
+        $this->showHowCalculated = false;
+    }
+
+    public function toggleHowCalculated(): void
+    {
+        abort_unless(auth()->user()?->hasRole('super-admin') ?? false, 403);
+        $this->showHowCalculated = ! $this->showHowCalculated;
+    }
+
+    public function fillOverrideFromLine(string $code, string $amount): void
+    {
+        $this->ensureCanOverride();
+        $this->overrideCode = $code;
+        $this->overrideAmount = $amount;
+        $this->overrideReason = '';
+        $this->formError = null;
+        $this->notice = null;
+        $this->dispatch('focus-override-form');
+    }
+
+    public function startOverrideAdd(): void
+    {
+        $this->ensureCanOverride();
+        $this->overrideCode = '';
+        $this->overrideAmount = '';
+        $this->overrideReason = '';
+        $this->formError = null;
+        $this->notice = null;
+        $this->dispatch('focus-override-form');
+    }
+
     public function setOverride(PayRunOverrideService $overrides): void
     {
-        $this->authorize('payrun.override');
+        $this->ensureCanOverride();
         $this->clearMessages();
         $this->run = $this->run->fresh();
 
@@ -183,15 +226,18 @@ class PayRunShow extends Component
 
         $this->overrideAmount = '';
         $this->overrideReason = '';
+        $this->overrideCode = '';
         $this->run = $this->run->fresh();
-        $this->selectedEmployeeId = $this->run->employees()
+        $selectedId = $this->run->employees()
             ->where('employment_id', $employment->id)
             ->value('id');
+        $this->selectedEmployeeId = $selectedId === null ? null : (int) $selectedId;
+        $this->notice = 'Override submitted for approval.';
     }
 
     public function cancelOverride(int $overrideId, PayRunOverrideService $overrides): void
     {
-        $this->authorize('payrun.override');
+        $this->ensureCanOverride();
         $this->clearMessages();
         $this->run = $this->run->fresh();
 
@@ -221,7 +267,7 @@ class PayRunShow extends Component
         $run = PayRun::query()
             ->with([
                 'payPeriod',
-                'employees' => fn ($q) => $q->orderBy('employee_no')->with(['lines' => fn ($q) => $q->orderBy('display_order')]),
+                'employees' => fn ($q) => $q->orderBy('employee_no')->with(['lines' => fn ($q) => $q->orderBy('display_order')->with('payComponent')]),
                 'events' => fn ($q) => $q->orderBy('id')->with('user'),
                 'overrides' => fn ($q) => $q->whereNull('cancelled_at')->with(['payComponent', 'employment']),
             ])
@@ -229,15 +275,20 @@ class PayRunShow extends Component
 
         $user = auth()->user();
         $openForChange = in_array($run->status, [PayRunStatus::DRAFT, PayRunStatus::CALCULATED], true);
+        $selectedEmployee = $this->selectedEmployeeId === null
+            ? null
+            : $run->employees->firstWhere('id', $this->selectedEmployeeId);
 
         return view('payroll::livewire.pay-run-show', [
             'run' => $run,
+            'selectedEmployee' => $selectedEmployee,
             'components' => PayComponent::query()->where('is_active', true)->orderBy('code')->get(),
             'explainer' => app(PayLineExplainer::class),
             'canManage' => $user?->can('payrun.manage') ?? false,
             'canApprove' => $user?->can('payrun.approve') ?? false,
             'canLock' => $user?->can('payrun.lock') ?? false,
-            'canOverride' => $user?->can('payrun.override') ?? false,
+            'canOverride' => ($user?->can('payrun.override') ?? false)
+                || ($user?->can('payrun.manage') ?? false),
             'canExport' => $user?->can('payroll.export') ?? false,
             'canConfigure' => $user?->can('payroll.config') ?? false,
             'canSendBack' => ($user?->can('payrun.approve') ?? false) || ($user?->can('payrun.manage') ?? false),
@@ -251,6 +302,15 @@ class PayRunShow extends Component
             'title' => 'Pay run',
             'moduleNav' => PayrollNav::items('pay-runs'),
         ]);
+    }
+
+    private function ensureCanOverride(): void
+    {
+        $user = auth()->user();
+        abort_unless(
+            $user !== null && ($user->can('payrun.override') || $user->can('payrun.manage')),
+            403,
+        );
     }
 
     private function clearMessages(): void

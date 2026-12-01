@@ -10,6 +10,7 @@ use Modules\Attendance\Jobs\RecomputeTimecards;
 use Modules\Attendance\Models\Device;
 use Modules\Attendance\Support\IngestResult;
 use Modules\Attendance\Timecards\WorkDate;
+use Modules\Leave\Services\LeaveService;
 
 final class PunchIngestService
 {
@@ -145,6 +146,10 @@ final class PunchIngestService
             $pairs[$row['employment_id'].'|'.$workDate] = [(int) $row['employment_id'], $workDate];
         }
         if ($pairs !== []) {
+            $leave = app(LeaveService::class);
+            foreach ($pairs as [$employmentId, $workDate]) {
+                $leave->voidIfAttended($employmentId, $workDate);
+            }
             RecomputeTimecards::dispatch(array_values($pairs));
         }
 

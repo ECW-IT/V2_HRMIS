@@ -30,6 +30,7 @@ class LeaveRequestFactory extends Factory
             'days' => 1.0,
             'reason' => null,
             'covering_employment_id' => null,
+            'approved_by_employment_id' => null,
             'status' => LeaveStatus::PENDING,
             'approval_request_id' => null,
             'requested_by' => User::factory(),

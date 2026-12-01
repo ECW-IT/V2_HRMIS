@@ -10,6 +10,7 @@ use Modules\Attendance\Jobs\RecomputeTimecards;
 use Modules\Attendance\Models\Device;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Timecards\WorkDate;
+use Modules\Leave\Services\LeaveService;
 
 final class ManualPunchService
 {
@@ -74,7 +75,11 @@ final class ManualPunchService
         }
 
         $at = CarbonImmutable::parse($punchedAt, config('app.timezone'));
-        $this->recompute($oldEmploymentId, $oldWorkDate, $employmentId, WorkDate::of($at));
+        $workDate = WorkDate::of($at);
+        if ($employmentId !== null) {
+            app(LeaveService::class)->voidIfAttended((int) $employmentId, $workDate);
+        }
+        $this->recompute($oldEmploymentId, $oldWorkDate, $employmentId, $workDate);
     }
 
     public function delete(Punch $punch): void

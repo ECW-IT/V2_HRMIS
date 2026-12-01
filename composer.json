@@ -12,6 +12,7 @@
         "laravel/tinker": "^3.0",
         "livewire/livewire": "^4.1",
         "maatwebsite/excel": "^3.1",
+        "mpdf/mpdf": "^8.3",
         "nwidart/laravel-modules": "^13.0",
         "spatie/laravel-permission": "^8.0",
         "wikimedia/composer-merge-plugin": "^2.1"

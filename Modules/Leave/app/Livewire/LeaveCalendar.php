@@ -11,6 +11,7 @@ use Modules\CoreHr\Support\OrgUnitOptions;
 use Modules\Leave\Enums\LeavePortion;
 use Modules\Leave\Enums\LeaveStatus;
 use Modules\Leave\Models\LeaveRequest;
+use Modules\Leave\Services\LeaveService;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Services\OrgUnitService;
 
@@ -26,13 +27,26 @@ class LeaveCalendar extends Component
         $this->month = now()->format('Y-m');
     }
 
+    public function previousMonth(): void
+    {
+        $this->month = Carbon::createFromFormat('Y-m', $this->month)->subMonthNoOverflow()->format('Y-m');
+    }
+
+    public function nextMonth(): void
+    {
+        $this->month = Carbon::createFromFormat('Y-m', $this->month)->addMonthNoOverflow()->format('Y-m');
+    }
+
     public function render(): View
     {
         $this->authorize('leave.view');
 
+        $label = Carbon::createFromFormat('Y-m', $this->month)->format('F Y');
+
         return view('leave::livewire.leave-calendar', [
             'units' => OrgUnitOptions::forCompany(null),
             'weeks' => $this->weeks(),
+            'monthLabel' => $label,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Time & Leave',
             'title' => 'Leave calendar',
@@ -56,11 +70,24 @@ class LeaveCalendar extends Component
         $start = Carbon::createFromFormat('Y-m', $this->month)->startOfMonth();
         $end = $start->copy()->endOfMonth();
 
-        $requests = LeaveRequest::query()
+        $requestQuery = LeaveRequest::query()
             ->with(['employment.person', 'leaveType'])
             ->whereIn('status', [LeaveStatus::PENDING, LeaveStatus::APPROVED])
             ->whereDate('date', '>=', $start->toDateString())
-            ->whereDate('date', '<=', $end->toDateString())
+            ->whereDate('date', '<=', $end->toDateString());
+
+        $leaveService = app(LeaveService::class);
+        $voided = [];
+        foreach ((clone $requestQuery)->get(['id', 'employment_id', 'date']) as $leave) {
+            $key = $leave->employment_id.'|'.$leave->date->toDateString();
+            if (isset($voided[$key])) {
+                continue;
+            }
+            $voided[$key] = true;
+            $leaveService->voidIfAttended((int) $leave->employment_id, $leave->date->toDateString());
+        }
+
+        $requests = $requestQuery
             ->get()
             ->filter(function (LeaveRequest $request) use ($unitIds) {
                 $assignment = $request->employment?->assignmentOn($request->date);
@@ -76,7 +103,7 @@ class LeaveCalendar extends Component
                 'name' => (string) $request->employment?->person?->name_with_initials,
                 'status' => $request->status === LeaveStatus::APPROVED ? 'Approved' : 'Pending',
                 'half' => $half,
-                'label' => $half ? 'Half day' : ($request->status === LeaveStatus::APPROVED ? 'Approved' : 'Pending'),
+                'label' => $request->portion->label(),
             ];
         }
 

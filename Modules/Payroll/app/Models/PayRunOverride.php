@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\CoreHr\Models\Employment;
 use Modules\Payroll\Database\Factories\PayRunOverrideFactory;
+use Modules\Payroll\Enums\OverrideStatus;
 use Modules\Payroll\Enums\PayRunStatus;
+use Modules\Workflow\Models\ApprovalRequest;
 
 class PayRunOverride extends Model
 {
@@ -24,7 +26,9 @@ class PayRunOverride extends Model
         'pay_component_id',
         'amount',
         'reason',
+        'status',
         'set_by',
+        'approval_request_id',
         'cancelled_at',
     ];
 
@@ -32,6 +36,7 @@ class PayRunOverride extends Model
     {
         return [
             'amount' => 'decimal:2',
+            'status' => OverrideStatus::class,
             'cancelled_at' => 'datetime',
         ];
     }
@@ -54,6 +59,11 @@ class PayRunOverride extends Model
     public function setBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'set_by');
+    }
+
+    public function approvalRequest(): BelongsTo
+    {
+        return $this->belongsTo(ApprovalRequest::class, 'approval_request_id');
     }
 
     public function save(array $options = []): bool

@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <title>{{ $report['title'] }}</title>
     <style>
-        body { font-family: DejaVu Sans, sans-serif; font-size: 8px; color: #111; }
+        body { font-family: DejaVu Sans, sans-serif; font-size: 8px; color: #111; padding-bottom: 28px; }
         h1 { font-size: 12px; margin: 0 0 8px; }
         table { width: 100%; border-collapse: collapse; }
         th, td { border: 1px solid #ccc; padding: 2px 3px; text-align: left; }
@@ -12,6 +12,7 @@
     </style>
 </head>
 <body>
+<x-pdf-page-footer />
 <h1>{{ $report['title'] }}</h1>
 <table>
     <thead>

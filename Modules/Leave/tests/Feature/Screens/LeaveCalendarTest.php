@@ -49,7 +49,8 @@ class LeaveCalendarTest extends TestCase
             ->set('orgUnitId', (string) $employment->currentAssignment()->org_unit_id)
             ->assertSee('Approved')
             ->assertSee('Pending')
-            ->assertSee('Half day')
+            ->assertSee('Full day')
+            ->assertSee('Half day morning')
             ->assertSee($employment->person->name_with_initials);
     }
 
@@ -69,5 +70,25 @@ class LeaveCalendarTest extends TestCase
             ->set('orgUnitId', (string) $inside->currentAssignment()->org_unit_id)
             ->assertSee($inside->person->name_with_initials)
             ->assertDontSee($outside->person->name_with_initials);
+    }
+
+    public function test_calendar_empty_state_and_month_navigation(): void
+    {
+        $company = $this->company();
+        $this->loginAs('hr-officer', $company);
+
+        $this->get(route('leave.calendar'))
+            ->assertOk()
+            ->assertSee('Time & Leave')
+            ->assertSee('Choose an org unit to view the leave calendar.');
+
+        Livewire::test(LeaveCalendar::class)
+            ->set('month', '2026-12')
+            ->assertSee('December 2026')
+            ->call('previousMonth')
+            ->assertSet('month', '2026-11')
+            ->assertSee('November 2026')
+            ->call('nextMonth')
+            ->assertSet('month', '2026-12');
     }
 }

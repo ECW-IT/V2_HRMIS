@@ -2,7 +2,10 @@
 
 namespace Modules\Leave\Livewire;
 
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 use Livewire\Component;
+use Modules\Attendance\Support\AttendanceNav;
 use Modules\Leave\Models\LeaveType;
 
 class LeaveTypesIndex extends Component
@@ -23,9 +26,18 @@ class LeaveTypesIndex extends Component
 
     public ?int $editingId = null;
 
+    public bool $showForm = false;
+
     public function mount(): void
     {
         $this->authorize('leave.view');
+    }
+
+    public function openCreate(): void
+    {
+        $this->authorize('leave.manage');
+        $this->resetForm();
+        $this->showForm = true;
     }
 
     public function save(): void
@@ -33,7 +45,12 @@ class LeaveTypesIndex extends Component
         $this->authorize('leave.manage');
 
         $data = $this->validate([
-            'code' => 'required|string|max:10',
+            'code' => [
+                'required',
+                'string',
+                'max:10',
+                Rule::unique('leave_types', 'code')->ignore($this->editingId),
+            ],
             'name' => 'required|string|max:100',
             'countsAsCredited' => 'boolean',
             'allowsHalfDay' => 'boolean',
@@ -43,7 +60,7 @@ class LeaveTypesIndex extends Component
         ]);
 
         $payload = [
-            'code' => $data['code'],
+            'code' => strtoupper(trim($data['code'])),
             'name' => $data['name'],
             'counts_as_credited' => $data['countsAsCredited'],
             'allows_half_day' => $data['allowsHalfDay'],
@@ -59,6 +76,7 @@ class LeaveTypesIndex extends Component
         }
 
         $this->resetForm();
+        $this->showForm = false;
     }
 
     public function edit(int $id): void
@@ -73,6 +91,19 @@ class LeaveTypesIndex extends Component
         $this->enforceBalance = $type->enforce_balance;
         $this->requiresDocument = $type->requires_document;
         $this->isActive = $type->is_active;
+        $this->showForm = true;
+    }
+
+    public function deactivate(int $id): void
+    {
+        $this->authorize('leave.manage');
+        LeaveType::query()->whereKey($id)->update(['is_active' => false]);
+    }
+
+    public function activate(int $id): void
+    {
+        $this->authorize('leave.manage');
+        LeaveType::query()->whereKey($id)->update(['is_active' => true]);
     }
 
     public function resetForm(): void
@@ -85,12 +116,18 @@ class LeaveTypesIndex extends Component
         $this->enforceBalance = true;
         $this->requiresDocument = false;
         $this->isActive = true;
+        $this->resetValidation();
     }
 
-    public function render()
+    public function render(): View
     {
         return view('leave::livewire.leave-types-index', [
             'types' => LeaveType::query()->orderBy('code')->get(),
-        ])->layout('components.layouts.app');
+            'canManage' => auth()->user()?->can('leave.manage') ?? false,
+        ])->layout('components.layouts.module', [
+            'moduleName' => 'Time & Leave',
+            'title' => 'Leave types',
+            'moduleNav' => AttendanceNav::items('leave-types'),
+        ]);
     }
 }

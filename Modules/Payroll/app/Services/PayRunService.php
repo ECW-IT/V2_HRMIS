@@ -192,6 +192,10 @@ final class PayRunService
             throw new InvalidPayRunAction('The pay run still has employees in error.');
         }
 
+        if (app(PayRunOverrideService::class)->pendingCount($run) > 0) {
+            throw new InvalidPayRunAction('The pay run still has overrides pending approval.');
+        }
+
         if ((int) $run->calculated_by === (int) $by->id && ! $by->hasRole('super-admin')) {
             throw new InvalidPayRunAction('The approver must be different from the calculator.');
         }

@@ -18,6 +18,7 @@ use Modules\CoreHr\Livewire\DocumentTypesIndex;
 use Modules\CoreHr\Livewire\EmployeeProfile;
 use Modules\CoreHr\Livewire\EmployeesIndex;
 use Modules\CoreHr\Livewire\HireWizard;
+use Modules\CoreHr\Livewire\HomeDashboard;
 use Modules\CoreHr\Livewire\HrReportsIndex;
 use Modules\CoreHr\Livewire\ReadinessDashboard;
 use Modules\CoreHr\Livewire\ReadinessHomeTile;
@@ -65,6 +66,7 @@ class CoreHrServiceProvider extends ModuleServiceProvider
 
         Livewire::component('corehr.readiness-dashboard', ReadinessDashboard::class);
         Livewire::component('corehr.readiness-home-tile', ReadinessHomeTile::class);
+        Livewire::component('corehr.home-dashboard', HomeDashboard::class);
         Livewire::component('corehr.banks-index', BanksIndex::class);
         Livewire::component('corehr.bank-branches-index', BankBranchesIndex::class);
         Livewire::component('corehr.document-types-index', DocumentTypesIndex::class);

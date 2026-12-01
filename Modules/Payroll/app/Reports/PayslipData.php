@@ -97,11 +97,21 @@ final class PayslipData
 
         $otHours = number_format(((int) $e->ot_minutes) / 60, 2, '.', '');
         $gross = bcadd((string) $e->gross_sheet1, (string) $e->gross_sheet2, 2);
+        $monthNames = [
+            1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April',
+            5 => 'May', 6 => 'June', 7 => 'July', 8 => 'August',
+            9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December',
+        ];
+        $month = (int) $period->month;
+        $periodMonthLabel = ($monthNames[$month] ?? sprintf('%02d', $month)).' '.(int) $period->year;
 
         return [
             'company_name' => $company?->name,
+            'company_address' => null,
+            'company_phone' => null,
             'period' => sprintf('%04d-%02d', (int) $period->year, (int) $period->month),
             'period_label' => sprintf('%04d-%02d', (int) $period->year, (int) $period->month).$this->access->draftSuffix($run),
+            'period_month_label' => $periodMonthLabel,
             'employee_no' => $e->employee_no,
             'name' => $e->name,
             'job' => $e->designation?->name ?? Designation::query()->find($e->designation_id)?->name,
@@ -120,6 +130,7 @@ final class PayslipData
             'ot_hours' => $otHours,
             'earnings' => $earnings,
             'deductions' => $deductions,
+            'epf_base' => $this->access->money((string) $e->epf_base),
             'gross' => $this->access->money($gross),
             'total_deductions' => $this->access->money((string) $e->total_deductions),
             'net_pay' => $this->access->money((string) $e->net_pay),

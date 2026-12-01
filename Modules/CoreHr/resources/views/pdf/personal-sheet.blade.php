@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <title>Personal Information Sheet</title>
     <style>
-        body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #111; margin: 18px; }
+        body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #111; margin: 18px; padding-bottom: 28px; }
         .header { width: 100%; margin-bottom: 8px; }
         .header td { vertical-align: top; border: none; padding: 0; }
         .logo { height: 42px; }
@@ -35,10 +35,10 @@
         .docs { width: 100%; border-collapse: collapse; margin-top: 4px; }
         .docs td { border: none; padding: 2px 4px; width: 33%; }
         .box { display: inline-block; width: 10px; height: 10px; border: 1px solid #333; margin-right: 4px; text-align: center; font-size: 9px; line-height: 10px; }
-        .footer { margin-top: 14px; border-top: 1px solid #2A527A; padding-top: 4px; text-align: center; color: #777; font-size: 8px; }
     </style>
 </head>
 <body>
+    <x-pdf-page-footer :generated-at="$generatedAt ?? null" />
     <table class="header">
         <tr>
             <td style="width: 28%;">
@@ -199,6 +199,5 @@
         </table>
     </div>
 
-    <div class="footer">Generated: {{ $generatedAt }}</div>
 </body>
 </html>

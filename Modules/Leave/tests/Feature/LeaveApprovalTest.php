@@ -80,6 +80,32 @@ class LeaveApprovalTest extends TestCase
         $this->assertSame([$this->ml, '1.00'], [$t->leave_type_id, $t->leave_days]);
     }
 
+    public function test_selected_approver_is_preferred_over_assignment_manager(): void
+    {
+        $c = $this->company();
+        $boss = $this->hired('2026-01-01', $c);
+        $approver = $this->hired('2026-01-01', $c);
+        $e = $this->profiled('2026-01-01', $c);
+        app(EmploymentService::class)->changeAssignment($e, '2026-02-01', ['manager_employment_id' => $boss->id], 'Reporting line');
+        // Assignment manager has no user account; approved-by does — without preference the MANAGER step would skip.
+        $approverUser = User::factory()->forCompanies([$c])->withRole('line-manager')->create(['person_id' => $approver->person_id]);
+
+        $r = app(LeaveService::class)->request(
+            $e,
+            $this->ml,
+            '2026-12-08',
+            LeavePortion::FULL,
+            $this->officer($e),
+            ['approved_by_employment_id' => $approver->id],
+        );
+        $approvals = app(ApprovalService::class);
+
+        $this->assertSame(1, $r->approvalRequest->current_step);
+        $approvals->approve($r->approvalRequest, $approverUser);
+        $this->assertSame(LeaveStatus::PENDING, $r->fresh()->status);
+        $this->assertSame(2, $r->approvalRequest->fresh()->current_step);
+    }
+
     public function test_rejection_takes_nothing(): void
     {
         $e = $this->hired('2026-01-01');

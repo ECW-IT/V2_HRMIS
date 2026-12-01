@@ -2,6 +2,7 @@
 
 namespace Modules\Attendance\Livewire;
 
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -14,6 +15,7 @@ use Modules\Attendance\Exports\DailyBoardExport;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Models\Timecard;
+use Modules\Attendance\Services\DailyAttendanceReportService;
 use Modules\Attendance\Services\TimeProfileService;
 use Modules\Attendance\Support\AttendanceNav;
 use Modules\Attendance\Timecards\WorkDate;
@@ -22,9 +24,11 @@ use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Support\OrgUnitOptions;
 use Modules\Leave\Enums\LeaveStatus;
 use Modules\Leave\Models\LeaveRequest;
+use Modules\Leave\Services\LeaveService;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Services\OrgUnitService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DailyBoard extends Component
 {
@@ -47,6 +51,54 @@ class DailyBoard extends Component
         $this->authorize('timecard.view');
 
         return Excel::download(new DailyBoardExport($this->build()['rows']), 'daily-board.xlsx');
+    }
+
+    public function downloadReport(DailyAttendanceReportService $reports): StreamedResponse
+    {
+        $this->authorize('timecard.view');
+        $date = $this->safeDate();
+        $report = $reports->build($date, $this->orgUnitId, $this->shiftId, $this->status);
+        $pdf = Pdf::loadView('attendance::pdf.daily-attendance-report', [
+            'report' => $report,
+        ])->setPaper('a4', 'portrait');
+
+        return response()->streamDownload(
+            fn () => print ($pdf->output()),
+            'employee-absent-report-'.$date.'.pdf',
+            ['Content-Type' => 'application/pdf'],
+        );
+    }
+
+    public function downloadAttendanceReport(DailyAttendanceReportService $reports): StreamedResponse
+    {
+        $this->authorize('timecard.view');
+        $date = $this->safeDate();
+        $report = $reports->buildPresent($date, $this->orgUnitId, $this->shiftId, $this->status);
+        $pdf = Pdf::loadView('attendance::pdf.daily-present-report', [
+            'report' => $report,
+        ])->setPaper('a4', 'portrait');
+
+        return response()->streamDownload(
+            fn () => print ($pdf->output()),
+            'employee-attendance-report-'.$date.'.pdf',
+            ['Content-Type' => 'application/pdf'],
+        );
+    }
+
+    public function downloadIncompleteReport(DailyAttendanceReportService $reports): StreamedResponse
+    {
+        $this->authorize('timecard.view');
+        $date = $this->safeDate();
+        $report = $reports->buildIncomplete($date, $this->orgUnitId, $this->shiftId, $this->status);
+        $pdf = Pdf::loadView('attendance::pdf.daily-incomplete-report', [
+            'report' => $report,
+        ])->setPaper('a4', 'portrait');
+
+        return response()->streamDownload(
+            fn () => print ($pdf->output()),
+            'incomplete-attendance-report-'.$date.'.pdf',
+            ['Content-Type' => 'application/pdf'],
+        );
     }
 
     public function render(): View
@@ -107,6 +159,8 @@ class DailyBoard extends Component
             ->get()
             ->keyBy('employment_id');
 
+        $this->voidLeaveWhenAttended($ids, $date);
+
         $onLeave = LeaveRequest::query()
             ->whereIn('employment_id', $ids)
             ->whereDate('date', $date)
@@ -130,7 +184,7 @@ class DailyBoard extends Component
             $noProfile = $profile === null;
             $late = $card !== null && ((int) $card->late_in_minutes + (int) $card->early_out_minutes) > 0;
 
-            if (in_array((int) $employment->id, $onLeave, true)) {
+            if (in_array((int) $employment->id, $onLeave, true) && $punchCount === 0) {
                 $base = 'On leave';
             } elseif ($isToday) {
                 $base = $punchCount >= 2 ? 'Present' : ($punchCount === 1 ? 'In' : 'Absent');
@@ -176,6 +230,7 @@ class DailyBoard extends Component
                 'org_unit' => (string) ($assignment?->orgUnit?->name ?? ''),
                 'shift' => (string) ($profile?->shift?->code ?? ''),
                 'status' => $status,
+                'base_status' => $base,
                 'first_in' => $first,
                 'last_out' => $last,
                 'late' => $late ? (string) ((int) $card->late_in_minutes + (int) $card->early_out_minutes) : '',
@@ -242,6 +297,31 @@ class DailyBoard extends Component
             })
             ->orderBy('employee_no')
             ->get();
+    }
+
+    /** @param  list<int|string>  $employmentIds */
+    private function voidLeaveWhenAttended(array $employmentIds, string $date): void
+    {
+        if ($employmentIds === []) {
+            return;
+        }
+
+        $leaveService = app(LeaveService::class);
+        $candidates = LeaveRequest::query()
+            ->whereIn('employment_id', $employmentIds)
+            ->whereDate('date', $date)
+            ->whereIn('status', [LeaveStatus::PENDING, LeaveStatus::APPROVED])
+            ->get(['employment_id']);
+
+        $seen = [];
+        foreach ($candidates as $leave) {
+            $id = (int) $leave->employment_id;
+            if (isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
+            $leaveService->voidIfAttended($id, $date);
+        }
     }
 
     private function safeDate(): string

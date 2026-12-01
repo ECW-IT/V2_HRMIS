@@ -4,6 +4,7 @@ namespace Modules\Payroll\Tests\Feature\Screens;
 
 use App\Models\User;
 use App\Support\Company\CompanyContext;
+use Database\Seeders\ApprovalDefinitionSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -12,6 +13,8 @@ use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Models\Company;
 use Modules\Payroll\Enums\ComponentKind;
+use Modules\Payroll\Enums\ExtraDayMethod;
+use Modules\Payroll\Enums\OverrideStatus;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Livewire\CategoryPayRulesIndex;
 use Modules\Payroll\Livewire\PayRunShow;
@@ -21,7 +24,10 @@ use Modules\Payroll\Models\PayRun;
 use Modules\Payroll\Models\PayRunEmployee;
 use Modules\Payroll\Models\PayRunLine;
 use Modules\Payroll\Models\PayRunOverride;
+use Modules\Payroll\Services\PayRuleService;
 use Modules\Payroll\Services\PayRunService;
+use Modules\Workflow\Models\ApprovalRequest;
+use Modules\Workflow\Services\ApprovalService;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -227,12 +233,153 @@ class PayRunScreenTest extends TestCase
         $this->assertSame(0, PayRunOverride::query()->count());
     }
 
-    public function test_selecting_an_employee_shows_how_basic_was_calculated(): void
+    public function test_selecting_an_employee_shows_component_names_without_how_calculated_for_payroll_officer(): void
     {
         $company = $this->company();
         $this->loginAs('payroll-officer', $company);
         CompanyContext::set($company->id);
 
+        [$run, $employee, $basicName] = $this->calculatedRunWithBasicLine($company);
+
+        Livewire::test(PayRunShow::class, ['run' => $run])
+            ->call('selectEmployee', $employee->id)
+            ->assertSee('Salary details')
+            ->assertSee('Expected days')
+            ->assertSee('Credited days')
+            ->assertSee($basicName)
+            ->assertDontSeeHtml('>How calculated</th>')
+            ->assertDontSee('45000.00 × 23.00 ÷ 24.0 = 43125.00')
+            ->call('selectEmployee', $employee->id)
+            ->assertSet('selectedEmployeeId', null)
+            ->assertDontSee('Salary details');
+    }
+
+    public function test_super_admin_sees_how_basic_was_calculated(): void
+    {
+        $company = $this->company();
+        $this->loginAs('super-admin', $company);
+        CompanyContext::set($company->id);
+
+        [$run, $employee] = $this->calculatedRunWithBasicLine($company);
+
+        Livewire::test(PayRunShow::class, ['run' => $run])
+            ->call('selectEmployee', $employee->id)
+            ->assertSee('Salary details')
+            ->assertSee('Expected days')
+            ->assertSee('Credited days')
+            ->assertDontSeeHtml('>How calculated</th>')
+            ->assertDontSee('45000.00 × 23.00 ÷ 24.0 = 43125.00')
+            ->call('toggleHowCalculated')
+            ->assertSet('showHowCalculated', true)
+            ->assertSeeHtml('>How calculated</th>')
+            ->assertSee('45000.00 × 23.00 ÷ 24.0 = 43125.00')
+            ->call('toggleHowCalculated')
+            ->assertSet('showHowCalculated', false)
+            ->assertDontSeeHtml('>How calculated</th>');
+    }
+
+    public function test_officer_sets_override_from_salary_modal(): void
+    {
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $this->travelTo('2026-12-15');
+
+        $company = $this->company();
+        $officer = $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $employment = $this->paid('2026-01-01', $company, [], ['FUEL' => '5000.00']);
+        app(PayRuleService::class)->setExtraDayMethod(
+            $this->categoryFor($employment),
+            ExtraDayMethod::HOURLY,
+            '2026-01-01',
+        );
+
+        $period = $this->closedPeriod($company);
+        $this->summary($employment, $period);
+
+        $runs = app(PayRunService::class);
+        $run = $runs->calculate($runs->open($period, $officer), $officer)->fresh();
+        $employee = PayRunEmployee::query()
+            ->where('pay_run_id', $run->id)
+            ->where('employment_id', $employment->id)
+            ->firstOrFail();
+        $fuelLine = $employee->lines()->where('code', 'FUEL')->firstOrFail();
+        $originalAmount = (string) $fuelLine->amount;
+
+        $component = Livewire::test(PayRunShow::class, ['run' => $run])
+            ->call('selectEmployee', $employee->id)
+            ->assertSee('Salary details')
+            ->assertSee('Add or edit override')
+            ->assertSee($originalAmount)
+            ->assertSet('overrideEmploymentId', (string) $employment->id)
+            ->call('fillOverrideFromLine', 'FUEL', $originalAmount)
+            ->assertSet('overrideCode', 'FUEL')
+            ->assertSet('overrideAmount', $originalAmount)
+            ->assertSet('overrideReason', '')
+            ->set('overrideAmount', '2000.00')
+            ->set('overrideReason', 'Fuel card was withdrawn')
+            ->call('setOverride')
+            ->assertSee('Override submitted for approval.')
+            ->assertSee('PENDING')
+            ->assertSet('overrideCode', '')
+            ->assertSet('overrideAmount', '')
+            ->assertSet('overrideReason', '');
+
+        $override = PayRunOverride::query()->whereNull('cancelled_at')->firstOrFail();
+        $this->assertSame(OverrideStatus::PENDING, $override->status);
+        $this->assertSame(
+            $originalAmount,
+            (string) PayRunLine::query()
+                ->where('pay_run_employee_id', $employee->id)
+                ->where('code', 'FUEL')
+                ->value('amount'),
+        );
+
+        $approver = User::factory()
+            ->forCompanies([$company])
+            ->withRole('hr-manager')
+            ->withPermissions('approval.act')
+            ->create(['must_change_password' => false]);
+        app(ApprovalService::class)->approve(
+            ApprovalRequest::query()->findOrFail($override->approval_request_id),
+            $approver,
+        );
+
+        $refreshedEmployee = PayRunEmployee::query()
+            ->where('pay_run_id', $run->id)
+            ->where('employment_id', $employment->id)
+            ->firstOrFail();
+        $this->assertSame(
+            '2000.00',
+            (string) $refreshedEmployee->lines()->where('code', 'FUEL')->value('amount'),
+        );
+        $this->assertSame(OverrideStatus::APPROVED, $override->fresh()->status);
+
+        $component
+            ->set('selectedEmployeeId', (int) $refreshedEmployee->id)
+            ->call('selectEmployee', (int) $refreshedEmployee->id)
+            ->assertSet('selectedEmployeeId', null)
+            ->assertDontSee('Salary details');
+    }
+
+    public function test_user_without_override_permission_does_not_see_modal_override_form(): void
+    {
+        $company = $this->company();
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        [$run, $employee] = $this->calculatedRunWithBasicLine($company);
+
+        Livewire::test(PayRunShow::class, ['run' => $run])
+            ->call('selectEmployee', $employee->id)
+            ->assertSee('Salary details')
+            ->assertDontSee('Add or edit override')
+            ->assertDontSeeHtml('>Edit</button>');
+    }
+
+    /** @return array{0: PayRun, 1: PayRunEmployee, 2: string} */
+    private function calculatedRunWithBasicLine(Company $company): array
+    {
         $run = PayRun::factory()->create([
             'company_id' => $company->id,
             'pay_period_id' => PayPeriod::factory()->create(['company_id' => $company->id])->id,
@@ -252,7 +399,7 @@ class PayRunScreenTest extends TestCase
         ]);
 
         $basic = PayComponent::query()->where('code', 'BASIC')->first()
-            ?? PayComponent::factory()->create(['code' => 'BASIC']);
+            ?? PayComponent::factory()->create(['code' => 'BASIC', 'name' => 'Basic salary']);
 
         PayRunLine::factory()->create([
             'pay_run_employee_id' => $employee->id,
@@ -265,12 +412,7 @@ class PayRunScreenTest extends TestCase
             'display_order' => 10,
         ]);
 
-        Livewire::test(PayRunShow::class, ['run' => $run])
-            ->call('selectEmployee', $employee->id)
-            ->assertSee('Expected days')
-            ->assertSee('Credited days')
-            ->assertSee('How calculated')
-            ->assertSee('45000.00 × 23.00 ÷ 24.0 = 43125.00');
+        return [$run, $employee, (string) $basic->name];
     }
 
     private function runFor(Company $company): PayRun

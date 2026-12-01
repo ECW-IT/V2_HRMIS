@@ -274,6 +274,16 @@ final class ApprovalService
         $assignment = $employment->assignmentOn($today);
 
         $candidates = [];
+
+        if ($request->subject_type === 'Modules\\Leave\\Models\\LeaveRequest' && $request->subject_id) {
+            $approvedByEmploymentId = DB::table('leave_requests')
+                ->where('id', $request->subject_id)
+                ->value('approved_by_employment_id');
+            if ($approvedByEmploymentId !== null) {
+                $candidates[] = (int) $approvedByEmploymentId;
+            }
+        }
+
         if ($assignment?->manager_employment_id) {
             $candidates[] = (int) $assignment->manager_employment_id;
         }

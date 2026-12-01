@@ -7,6 +7,7 @@
     'inputClass' => 'w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500',
     'ariaLabel' => 'Select',
     'searchPlaceholder' => 'Search',
+    'placement' => 'bottom',
 ])
 
 @php
@@ -17,7 +18,10 @@
         ])
         ->values()
         ->all();
-    $keySeed = md5(json_encode($normalized).'|'.$value.'|'.$model.($disabled ? '-d' : ''));
+    $keySeed = md5(json_encode($normalized).'|'.$value.'|'.$model.($disabled ? '-d' : '').'|'.$placement);
+    $panelPositionClass = $placement === 'top'
+        ? 'bottom-full mb-1'
+        : 'top-full mt-1';
 @endphp
 
 <div
@@ -66,10 +70,10 @@
     <div
         x-show="open"
         x-cloak
-        class="absolute z-20 mt-1 w-full rounded border border-gray-200 bg-white shadow-lg"
+        class="absolute {{ $panelPositionClass }} z-50 w-full overflow-hidden rounded border border-gray-200 bg-white shadow-lg"
         role="listbox"
     >
-        <ul class="max-h-36 overflow-y-auto py-1 text-sm">
+        <ul class="max-h-48 overflow-y-auto overscroll-contain py-1 text-sm">
             <li>
                 <button
                     type="button"

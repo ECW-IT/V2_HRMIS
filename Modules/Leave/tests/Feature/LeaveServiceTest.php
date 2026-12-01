@@ -202,6 +202,20 @@ class LeaveServiceTest extends TestCase
             $this->addToAssertionCount(1);
         }
 
+        try {
+            $this->svc->request($e2, $this->ml, '2026-12-15', LeavePortion::FULL, $o2, ['approved_by_employment_id' => $e2->id]);
+            $this->fail('self approver');
+        } catch (InvalidLeaveRequest) {
+            $this->addToAssertionCount(1);
+        }
+
+        try {
+            $this->svc->request($e2, $this->ml, '2026-12-15', LeavePortion::FULL, $o2, ['approved_by_employment_id' => $other->id]);
+            $this->fail('approver other company');
+        } catch (InvalidLeaveRequest) {
+            $this->addToAssertionCount(1);
+        }
+
         LeavePolicy::query()->delete();
         try {
             $this->svc->request($e2, $this->ml, '2026-12-15', LeavePortion::FULL, $o2);

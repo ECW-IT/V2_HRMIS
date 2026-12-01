@@ -77,6 +77,56 @@ final class MonthPunchService
     }
 
     /**
+     * @return array{
+     *     locked: bool,
+     *     holiday: string,
+     *     rows: list<array{
+     *         employment_id: int,
+     *         employee_no: string,
+     *         name: string,
+     *         enrolment_missing: bool,
+     *         days: list<array{
+     *             date: string,
+     *             in: string,
+     *             out: string,
+     *             in_id: int|null,
+     *             out_id: int|null,
+     *             in_original: string,
+     *             out_original: string,
+     *             holiday: string
+     *         }>
+     *     }>
+     * }
+     */
+    public function loadDay(string $date, ?int $departmentId): array
+    {
+        $day = $this->dayStart($date);
+        $employments = $this->dayEmployments($day, $departmentId);
+
+        if ($employments === []) {
+            throw new InvalidPunch($departmentId === null
+                ? 'No employees are assigned for this date.'
+                : 'No employees are assigned to that department for this date.');
+        }
+
+        $companyId = (int) $employments[0]->company_id;
+        $holiday = $this->holidays->on($companyId, $day);
+        $holidayName = $holiday?->name ?? '';
+        $holidayNames = [$day->toDateString() => $holidayName];
+
+        $rows = [];
+        foreach ($employments as $employment) {
+            $rows[] = $this->row($employment, $day, $day, $holidayNames);
+        }
+
+        return [
+            'locked' => $this->timecards->isLocked($companyId, $day->toDateString()),
+            'holiday' => $holidayName,
+            'rows' => $rows,
+        ];
+    }
+
+    /**
      * @param  list<array{
      *     employment_id: int,
      *     employee_no: string,
@@ -314,6 +364,16 @@ final class MonthPunchService
         return $start->startOfMonth();
     }
 
+    private function dayStart(string $date): CarbonImmutable
+    {
+        $day = CarbonImmutable::createFromFormat('!Y-m-d', trim($date), config('app.timezone'));
+        if ($day === false) {
+            throw new InvalidPunch('Choose a date.');
+        }
+
+        return $day->startOfDay();
+    }
+
     /** @return list<Employment> */
     private function oneEmployment(string $employeeNo): array
     {
@@ -325,6 +385,25 @@ final class MonthPunchService
         $employment = Employment::query()->with('person')->where('employee_no', $employeeNo)->first();
 
         return $employment === null ? [] : [$employment];
+    }
+
+    /** @return list<Employment> */
+    private function dayEmployments(CarbonImmutable $on, ?int $departmentId): array
+    {
+        if ($departmentId !== null) {
+            return $this->departmentEmployments($departmentId, $on);
+        }
+
+        $ids = Assignment::query()
+            ->effectiveOn($on->toDateString())
+            ->pluck('employment_id');
+
+        return Employment::query()
+            ->with('person')
+            ->whereIn('id', $ids)
+            ->orderBy('employee_no')
+            ->get()
+            ->all();
     }
 
     /** @return list<Employment> */

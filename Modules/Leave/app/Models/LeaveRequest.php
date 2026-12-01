@@ -28,6 +28,7 @@ class LeaveRequest extends Model
         'days',
         'reason',
         'covering_employment_id',
+        'approved_by_employment_id',
         'status',
         'approval_request_id',
         'requested_by',
@@ -58,6 +59,11 @@ class LeaveRequest extends Model
     public function coveringEmployment(): BelongsTo
     {
         return $this->belongsTo(Employment::class, 'covering_employment_id');
+    }
+
+    public function approvedByEmployment(): BelongsTo
+    {
+        return $this->belongsTo(Employment::class, 'approved_by_employment_id');
     }
 
     public function approvalRequest(): BelongsTo

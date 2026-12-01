@@ -7,8 +7,10 @@ use Livewire\Livewire;
 use Modules\Payroll\Approvals\AdvanceHandler;
 use Modules\Payroll\Approvals\CompensationChangeHandler;
 use Modules\Payroll\Approvals\LoanHandler;
+use Modules\Payroll\Approvals\PayRunOverrideHandler;
 use Modules\Payroll\Enums\AdvanceStatus;
 use Modules\Payroll\Enums\LoanStatus;
+use Modules\Payroll\Enums\OverrideStatus;
 use Modules\Payroll\Livewire\AttendanceTiersIndex;
 use Modules\Payroll\Livewire\CategoryPayRulesIndex;
 use Modules\Payroll\Livewire\CompanyPaySettingsIndex;
@@ -21,14 +23,17 @@ use Modules\Payroll\Livewire\PayComponentsIndex;
 use Modules\Payroll\Livewire\PayEntriesIndex;
 use Modules\Payroll\Livewire\PayRunShow;
 use Modules\Payroll\Livewire\PayRunsIndex;
+use Modules\Payroll\Livewire\PayRunSummary;
 use Modules\Payroll\Livewire\SalaryAdvancesIndex;
 use Modules\Payroll\Livewire\StatutoryRatesIndex;
 use Modules\Payroll\Livewire\TaxSlabsIndex;
 use Modules\Payroll\Livewire\YtdOpeningsIndex;
 use Modules\Payroll\Models\Loan;
+use Modules\Payroll\Models\PayRunOverride;
 use Modules\Payroll\Models\SalaryAdvance;
 use Modules\Payroll\Services\AdvanceService;
 use Modules\Payroll\Services\LoanService;
+use Modules\Payroll\Services\PayRunOverrideService;
 use Modules\Workflow\Enums\ApprovalStatus;
 use Modules\Workflow\Models\ApprovalRequest;
 use Modules\Workflow\Services\ApprovalService;
@@ -73,6 +78,7 @@ class PayrollServiceProvider extends ModuleServiceProvider
         Livewire::component('payroll.pay-entries-index', PayEntriesIndex::class);
         Livewire::component('payroll.pay-runs-index', PayRunsIndex::class);
         Livewire::component('payroll.pay-run-show', PayRunShow::class);
+        Livewire::component('payroll.pay-run-summary', PayRunSummary::class);
         Livewire::component('payroll.compensation-index', CompensationIndex::class);
         Livewire::component('payroll.employee-compensation-panel', EmployeeCompensationPanel::class);
         Livewire::component('payroll.ytd-openings-index', YtdOpeningsIndex::class);
@@ -80,6 +86,7 @@ class PayrollServiceProvider extends ModuleServiceProvider
         ApprovalService::registerHandler('COMPENSATION_CHANGE', CompensationChangeHandler::class);
         ApprovalService::registerHandler('SALARY_ADVANCE', AdvanceHandler::class);
         ApprovalService::registerHandler('LOAN', LoanHandler::class);
+        ApprovalService::registerHandler('PAY_RUN_OVERRIDE', PayRunOverrideHandler::class);
 
         ApprovalRequest::updated(function (ApprovalRequest $request): void {
             if (! $request->wasChanged('status') || $request->status !== ApprovalStatus::REJECTED) {
@@ -97,6 +104,13 @@ class PayrollServiceProvider extends ModuleServiceProvider
                 $loan = Loan::withoutGlobalScopes()->find($request->subject_id);
                 if ($loan !== null && $loan->status === LoanStatus::PENDING) {
                     app(LoanService::class)->markRejected($loan);
+                }
+            }
+
+            if ($request->subject_type === PayRunOverride::class) {
+                $override = PayRunOverride::query()->find($request->subject_id);
+                if ($override !== null && $override->status === OverrideStatus::PENDING) {
+                    app(PayRunOverrideService::class)->markRejected($override);
                 }
             }
         });

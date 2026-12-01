@@ -19,6 +19,8 @@ class MonthPunches extends Component
 
     public string $month = '';
 
+    public string $date = '';
+
     public string $employeeNo = '';
 
     public string $departmentId = '';
@@ -30,6 +32,12 @@ class MonthPunches extends Component
 
     public bool $locked = false;
 
+    public string $dayHoliday = '';
+
+    public string $bulkIn = '';
+
+    public string $bulkOut = '';
+
     public string $notice = '';
 
     /** success | info | error */
@@ -38,7 +46,9 @@ class MonthPunches extends Component
     public function mount(): void
     {
         $this->authorize('attendance.punch.view');
-        $this->month = CarbonImmutable::now(config('app.timezone'))->format('Y-m');
+        $now = CarbonImmutable::now(config('app.timezone'));
+        $this->month = $now->format('Y-m');
+        $this->date = $now->toDateString();
     }
 
     public function render(): View
@@ -76,16 +86,12 @@ class MonthPunches extends Component
         $this->noticeTone = 'info';
 
         try {
-            $result = $months->load(
-                $this->mode,
-                $this->month,
-                $this->employeeNo,
-                $this->departmentId !== '' ? (int) $this->departmentId : null,
-            );
+            $result = $this->fetchRows($months);
         } catch (DomainException $e) {
             $this->rows = [];
             $this->loaded = false;
             $this->locked = false;
+            $this->dayHoliday = '';
             $this->notice = $e->getMessage();
             $this->noticeTone = 'error';
 
@@ -94,11 +100,52 @@ class MonthPunches extends Component
 
         $this->rows = $result['rows'];
         $this->locked = $result['locked'];
+        $this->dayHoliday = $result['holiday'] ?? '';
         $this->loaded = true;
         if ($this->locked) {
             $this->notice = 'This pay period is closed.';
             $this->noticeTone = 'info';
         }
+    }
+
+    public function applySameTimes(): void
+    {
+        $this->authorize('attendance.adjust');
+
+        if ($this->mode !== 'day' || ! $this->loaded || $this->locked) {
+            return;
+        }
+
+        $in = trim($this->bulkIn);
+        $out = trim($this->bulkOut);
+
+        if ($in === '' && $out === '') {
+            $this->notice = 'Enter an in or out time to apply.';
+            $this->noticeTone = 'error';
+
+            return;
+        }
+
+        foreach ($this->rows as $index => $row) {
+            if (($row['enrolment_missing'] ?? false) === true) {
+                continue;
+            }
+
+            if (! isset($this->rows[$index]['days'][0])) {
+                continue;
+            }
+
+            if ($in !== '') {
+                $this->rows[$index]['days'][0]['in'] = $in;
+            }
+
+            if ($out !== '') {
+                $this->rows[$index]['days'][0]['out'] = $out;
+            }
+        }
+
+        $this->notice = 'Same times applied to the list. Save to store them.';
+        $this->noticeTone = 'info';
     }
 
     public function saveMonth(MonthPunchService $months): void
@@ -108,17 +155,38 @@ class MonthPunches extends Component
         try {
             $this->notice = $months->save($this->month, $this->rows);
             $this->noticeTone = 'success';
-            $result = $months->load(
-                $this->mode,
-                $this->month,
-                $this->employeeNo,
-                $this->departmentId !== '' ? (int) $this->departmentId : null,
-            );
+            $result = $this->fetchRows($months);
             $this->rows = $result['rows'];
             $this->locked = $result['locked'];
+            $this->dayHoliday = $result['holiday'] ?? '';
         } catch (DomainException $e) {
             $this->notice = $e->getMessage();
             $this->noticeTone = 'error';
         }
+    }
+
+    /**
+     * @return array{locked: bool, rows: list<array<string, mixed>>, holiday?: string}
+     */
+    private function fetchRows(MonthPunchService $months): array
+    {
+        if ($this->mode === 'day') {
+            $day = CarbonImmutable::createFromFormat('!Y-m-d', trim($this->date), config('app.timezone'));
+            if ($day !== false) {
+                $this->month = $day->format('Y-m');
+            }
+
+            return $months->loadDay(
+                $this->date,
+                $this->departmentId !== '' ? (int) $this->departmentId : null,
+            );
+        }
+
+        return $months->load(
+            $this->mode,
+            $this->month,
+            $this->employeeNo,
+            $this->departmentId !== '' ? (int) $this->departmentId : null,
+        );
     }
 }

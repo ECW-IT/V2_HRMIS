@@ -18,6 +18,8 @@ use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Models\Location;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Models\StaffWorkCategory;
+use Modules\Payroll\Models\PayComponent;
+use Modules\Payroll\Models\PayRunLine;
 use Modules\Workflow\Models\ApprovalRequest;
 
 final class ApprovalReviewPresenter
@@ -113,6 +115,11 @@ final class ApprovalReviewPresenter
         }
 
         $rows = [];
+
+        $request->loadMissing('definition');
+        if ($request->definition?->code === 'PAY_RUN_OVERRIDE') {
+            return self::payRunOverrideRows($payload);
+        }
 
         if (isset($payload['operation']) && is_string($payload['operation'])) {
             $rows[] = self::row(
@@ -311,6 +318,54 @@ final class ApprovalReviewPresenter
             'Last working day',
             'Change reason',
         ], true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return list<array{field: string, current: string, requested: string, changed: bool}>
+     */
+    private static function payRunOverrideRows(array $payload): array
+    {
+        $code = is_string($payload['component_code'] ?? null) ? $payload['component_code'] : null;
+        $component = (string) ($payload['component_name'] ?? $code ?? 'Component');
+        if ($component === ($code ?? '') || $component === 'Component') {
+            $named = $code !== null
+                ? PayComponent::query()->where('code', $code)->value('name')
+                : null;
+            if (is_string($named) && $named !== '') {
+                $component = $named;
+            }
+        }
+
+        $oldAmount = $payload['old_amount'] ?? null;
+        if ($oldAmount === null || $oldAmount === '') {
+            $oldAmount = self::currentPayRunLineAmount($payload);
+        }
+
+        return [
+            self::row($component, self::display($oldAmount), self::display($payload['amount'] ?? null), true),
+            self::row('Reason', '—', self::display($payload['reason'] ?? null), true),
+        ];
+    }
+
+    /** @param  array<string, mixed>  $payload */
+    private static function currentPayRunLineAmount(array $payload): ?string
+    {
+        $payRunId = isset($payload['pay_run_id']) ? (int) $payload['pay_run_id'] : 0;
+        $employmentId = isset($payload['employment_id']) ? (int) $payload['employment_id'] : 0;
+        $code = is_string($payload['component_code'] ?? null) ? $payload['component_code'] : null;
+        if ($payRunId < 1 || $employmentId < 1 || $code === null || $code === '') {
+            return null;
+        }
+
+        $amount = PayRunLine::query()
+            ->where('code', $code)
+            ->whereHas('payRunEmployee', function ($query) use ($payRunId, $employmentId): void {
+                $query->where('pay_run_id', $payRunId)->where('employment_id', $employmentId);
+            })
+            ->value('amount');
+
+        return $amount !== null ? number_format((float) $amount, 2, '.', '') : null;
     }
 
     private static function employeeName(ApprovalRequest $request): string

@@ -1,7 +1,28 @@
 <div class="mx-auto max-w-[1280px] space-y-4 px-6 py-4">
     <div class="flex flex-wrap items-end justify-between gap-3">
-        <h1 class="text-lg font-semibold text-gray-800">Daily board</h1>
-        <button type="button" wire:click="export" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Export</button>
+        <div>
+            <h1 class="text-lg font-semibold text-gray-800">Daily board</h1>
+            <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-600">
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="inline-block h-3 w-3 rounded border border-red-200 bg-red-100"></span>
+                    Absent
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="inline-block h-3 w-3 rounded border border-blue-200 bg-blue-100"></span>
+                    On leave
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="inline-block h-3 w-3 rounded border border-amber-200 bg-amber-100"></span>
+                    Too little presence
+                </span>
+            </div>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <button type="button" wire:click="export" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Export</button>
+            <button type="button" wire:click="downloadReport" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Absent report</button>
+            <button type="button" wire:click="downloadAttendanceReport" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Attendance report</button>
+            <button type="button" wire:click="downloadIncompleteReport" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Incomplete report</button>
+        </div>
     </div>
 
     <div class="flex flex-wrap gap-3">
@@ -34,9 +55,27 @@
 
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         @foreach($cards as $label => $count)
-            <div class="rounded bg-white px-4 py-3 shadow">
-                <div class="text-xs text-gray-500">{{ $label }}</div>
-                <div class="text-xl font-semibold text-gray-800">{{ $count }}</div>
+            <div @class([
+                'rounded px-4 py-3 shadow',
+                'border border-red-200 bg-red-50' => $label === 'Absent',
+                'border border-blue-200 bg-blue-50' => $label === 'On leave',
+                'border border-amber-200 bg-amber-50' => $label === 'Too little presence',
+                'bg-white' => ! in_array($label, ['Absent', 'On leave', 'Too little presence'], true),
+            ])>
+                <div @class([
+                    'text-xs',
+                    'text-red-700' => $label === 'Absent',
+                    'text-blue-700' => $label === 'On leave',
+                    'text-amber-700' => $label === 'Too little presence',
+                    'text-gray-500' => ! in_array($label, ['Absent', 'On leave', 'Too little presence'], true),
+                ])>{{ $label }}</div>
+                <div @class([
+                    'text-xl font-semibold',
+                    'text-red-800' => $label === 'Absent',
+                    'text-blue-800' => $label === 'On leave',
+                    'text-amber-800' => $label === 'Too little presence',
+                    'text-gray-800' => ! in_array($label, ['Absent', 'On leave', 'Too little presence'], true),
+                ])>{{ $count }}</div>
             </div>
         @endforeach
     </div>
@@ -57,12 +96,30 @@
             </thead>
             <tbody class="divide-y">
                 @forelse($rows as $row)
-                    <tr class="cursor-pointer hover:bg-gray-50" wire:key="board-{{ $row['id'] }}" onclick="window.location='{{ route('attendance.timecards.show', $row['id']) }}?month={{ $row['month'] }}'">
+                    <tr
+                        wire:key="board-{{ $row['id'] }}"
+                        onclick="window.location='{{ route('attendance.timecards.show', $row['id']) }}?month={{ $row['month'] }}'"
+                        @class([
+                            'cursor-pointer',
+                            'bg-red-50 hover:bg-red-100' => ($row['base_status'] ?? '') === 'Absent',
+                            'bg-blue-50 hover:bg-blue-100' => ($row['base_status'] ?? '') === 'On leave',
+                            'bg-amber-50 hover:bg-amber-100' => ($row['base_status'] ?? '') === 'Too little presence',
+                            'hover:bg-gray-50' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Too little presence'], true),
+                        ])
+                    >
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['employee_no'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['name'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['org_unit'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['shift'] }}</td>
-                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['status'] }}</td>
+                        <td class="px-3 py-1.5 text-xs">
+                            <span @class([
+                                'inline-flex rounded px-2 py-0.5 font-medium',
+                                'bg-red-100 text-red-800' => ($row['base_status'] ?? '') === 'Absent',
+                                'bg-blue-100 text-blue-800' => ($row['base_status'] ?? '') === 'On leave',
+                                'bg-amber-100 text-amber-800' => ($row['base_status'] ?? '') === 'Too little presence',
+                                'text-gray-700' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Too little presence'], true),
+                            ])>{{ $row['status'] }}</span>
+                        </td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['first_in'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['last_out'] }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['late'] }}</td>

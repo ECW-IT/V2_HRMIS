@@ -57,6 +57,9 @@ class PayslipTest extends TestCase
         $this->assertSame('6912.00', $data['employer_epf']);
         $this->assertSame('1728.00', $data['employer_etf']);
         $this->assertSame('******5678', $data['account_no_masked']);
+        $this->assertSame('December 2026', $data['period_month_label']);
+        $this->assertSame('57600.00', $data['epf_base']);
+        $this->assertStringContainsString('PAY SHEET', view('payroll::pdf.payslip', ['payslips' => [$data]])->render());
     }
 
     public function test_payslip_shows_the_carried_forward_amount(): void
