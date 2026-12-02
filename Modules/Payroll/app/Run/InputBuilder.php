@@ -4,6 +4,7 @@ namespace Modules\Payroll\Run;
 
 use Carbon\CarbonImmutable;
 use Modules\Attendance\Models\PeriodTimeSummary;
+use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\BankAccountService;
 use Modules\Payroll\Calculator\ComponentSpec;
@@ -41,8 +42,46 @@ final class InputBuilder
      */
     public function build(PeriodTimeSummary $s, PayRun $run, PayRules $rules, array $components): array
     {
+        return $this->buildForPeriod(
+            $s,
+            $run->payPeriod,
+            $rules,
+            $components,
+            $this->activeOverrides($run, (int) $s->employment_id),
+            null,
+        );
+    }
+
+    /**
+     * Provisional pay input for a period (no pay-run overrides).
+     * Optionally excludes advances belonging to an advance group.
+     *
+     * @param  array<string, ComponentSpec>  $components
+     */
+    public function buildProvisional(
+        PeriodTimeSummary $s,
+        PayPeriod $period,
+        PayRules $rules,
+        array $components,
+        ?int $excludeAdvanceGroupId = null,
+    ): PayInput {
+        return $this->buildForPeriod($s, $period, $rules, $components, [], $excludeAdvanceGroupId)['input'];
+    }
+
+    /**
+     * @param  array<string, ComponentSpec>  $components
+     * @param  array<string, string>  $overrides
+     * @return array{input: PayInput, snapshot: array<string, mixed>}
+     */
+    private function buildForPeriod(
+        PeriodTimeSummary $s,
+        PayPeriod $period,
+        PayRules $rules,
+        array $components,
+        array $overrides,
+        ?int $excludeAdvanceGroupId,
+    ): array {
         $employment = Employment::query()->with('person')->findOrFail($s->employment_id);
-        $period = $run->payPeriod;
         $lookup = $this->lookupDate($employment, $period->end_date->toDateString());
 
         $comp = $this->compensation->on($employment, $lookup);
@@ -65,8 +104,7 @@ final class InputBuilder
         }
 
         $items = $this->buildItems($employment, $period, $lookup);
-        $overrides = $this->activeOverrides($run, (int) $employment->id);
-        $advanceItems = $this->advanceItems((int) $employment->id, $period);
+        $advanceItems = $this->advanceItems((int) $employment->id, $period, $excludeAdvanceGroupId);
         $loanItems = $this->loanItems((int) $employment->id, $period);
         $cfIn = $this->arrears->balance((int) $employment->id);
 
@@ -219,10 +257,13 @@ final class InputBuilder
     }
 
     /** @return list<PayItem> */
-    private function advanceItems(int $employmentId, $period): array
+    private function advanceItems(int $employmentId, $period, ?int $excludeAdvanceGroupId = null): array
     {
         $items = [];
         foreach ($this->advances->dueFor($employmentId, $period) as $a) {
+            if ($excludeAdvanceGroupId !== null && (int) $a->advance_group_id === $excludeAdvanceGroupId) {
+                continue;
+            }
             $items[] = new PayItem('ADVANCE', $this->money($a->amount), null, 'salary_advance', (int) $a->id);
         }
 

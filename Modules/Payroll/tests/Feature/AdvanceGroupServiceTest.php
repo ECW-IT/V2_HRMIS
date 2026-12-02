@@ -11,6 +11,8 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
+use Modules\Payroll\Calculator\ComponentSpec;
+use Modules\Payroll\Calculator\PayCalculator;
 use Modules\Payroll\Enums\AdvanceGroupStatus;
 use Modules\Payroll\Enums\AdvanceStatus;
 use Modules\Payroll\Enums\PayRunStatus;
@@ -19,7 +21,12 @@ use Modules\Payroll\Exports\AdvanceGroupTemplateExport;
 use Modules\Payroll\Models\PayRun;
 use Modules\Payroll\Models\PayRunEmployee;
 use Modules\Payroll\Models\SalaryAdvance;
+use Modules\Payroll\Run\InputBuilder;
 use Modules\Payroll\Services\AdvanceGroupService;
+use Modules\Payroll\Services\AdvanceService;
+use Modules\Payroll\Services\PayComponentService;
+use Modules\Payroll\Services\PayEntryService;
+use Modules\Payroll\Services\PayRuleService;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -159,6 +166,83 @@ class AdvanceGroupServiceTest extends TestCase
             AdvanceStatus::CANCELLED,
             SalaryAdvance::query()->where('advance_group_id', $group->id)->firstOrFail()->status,
         );
+    }
+
+    public function test_now_earning_is_null_without_time_summary(): void
+    {
+        $e = $this->paid();
+        $by = $this->user('payroll-officer', $e);
+        $p = $this->december($e);
+        $group = $this->svc->create($p, '2026-12-14', $by);
+
+        $this->assertNull($this->svc->nowEarning($group, $e));
+        $this->assertNull($this->svc->fixtureFor($group, $e)['now_earning']);
+    }
+
+    public function test_now_earning_uses_attendance_and_excludes_this_groups_advances(): void
+    {
+        $e = $this->paid();
+        $by = $this->user('payroll-officer', $e);
+        $p = $this->december($e);
+        $summary = $this->summary($e, $p, ['credited_days' => 25]);
+
+        app(PayEntryService::class)->add($e, $p, ['component_code' => 'MEALS', 'amount' => '3000.00'], $by);
+
+        $group = $this->svc->create($p, '2026-12-16', $by, null, null);
+        $this->svc->addEmployees($group, [$e->id], $by);
+        $line = SalaryAdvance::query()->where('advance_group_id', $group->id)->firstOrFail();
+        $this->svc->updateAmount($line, '15000.00', $by);
+        $this->svc->approve($group->fresh(), $by);
+        $this->svc->markPaid($group->fresh(), '2026-12-10', null, $by);
+
+        $earning = $this->svc->nowEarning($group->fresh(), $e);
+        $this->assertNotNull($earning);
+        $this->assertMatchesRegularExpression('/^\d+\.\d{2}$/', $earning);
+        $this->assertSame($earning, $this->svc->fixtureFor($group->fresh(), $e)['now_earning']);
+
+        // Group's own PAID advance is due for recovery, but must not reduce now earning.
+        $this->assertTrue(
+            app(AdvanceService::class)
+                ->dueFor($e->id, $p)
+                ->contains(fn (SalaryAdvance $a) => (int) $a->id === (int) $line->id),
+        );
+
+        $builder = app(InputBuilder::class);
+        $rules = app(PayRuleService::class)->rulesFor($e->company, $p->end_date->toDateString());
+        $components = $this->componentSpecs();
+        $withGroup = app(PayCalculator::class)->calculate(
+            $builder->buildProvisional($summary, $p, $rules, $components, null),
+        )->netPay;
+        $this->assertTrue(bccomp($earning, number_format((float) $withGroup, 2, '.', ''), 2) > 0);
+
+        $breakdown = $this->svc->nowEarningBreakdown($group->fresh(), $e);
+        $this->assertNotNull($breakdown);
+        $this->assertSame($earning, $breakdown['net']);
+        $this->assertNotEmpty($breakdown['lines']);
+        $this->assertArrayHasKey('name', $breakdown['lines'][0]);
+        $this->assertArrayHasKey('amount', $breakdown['lines'][0]);
+        $this->assertArrayHasKey('code', $breakdown['lines'][0]);
+        $this->assertMatchesRegularExpression('/^\d+\.\d{2}$/', $breakdown['lines'][0]['amount']);
+    }
+
+    /** @return array<string, ComponentSpec> */
+    private function componentSpecs(): array
+    {
+        $out = [];
+        foreach (app(PayComponentService::class)->catalogue() as $c) {
+            $out[$c->code] = new ComponentSpec(
+                $c->code,
+                $c->kind,
+                $c->method,
+                (int) $c->sheet,
+                (bool) $c->epf_liable,
+                (bool) $c->taxable,
+                (int) $c->display_order,
+                $c->night_base_hours !== null ? (int) $c->night_base_hours : null,
+            );
+        }
+
+        return $out;
     }
 
     public function test_import_excel_adds_and_updates_amounts(): void

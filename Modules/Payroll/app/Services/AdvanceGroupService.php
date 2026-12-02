@@ -8,20 +8,34 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\Attendance\Models\PeriodTimeSummary;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Employment;
+use Modules\Organisation\Models\Company;
+use Modules\Payroll\Calculator\ComponentSpec;
+use Modules\Payroll\Calculator\PayCalculator;
+use Modules\Payroll\Calculator\PayResult;
 use Modules\Payroll\Enums\AdvanceGroupStatus;
 use Modules\Payroll\Enums\AdvanceStatus;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Exceptions\InvalidAdvanceGroup;
+use Modules\Payroll\Exceptions\PayCalculationError;
 use Modules\Payroll\Imports\AdvanceGroupImport;
 use Modules\Payroll\Models\PayRunEmployee;
 use Modules\Payroll\Models\SalaryAdvance;
 use Modules\Payroll\Models\SalaryAdvanceGroup;
+use Modules\Payroll\Run\InputBuilder;
 
 final class AdvanceGroupService
 {
+    public function __construct(
+        private readonly InputBuilder $builder,
+        private readonly PayCalculator $calculator,
+        private readonly PayRuleService $payRules,
+        private readonly PayComponentService $components,
+    ) {}
+
     public function create(
         PayPeriod $period,
         string $scheduledDate,
@@ -306,7 +320,7 @@ final class AdvanceGroupService
     }
 
     /**
-     * @return array{last_month_gross: ?string, net_salary: ?string, suggest: ?string}
+     * @return array{last_month_gross: ?string, net_salary: ?string, now_earning: ?string, suggest: ?string}
      */
     public function fixtureFor(SalaryAdvanceGroup $group, Employment $employment): array
     {
@@ -346,8 +360,90 @@ final class AdvanceGroupService
         return [
             'last_month_gross' => $gross,
             'net_salary' => $net,
+            'now_earning' => $this->nowEarning($group, $employment),
             'suggest' => $suggest,
         ];
+    }
+
+    /**
+     * Attendance-based provisional net for the group's pay period
+     * (earnings − deductions), excluding this group's own advances.
+     */
+    public function nowEarning(SalaryAdvanceGroup $group, Employment $employment): ?string
+    {
+        $result = $this->provisionalResult($group, $employment);
+
+        return $result === null ? null : $this->money($result->netPay);
+    }
+
+    /**
+     * Name/amount lines that make up now earning (provisional pay calc).
+     *
+     * @return array{
+     *   net: string,
+     *   gross: string,
+     *   total_deductions: string,
+     *   lines: list<array{code: string, name: string, kind: string, amount: string}>
+     * }|null
+     */
+    public function nowEarningBreakdown(SalaryAdvanceGroup $group, Employment $employment): ?array
+    {
+        $result = $this->provisionalResult($group, $employment);
+        if ($result === null) {
+            return null;
+        }
+
+        $names = $this->components->catalogue()->mapWithKeys(
+            fn ($c) => [(string) $c->code => (string) $c->name],
+        );
+
+        $lines = [];
+        foreach ($result->lines as $line) {
+            $lines[] = [
+                'code' => $line->code,
+                'name' => (string) ($names[$line->code] ?? $line->code),
+                'kind' => $line->kind->value,
+                'amount' => $this->money($line->amount),
+            ];
+        }
+
+        return [
+            'net' => $this->money($result->netPay),
+            'gross' => $this->money($result->gross),
+            'total_deductions' => $this->money($result->totalDeductions),
+            'lines' => $lines,
+        ];
+    }
+
+    private function provisionalResult(SalaryAdvanceGroup $group, Employment $employment): ?PayResult
+    {
+        $period = $group->payPeriod()->firstOrFail();
+
+        $summary = PeriodTimeSummary::query()
+            ->where('pay_period_id', $period->id)
+            ->where('employment_id', $employment->id)
+            ->orderByDesc('version')
+            ->first();
+
+        if ($summary === null) {
+            return null;
+        }
+
+        try {
+            $company = Company::query()->findOrFail($group->company_id);
+            $rules = $this->payRules->rulesFor($company, $period->end_date->toDateString());
+            $input = $this->builder->buildProvisional(
+                $summary,
+                $period,
+                $rules,
+                $this->componentSpecs(),
+                (int) $group->id,
+            );
+
+            return $this->calculator->calculate($input);
+        } catch (PayCalculationError) {
+            return null;
+        }
     }
 
     /**
@@ -358,6 +454,7 @@ final class AdvanceGroupService
      *   amount: string,
      *   last_month_gross: ?string,
      *   net_salary: ?string,
+     *   now_earning: ?string,
      *   suggest: ?string
      * }>
      */
@@ -370,7 +467,7 @@ final class AdvanceGroupService
             $employment = $advance->employment;
             $fixture = $employment !== null
                 ? $this->fixtureFor($group, $employment)
-                : ['last_month_gross' => null, 'net_salary' => null, 'suggest' => null];
+                : ['last_month_gross' => null, 'net_salary' => null, 'now_earning' => null, 'suggest' => null];
 
             $rows[] = [
                 'advance' => $advance,
@@ -379,11 +476,32 @@ final class AdvanceGroupService
                 'amount' => $this->money($advance->amount),
                 'last_month_gross' => $fixture['last_month_gross'],
                 'net_salary' => $fixture['net_salary'],
+                'now_earning' => $fixture['now_earning'],
                 'suggest' => $fixture['suggest'],
             ];
         }
 
         return $rows;
+    }
+
+    /** @return array<string, ComponentSpec> */
+    private function componentSpecs(): array
+    {
+        $out = [];
+        foreach ($this->components->catalogue() as $c) {
+            $out[$c->code] = new ComponentSpec(
+                $c->code,
+                $c->kind,
+                $c->method,
+                (int) $c->sheet,
+                (bool) $c->epf_liable,
+                (bool) $c->taxable,
+                (int) $c->display_order,
+                $c->night_base_hours !== null ? (int) $c->night_base_hours : null,
+            );
+        }
+
+        return $out;
     }
 
     public function suggestedName(PayPeriod $period, string $scheduledDate): string

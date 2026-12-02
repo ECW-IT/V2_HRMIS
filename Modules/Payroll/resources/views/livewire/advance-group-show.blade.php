@@ -75,6 +75,7 @@
                     <th class="px-3 py-2">Emp no</th>
                     <th class="px-3 py-2">Request amount</th>
                     <th class="px-3 py-2">Net salary</th>
+                    <th class="px-3 py-2">Now earning</th>
                     <th class="px-3 py-2">Last month gross</th>
                     <th class="px-3 py-2">Suggest advance amount</th>
                     <th class="px-3 py-2"></th>
@@ -96,6 +97,18 @@
                             @endif
                         </td>
                         <td class="px-3 py-2">{{ $line['net_salary'] ?? '—' }}</td>
+                        <td class="px-3 py-2">
+                            @if ($line['now_earning'] !== null && $line['advance']->employment_id)
+                                <button
+                                    type="button"
+                                    wire:click="openNowEarning({{ $line['advance']->employment_id }})"
+                                    class="text-[var(--color-erp-accent)] hover:underline"
+                                    title="View name and amount list"
+                                >{{ $line['now_earning'] }}</button>
+                            @else
+                                —
+                            @endif
+                        </td>
                         <td class="px-3 py-2">{{ $line['last_month_gross'] ?? '—' }}</td>
                         <td class="px-3 py-2">{{ $line['suggest'] ?? '—' }}</td>
                         <td class="px-3 py-2 text-right whitespace-nowrap">
@@ -111,10 +124,53 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="px-3 py-6 text-center text-slate-500">No employees in this group yet.</td>
+                        <td colspan="7" class="px-3 py-6 text-center text-slate-500">No employees in this group yet.</td>
                     </tr>
                 @endforelse
             </tbody>
         </table>
     </div>
+
+    @if ($breakdownEmploymentId !== null)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+            <div class="w-full max-w-2xl rounded-lg bg-white p-4 shadow-xl">
+                <h2 class="text-base font-semibold text-slate-800">Now earning</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ $breakdownEmployeeLabel }}</p>
+
+                @if ($nowEarningBreakdown === null)
+                    <p class="mt-4 text-sm text-slate-600">No attendance summary for this pay period, so now earning cannot be calculated.</p>
+                @else
+                    <div class="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+                        <div class="rounded bg-slate-50 px-3 py-2">Gross <span class="font-medium">{{ $nowEarningBreakdown['gross'] }}</span></div>
+                        <div class="rounded bg-slate-50 px-3 py-2">Deductions <span class="font-medium">{{ $nowEarningBreakdown['total_deductions'] }}</span></div>
+                        <div class="rounded bg-slate-50 px-3 py-2">Net <span class="font-medium">{{ $nowEarningBreakdown['net'] }}</span></div>
+                    </div>
+                    <div class="mt-3 max-h-80 overflow-auto rounded border">
+                        <table class="min-w-full text-sm">
+                            <thead class="erp-thead text-xs uppercase">
+                                <tr>
+                                    <th class="px-3 py-2 text-left">Name</th>
+                                    <th class="px-3 py-2 text-left">Kind</th>
+                                    <th class="px-3 py-2 text-right">Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($nowEarningBreakdown['lines'] as $payLine)
+                                    <tr class="border-t">
+                                        <td class="px-3 py-2">{{ $payLine['name'] }} <span class="text-xs text-slate-400">({{ $payLine['code'] }})</span></td>
+                                        <td class="px-3 py-2">{{ $payLine['kind'] }}</td>
+                                        <td class="px-3 py-2 text-right font-medium">{{ $payLine['amount'] }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+
+                <div class="mt-4 flex justify-end">
+                    <button type="button" wire:click="closeNowEarning" class="rounded border px-3 py-1.5 text-sm">Close</button>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>

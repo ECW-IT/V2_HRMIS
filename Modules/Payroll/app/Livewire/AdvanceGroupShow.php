@@ -45,6 +45,13 @@ class AdvanceGroupShow extends Component
 
     public ?int $editingAdvanceId = null;
 
+    public ?int $breakdownEmploymentId = null;
+
+    /** @var array{net: string, gross: string, total_deductions: string, lines: list<array{code: string, name: string, kind: string, amount: string}>}|null */
+    public ?array $nowEarningBreakdown = null;
+
+    public string $breakdownEmployeeLabel = '';
+
     public function mount(SalaryAdvanceGroup $group): void
     {
         CompanyContext::ensureSoleSelected();
@@ -203,6 +210,28 @@ class AdvanceGroupShow extends Component
         }
     }
 
+    public function openNowEarning(int $employmentId, AdvanceGroupService $groups): void
+    {
+        $this->authorize('advance.manage');
+        $this->formError = null;
+
+        $employment = Employment::query()->with('person')->findOrFail($employmentId);
+        abort_unless((int) $employment->company_id === (int) $this->group->company_id, 404);
+
+        $this->breakdownEmploymentId = $employmentId;
+        $this->breakdownEmployeeLabel = trim(
+            ($employment->employee_no ?? '').' — '.($employment->person?->name_with_initials ?? ''),
+        );
+        $this->nowEarningBreakdown = $groups->nowEarningBreakdown($this->group->fresh(), $employment);
+    }
+
+    public function closeNowEarning(): void
+    {
+        $this->breakdownEmploymentId = null;
+        $this->nowEarningBreakdown = null;
+        $this->breakdownEmployeeLabel = '';
+    }
+
     public function downloadTemplate(): BinaryFileResponse
     {
         $this->authorize('advance.manage');
@@ -225,6 +254,7 @@ class AdvanceGroupShow extends Component
                 'amount' => $line['amount'],
                 'last_month_gross' => $line['last_month_gross'],
                 'net_salary' => $line['net_salary'],
+                'now_earning' => $line['now_earning'],
                 'suggest' => $line['suggest'],
             ], $lines)),
             'advance-group-'.$this->group->code.'.xlsx',
