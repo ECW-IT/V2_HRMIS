@@ -27,6 +27,7 @@ class SalaryAdvance extends Model
         'pay_period_id',
         'advance_group_id',
         'amount',
+        'approved_amount',
         'requested_on',
         'reason',
         'voucher_no',
@@ -44,6 +45,7 @@ class SalaryAdvance extends Model
     {
         return [
             'amount' => 'decimal:2',
+            'approved_amount' => 'decimal:2',
             'requested_on' => 'date',
             'status' => AdvanceStatus::class,
             'paid_on' => 'date',

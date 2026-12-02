@@ -279,7 +279,13 @@ final class InputBuilder
             if ($excludeAdvanceGroupId !== null && (int) $a->advance_group_id === $excludeAdvanceGroupId) {
                 continue;
             }
-            $items[] = new PayItem('ADVANCE', $this->money($a->amount), null, 'salary_advance', (int) $a->id);
+            $items[] = new PayItem(
+                'ADVANCE',
+                $this->money($a->approved_amount ?? $a->amount),
+                null,
+                'salary_advance',
+                (int) $a->id,
+            );
         }
 
         return $items;

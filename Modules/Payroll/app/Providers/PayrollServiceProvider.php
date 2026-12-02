@@ -4,6 +4,7 @@ namespace Modules\Payroll\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Livewire\Livewire;
+use Modules\Payroll\Approvals\AdvanceGroupHandler;
 use Modules\Payroll\Approvals\AdvanceHandler;
 use Modules\Payroll\Approvals\CompensationChangeHandler;
 use Modules\Payroll\Approvals\LoanHandler;
@@ -33,6 +34,8 @@ use Modules\Payroll\Livewire\YtdOpeningsIndex;
 use Modules\Payroll\Models\Loan;
 use Modules\Payroll\Models\PayRunOverride;
 use Modules\Payroll\Models\SalaryAdvance;
+use Modules\Payroll\Models\SalaryAdvanceGroup;
+use Modules\Payroll\Services\AdvanceGroupService;
 use Modules\Payroll\Services\AdvanceService;
 use Modules\Payroll\Services\LoanService;
 use Modules\Payroll\Services\PayRunOverrideService;
@@ -89,6 +92,7 @@ class PayrollServiceProvider extends ModuleServiceProvider
 
         ApprovalService::registerHandler('COMPENSATION_CHANGE', CompensationChangeHandler::class);
         ApprovalService::registerHandler('SALARY_ADVANCE', AdvanceHandler::class);
+        ApprovalService::registerHandler('SALARY_ADVANCE_GROUP', AdvanceGroupHandler::class);
         ApprovalService::registerHandler('LOAN', LoanHandler::class);
         ApprovalService::registerHandler('PAY_RUN_OVERRIDE', PayRunOverrideHandler::class);
 
@@ -101,6 +105,13 @@ class PayrollServiceProvider extends ModuleServiceProvider
                 $advance = SalaryAdvance::withoutGlobalScopes()->find($request->subject_id);
                 if ($advance !== null && $advance->status === AdvanceStatus::PENDING) {
                     app(AdvanceService::class)->markRejected($advance);
+                }
+            }
+
+            if ($request->subject_type === SalaryAdvanceGroup::class) {
+                $group = SalaryAdvanceGroup::withoutGlobalScopes()->find($request->subject_id);
+                if ($group !== null) {
+                    app(AdvanceGroupService::class)->clearRejectedApproval($group);
                 }
             }
 

@@ -3,6 +3,7 @@
 namespace Modules\Payroll\Tests\Feature;
 
 use App\Models\User;
+use Database\Seeders\ApprovalDefinitionSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -42,6 +43,7 @@ class AdvanceGroupServiceTest extends TestCase
         parent::setUp();
 
         $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(ApprovalDefinitionSeeder::class);
         $this->svc = app(AdvanceGroupService::class);
         $this->travelTo('2026-12-15');
     }
@@ -95,6 +97,7 @@ class AdvanceGroupServiceTest extends TestCase
         $by = $this->user('payroll-officer', $e);
         $dec = $this->december($e);
         $nov = $this->november($e);
+        $this->summary($e, $dec, ['credited_days' => 25]);
 
         $run = PayRun::factory()->create([
             'company_id' => $e->company_id,
@@ -120,12 +123,16 @@ class AdvanceGroupServiceTest extends TestCase
         $this->assertSame(AdvanceStatus::PENDING, $advance->status);
         $this->assertSame($group->id, $advance->advance_group_id);
         $this->assertSame($group->name, $advance->voucher_no);
-        $this->assertSame('25000.00', (string) $advance->amount);
 
         $fixture = $this->svc->fixtureFor($group, $e);
         $this->assertSame('50000.00', $fixture['last_month_gross']);
         $this->assertSame('42000.00', $fixture['net_salary']);
-        $this->assertSame('25000.00', $fixture['suggest']);
+        $this->assertNotNull($fixture['now_earning']);
+        $this->assertSame(
+            bcmul($fixture['now_earning'], '0.50', 2),
+            $fixture['suggest'],
+        );
+        $this->assertSame($fixture['suggest'], (string) $advance->amount);
     }
 
     public function test_update_approve_and_mark_paid(): void
@@ -141,8 +148,15 @@ class AdvanceGroupServiceTest extends TestCase
         $this->assertSame('8000.00', (string) $advance->fresh()->amount);
 
         $group = $this->svc->approve($group->fresh(), $by);
-        $this->assertSame(AdvanceGroupStatus::APPROVED, $group->status);
+        $this->assertSame(AdvanceGroupStatus::REVIEW, $group->status);
         $this->assertSame(AdvanceStatus::APPROVED, $advance->fresh()->status);
+        $this->assertSame('8000.00', (string) $advance->fresh()->approved_amount);
+
+        $this->svc->updateAmount($advance->fresh(), '7800.00', $by);
+        $this->assertSame('7800.00', (string) $advance->fresh()->approved_amount);
+
+        $group = $this->svc->approveAll($group->fresh(), $by);
+        $this->assertSame(AdvanceGroupStatus::APPROVED, $group->status);
 
         $group = $this->svc->markPaid($group, '2026-12-10', 'VOUCHER-1', $by);
         $this->assertSame(AdvanceGroupStatus::PAID, $group->status);
@@ -193,6 +207,7 @@ class AdvanceGroupServiceTest extends TestCase
         $line = SalaryAdvance::query()->where('advance_group_id', $group->id)->firstOrFail();
         $this->svc->updateAmount($line, '15000.00', $by);
         $this->svc->approve($group->fresh(), $by);
+        $this->svc->approveAll($group->fresh(), $by);
         $this->svc->markPaid($group->fresh(), '2026-12-10', null, $by);
 
         $earning = $this->svc->nowEarning($group->fresh(), $e);

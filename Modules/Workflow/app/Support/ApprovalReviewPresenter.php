@@ -129,6 +129,10 @@ final class ApprovalReviewPresenter
             return self::salaryAdvanceRows($payload);
         }
 
+        if ($request->definition?->code === 'SALARY_ADVANCE_GROUP') {
+            return self::salaryAdvanceGroupRows($payload);
+        }
+
         if ($request->definition?->code === 'LOAN') {
             return self::loanRows($payload);
         }
@@ -348,6 +352,20 @@ final class ApprovalReviewPresenter
         }
 
         return $rows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return list<array{field: string, current: string, requested: string, changed: bool}>
+     */
+    private static function salaryAdvanceGroupRows(array $payload): array
+    {
+        return [
+            self::row('Group', '—', self::display($payload['name'] ?? null), true),
+            self::row('Code', '—', self::display($payload['code'] ?? null), true),
+            self::row('Employees', '—', self::display($payload['line_count'] ?? null), true),
+            self::row('Total amount', '—', self::display($payload['total_amount'] ?? null), true),
+        ];
     }
 
     /**

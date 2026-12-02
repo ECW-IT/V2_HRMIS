@@ -26,6 +26,8 @@ use Modules\Payroll\Models\PayRunEmployee;
 use Modules\Payroll\Models\SalaryAdvance;
 use Modules\Payroll\Models\SalaryAdvanceGroup;
 use Modules\Payroll\Run\InputBuilder;
+use Modules\Workflow\Enums\ApprovalActionType;
+use Modules\Workflow\Services\ApprovalService;
 
 final class AdvanceGroupService
 {
@@ -34,6 +36,7 @@ final class AdvanceGroupService
         private readonly PayCalculator $calculator,
         private readonly PayRuleService $payRules,
         private readonly PayComponentService $components,
+        private readonly ApprovalService $approvals,
     ) {}
 
     public function create(
@@ -218,28 +221,88 @@ final class AdvanceGroupService
         }
 
         $this->authorizeManage($by, (int) $group->company_id);
-        $this->assertGroupOpen($group);
-
-        if ($advance->status !== AdvanceStatus::PENDING) {
-            throw new InvalidAdvanceGroup('Only a pending advance can be edited.');
-        }
 
         $amount = $this->money($amount);
         if (bccomp($amount, '0.00', 2) <= 0) {
             throw new InvalidAdvanceGroup('Advance amount must be greater than zero.');
         }
 
-        $advance->update(['amount' => $amount]);
+        if ($group->status === AdvanceGroupStatus::OPEN) {
+            if ($advance->status !== AdvanceStatus::PENDING) {
+                throw new InvalidAdvanceGroup('Only a pending advance can be edited.');
+            }
+            $advance->update(['amount' => $amount]);
 
-        return $advance->fresh();
+            return $advance->fresh();
+        }
+
+        if ($group->status === AdvanceGroupStatus::REVIEW && $advance->status === AdvanceStatus::APPROVED) {
+            $advance->update(['approved_amount' => $amount]);
+
+            return $advance->fresh();
+        }
+
+        throw new InvalidAdvanceGroup('This advance amount cannot be edited.');
     }
 
-    public function approve(SalaryAdvanceGroup $group, User $by): SalaryAdvanceGroup
+    public function requestApproval(SalaryAdvanceGroup $group, User $by): SalaryAdvanceGroup
     {
         $this->authorizeManage($by, (int) $group->company_id);
 
         if ($group->status !== AdvanceGroupStatus::OPEN) {
-            throw new InvalidAdvanceGroup('Only an open group can be approved.');
+            throw new InvalidAdvanceGroup('Only an open group can be sent for approval.');
+        }
+
+        $lines = $group->advances()->get();
+        if ($lines->isEmpty()) {
+            throw new InvalidAdvanceGroup('Add at least one employee before requesting approval.');
+        }
+
+        foreach ($lines as $line) {
+            if ($line->status !== AdvanceStatus::PENDING) {
+                continue;
+            }
+            if (bccomp($this->money($line->amount), '0.00', 2) <= 0) {
+                throw new InvalidAdvanceGroup('Every advance amount must be greater than zero before requesting approval.');
+            }
+        }
+
+        try {
+            $request = $this->approvals->submit(
+                'SALARY_ADVANCE_GROUP',
+                (int) $group->company_id,
+                SalaryAdvanceGroup::class,
+                (int) $group->id,
+                ApprovalActionType::CREATE,
+                [
+                    'name' => $group->name,
+                    'code' => $group->code,
+                    'line_count' => $lines->count(),
+                    'total_amount' => $this->money($lines->sum(fn (SalaryAdvance $a) => (float) $a->amount)),
+                ],
+                $by,
+            );
+        } catch (\InvalidArgumentException) {
+            throw new InvalidAdvanceGroup(
+                'Salary advance group approval is not set up. Run ApprovalDefinitionSeeder.',
+            );
+        }
+
+        $group->update([
+            'approval_request_id' => $request->id,
+            'status' => AdvanceGroupStatus::PENDING_APPROVAL,
+        ]);
+
+        return $group->fresh();
+    }
+
+    /** Workflow approval: copy request amounts into approved amounts and open review. */
+    public function approve(SalaryAdvanceGroup $group, User $by, ?int $approvalRequestId = null): SalaryAdvanceGroup
+    {
+        $this->authorizeManage($by, (int) $group->company_id);
+
+        if (! in_array($group->status, [AdvanceGroupStatus::OPEN, AdvanceGroupStatus::PENDING_APPROVAL], true)) {
+            throw new InvalidAdvanceGroup('Only a requested group can be sent to amount review.');
         }
 
         $lines = $group->advances()->get();
@@ -256,17 +319,66 @@ final class AdvanceGroupService
             }
         }
 
-        return DB::transaction(function () use ($group, $lines) {
+        return DB::transaction(function () use ($group, $lines, $approvalRequestId) {
             foreach ($lines as $line) {
                 if ($line->status === AdvanceStatus::PENDING) {
-                    $line->update(['status' => AdvanceStatus::APPROVED]);
+                    $line->update([
+                        'status' => AdvanceStatus::APPROVED,
+                        'approved_amount' => $this->money($line->amount),
+                    ]);
                 }
             }
 
-            $group->update(['status' => AdvanceGroupStatus::APPROVED]);
+            $group->update([
+                'status' => AdvanceGroupStatus::REVIEW,
+                'approval_request_id' => $approvalRequestId ?? $group->approval_request_id,
+            ]);
 
             return $group->fresh();
         });
+    }
+
+    /** Final confirm after editing approved amounts — ready for payroll paid. */
+    public function approveAll(SalaryAdvanceGroup $group, User $by): SalaryAdvanceGroup
+    {
+        $this->authorizeManage($by, (int) $group->company_id);
+
+        if ($group->status !== AdvanceGroupStatus::REVIEW) {
+            throw new InvalidAdvanceGroup('Only a group in amount review can be fully approved.');
+        }
+
+        $lines = $group->advances()->where('status', AdvanceStatus::APPROVED)->get();
+        if ($lines->isEmpty()) {
+            throw new InvalidAdvanceGroup('There are no approved advances to confirm.');
+        }
+
+        foreach ($lines as $line) {
+            $payable = $this->money($line->approved_amount ?? $line->amount);
+            if (bccomp($payable, '0.00', 2) <= 0) {
+                throw new InvalidAdvanceGroup('Every approved amount must be greater than zero.');
+            }
+        }
+
+        $group->update(['status' => AdvanceGroupStatus::APPROVED]);
+
+        return $group->fresh();
+    }
+
+    public function clearRejectedApproval(SalaryAdvanceGroup $group): void
+    {
+        if ($group->status !== AdvanceGroupStatus::PENDING_APPROVAL) {
+            return;
+        }
+
+        $group->update([
+            'approval_request_id' => null,
+            'status' => AdvanceGroupStatus::OPEN,
+        ]);
+    }
+
+    public function approvalIsPending(SalaryAdvanceGroup $group): bool
+    {
+        return $group->status === AdvanceGroupStatus::PENDING_APPROVAL;
     }
 
     public function markPaid(SalaryAdvanceGroup $group, string $paidOn, ?string $reference, User $by): SalaryAdvanceGroup
@@ -274,7 +386,7 @@ final class AdvanceGroupService
         $this->authorizePay($by, (int) $group->company_id);
 
         if ($group->status !== AdvanceGroupStatus::APPROVED) {
-            throw new InvalidAdvanceGroup('Only an approved group can be marked paid.');
+            throw new InvalidAdvanceGroup('Only a fully approved group can be marked paid.');
         }
 
         $paidOn = $this->dateString($paidOn);
@@ -286,8 +398,10 @@ final class AdvanceGroupService
 
         return DB::transaction(function () use ($group, $paidOn, $reference, $by) {
             foreach ($group->advances()->where('status', AdvanceStatus::APPROVED)->get() as $advance) {
+                $payable = $this->money($advance->approved_amount ?? $advance->amount);
                 $advance->update([
                     'status' => AdvanceStatus::PAID,
+                    'approved_amount' => $payable,
                     'paid_on' => $paidOn,
                     'paid_by' => $by->id,
                     'payment_reference' => $reference,
@@ -304,8 +418,8 @@ final class AdvanceGroupService
     {
         $this->authorizeManage($by, (int) $group->company_id);
 
-        if ($group->status !== AdvanceGroupStatus::OPEN) {
-            throw new InvalidAdvanceGroup('Only an open group can be cancelled.');
+        if (! in_array($group->status, [AdvanceGroupStatus::OPEN, AdvanceGroupStatus::PENDING_APPROVAL], true)) {
+            throw new InvalidAdvanceGroup('Only an open or pending approval group can be cancelled.');
         }
 
         return DB::transaction(function () use ($group) {
@@ -352,15 +466,17 @@ final class AdvanceGroupService
             $net = $this->money($row->net_pay);
         }
 
+        $nowEarning = $this->nowEarning($group, $employment);
+
         $suggest = null;
-        if ($gross !== null && $group->percentage !== null) {
-            $suggest = bcmul($gross, bcdiv($this->money($group->percentage), '100', 6), 2);
+        if ($nowEarning !== null && $group->percentage !== null) {
+            $suggest = bcmul($nowEarning, bcdiv($this->money($group->percentage), '100', 6), 2);
         }
 
         return [
             'last_month_gross' => $gross,
             'net_salary' => $net,
-            'now_earning' => $this->nowEarning($group, $employment),
+            'now_earning' => $nowEarning,
             'suggest' => $suggest,
         ];
     }
@@ -452,6 +568,8 @@ final class AdvanceGroupService
      *   employee_no: string,
      *   employee_name: string,
      *   amount: string,
+     *   approved_amount: ?string,
+     *   payable_amount: string,
      *   last_month_gross: ?string,
      *   net_salary: ?string,
      *   now_earning: ?string,
@@ -469,11 +587,15 @@ final class AdvanceGroupService
                 ? $this->fixtureFor($group, $employment)
                 : ['last_month_gross' => null, 'net_salary' => null, 'now_earning' => null, 'suggest' => null];
 
+            $approved = $advance->approved_amount !== null ? $this->money($advance->approved_amount) : null;
+
             $rows[] = [
                 'advance' => $advance,
                 'employee_no' => (string) ($employment?->employee_no ?? ''),
                 'employee_name' => (string) ($employment?->person?->name_with_initials ?? ''),
                 'amount' => $this->money($advance->amount),
+                'approved_amount' => $approved,
+                'payable_amount' => $approved ?? $this->money($advance->amount),
                 'last_month_gross' => $fixture['last_month_gross'],
                 'net_salary' => $fixture['net_salary'],
                 'now_earning' => $fixture['now_earning'],
@@ -567,6 +689,10 @@ final class AdvanceGroupService
     {
         if ($group->status !== AdvanceGroupStatus::OPEN) {
             throw new InvalidAdvanceGroup('Only an open group can be changed.');
+        }
+
+        if ($group->approval_request_id !== null) {
+            throw new InvalidAdvanceGroup('This group is waiting for approval and cannot be changed.');
         }
     }
 

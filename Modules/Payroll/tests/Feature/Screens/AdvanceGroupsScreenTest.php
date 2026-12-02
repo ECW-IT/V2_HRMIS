@@ -4,6 +4,7 @@ namespace Modules\Payroll\Tests\Feature\Screens;
 
 use App\Models\User;
 use App\Support\Company\CompanyContext;
+use Database\Seeders\ApprovalDefinitionSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -29,6 +30,7 @@ class AdvanceGroupsScreenTest extends TestCase
     {
         parent::setUp();
         $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(ApprovalDefinitionSeeder::class);
         $this->travelTo('2026-12-15');
     }
 
@@ -80,6 +82,15 @@ class AdvanceGroupsScreenTest extends TestCase
             ->assertSet('editingAdvanceId', null)
             ->call('approve')
             ->assertHasNoErrors()
+            ->assertSee('Approved amount')
+            ->assertSee('Edit approval amount')
+            ->call('editAmount', $advance->id)
+            ->set('editAmounts.'.$advance->id, '8800.00')
+            ->call('saveAmount', $advance->id)
+            ->assertHasNoErrors()
+            ->call('approveAll')
+            ->assertHasNoErrors()
+            ->assertSee('All advance approval')
             ->set('paidOn', '2026-12-12')
             ->set('paymentReference', 'GRP-1')
             ->call('markPaid')
@@ -87,6 +98,36 @@ class AdvanceGroupsScreenTest extends TestCase
 
         $this->assertSame(AdvanceGroupStatus::PAID, $group->fresh()->status);
         $this->assertSame(AdvanceStatus::PAID, $advance->fresh()->status);
+        $this->assertSame('8800.00', (string) $advance->fresh()->approved_amount);
+        $this->assertSame('9000.00', (string) $advance->fresh()->amount);
+    }
+
+    public function test_request_approval_and_detail_pdf(): void
+    {
+        $employment = $this->paid();
+        $company = $employment->company;
+        $officer = $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+        $period = app(PayPeriodService::class)->ensure($company, 2026, 12);
+        $svc = app(AdvanceGroupService::class);
+        $group = $svc->create($period, '2026-12-14', $officer, null, null);
+        $svc->addEmployees($group, [$employment->id], $officer);
+        $advance = SalaryAdvance::query()->where('advance_group_id', $group->id)->firstOrFail();
+        $svc->updateAmount($advance, '5000.00', $officer);
+
+        Livewire::test(AdvanceGroupShow::class, ['group' => $group->fresh()])
+            ->call('requestApproval')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('approvals.index'));
+
+        $this->assertNotNull($group->fresh()->approval_request_id);
+
+        $this->assertSame(AdvanceGroupStatus::PENDING_APPROVAL, $group->fresh()->status);
+
+        Livewire::test(AdvanceGroupShow::class, ['group' => $group->fresh()])
+            ->assertSee('Advance approval request')
+            ->call('downloadDetailPdf')
+            ->assertFileDownloaded('advance-group-'.$group->code.'.pdf');
     }
 
     public function test_signature_excel_download(): void

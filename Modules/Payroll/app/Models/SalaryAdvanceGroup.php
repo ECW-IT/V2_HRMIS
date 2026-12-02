@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Payroll\Database\Factories\SalaryAdvanceGroupFactory;
 use Modules\Payroll\Enums\AdvanceGroupStatus;
+use Modules\Workflow\Models\ApprovalRequest;
 
 class SalaryAdvanceGroup extends Model
 {
@@ -30,6 +31,7 @@ class SalaryAdvanceGroup extends Model
         'status',
         'remarks',
         'created_by',
+        'approval_request_id',
     ];
 
     protected function casts(): array
@@ -54,6 +56,11 @@ class SalaryAdvanceGroup extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function approvalRequest(): BelongsTo
+    {
+        return $this->belongsTo(ApprovalRequest::class);
     }
 
     protected static function newFactory(): SalaryAdvanceGroupFactory

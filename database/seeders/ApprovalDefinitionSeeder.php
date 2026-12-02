@@ -55,6 +55,13 @@ class ApprovalDefinitionSeeder extends Seeder
                 ],
             ],
             [
+                'code' => 'SALARY_ADVANCE_GROUP',
+                'name' => 'Salary advance group',
+                'steps' => [
+                    ['sequence' => 1, 'approver_type' => ApproverType::ROLE, 'approver_ref' => 'hr-manager'],
+                ],
+            ],
+            [
                 'code' => 'LOAN',
                 'name' => 'Loan',
                 'steps' => [
