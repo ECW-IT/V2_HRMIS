@@ -214,12 +214,15 @@
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">District <span class="text-red-500">*</span></label>
-                    <select wire:model.live="electorateDistrict" class="{{ $input }} @error('electorateDistrict') border-red-400 @enderror">
-                        <option value="">Select</option>
-                        @foreach($electorateDistricts as $option)
-                            <option value="{{ $option }}">{{ $option }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        model="electorateDistrict"
+                        :value="$electorateDistrict"
+                        :options="collect($electorateDistricts)->map(fn ($name) => ['id' => $name, 'label' => $name])->values()"
+                        empty-label="Select district"
+                        search-placeholder="Search district"
+                        aria-label="District"
+                        :input-class="$input.($errors->has('electorateDistrict') ? ' border-red-400' : '')"
+                    />
                     @error('electorateDistrict')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
                 <div>
@@ -227,7 +230,8 @@
                     <x-gn-division-picker
                         :suggestions="$gnDivisionSuggestions"
                         :value="$gnDivision"
-                        :input-class="$input"
+                        :district="$electorateDistrict"
+                        :input-class="$input.($errors->has('gnDivision') ? ' border-red-400' : '')"
                     />
                     @error('gnDivision')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>

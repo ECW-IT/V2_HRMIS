@@ -131,18 +131,22 @@
             </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Electorate district</label>
-                <select wire:model.live="electorateDistrict" @disabled(! $canEdit) class="w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
-                    <option value="">— Select —</option>
-                    @foreach($electorateDistricts as $option)
-                        <option value="{{ $option }}">{{ $option }}</option>
-                    @endforeach
-                </select>
+                <x-searchable-select
+                    model="electorateDistrict"
+                    :value="$electorateDistrict"
+                    :options="collect($electorateDistricts)->map(fn ($name) => ['id' => $name, 'label' => $name])->values()"
+                    :disabled="! $canEdit"
+                    empty-label="Select district"
+                    search-placeholder="Search district"
+                    aria-label="Electorate district"
+                />
             </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">GN division</label>
                 <x-gn-division-picker
                     :suggestions="$gnDivisionSuggestions"
                     :value="$gnDivision"
+                    :district="$electorateDistrict"
                     :disabled="! $canEdit"
                 />
             </div>

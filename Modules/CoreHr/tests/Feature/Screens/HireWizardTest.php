@@ -149,7 +149,7 @@ class HireWizardTest extends TestCase
 
         $component->assertSet('nameWithInitials', 'N. S. Perera')
             ->assertSee('Nittambuwa North')
-            ->assertSeeHtml('gnDivisionPicker')
+            ->assertSeeHtml('searchableSelect')
             ->assertSeeHtml('Search GN division')
             ->call('next')
             ->assertSee('ECW412')
