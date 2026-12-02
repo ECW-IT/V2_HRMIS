@@ -1,7 +1,7 @@
 <div class="mx-auto max-w-6xl px-6 py-8">
     <div class="mb-4">
         <h1 class="text-lg font-semibold text-slate-800">Month entry</h1>
-        <p class="text-sm text-slate-500">Enter in and out times for one employee, a department month, or a full employee list for one day. Holiday dates are highlighted.</p>
+        <p class="text-sm text-slate-500">Enter in and out times for one employee, a department month, or a full employee list for one day. You can set the same in and out once and apply them to the whole list. Holiday dates are highlighted.</p>
     </div>
 
     <div class="mb-4 flex flex-wrap items-end gap-3">
@@ -69,21 +69,30 @@
         ])>{{ $notice }}</p>
     @endif
 
+    @if ($loaded && $canAdjust && ! $locked)
+        <div class="mb-3 flex flex-wrap items-end gap-3 rounded border bg-white px-3 py-3">
+            <p class="w-full text-xs text-slate-500">
+                @if ($mode === 'day')
+                    Set the same in and out once for every employee below, then save.
+                @elseif ($mode === 'employee')
+                    Set the same in and out once for every day in this month, then save.
+                @else
+                    Set the same in and out once for every employee and day below, then save.
+                @endif
+            </p>
+            <label class="text-xs text-slate-500">Same in
+                <input type="time" step="1" wire:model="bulkIn" class="mt-1 block rounded border px-2 py-1 text-sm">
+            </label>
+            <label class="text-xs text-slate-500">Same out
+                <input type="time" step="1" wire:model="bulkOut" class="mt-1 block rounded border px-2 py-1 text-sm">
+            </label>
+            <button type="button" wire:click="applySameTimes" class="rounded border px-3 py-1.5 text-sm">Apply to all</button>
+        </div>
+    @endif
+
     @if ($mode === 'day' && $loaded)
         @if ($dayHoliday !== '')
             <p class="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">Holiday: {{ $dayHoliday }}</p>
-        @endif
-        @if ($canAdjust && ! $locked)
-            <div class="mb-3 flex flex-wrap items-end gap-3 rounded border bg-white px-3 py-3">
-                <p class="w-full text-xs text-slate-500">Set the same in and out once for every employee below, then save.</p>
-                <label class="text-xs text-slate-500">Same in
-                    <input type="time" step="1" wire:model="bulkIn" class="mt-1 block rounded border px-2 py-1 text-sm">
-                </label>
-                <label class="text-xs text-slate-500">Same out
-                    <input type="time" step="1" wire:model="bulkOut" class="mt-1 block rounded border px-2 py-1 text-sm">
-                </label>
-                <button type="button" wire:click="applySameTimes" class="rounded border px-3 py-1.5 text-sm">Apply to all</button>
-            </div>
         @endif
         <div class="overflow-hidden rounded border bg-white">
             <table class="table-compact min-w-full w-full text-left">

@@ -145,6 +145,29 @@ final class AdvanceService
             ->get();
     }
 
+    /**
+     * Advances that reduce provisional now earning: PAID unrecovered plus APPROVED
+     * (committed, not yet paid). Pay-run recovery still uses dueFor() only.
+     */
+    public function forProvisionalDeduction(int $employmentId, PayPeriod $p): Collection
+    {
+        $periodStart = $this->dateString($p->start_date);
+
+        $approved = SalaryAdvance::query()
+            ->where('employment_id', $employmentId)
+            ->where('status', AdvanceStatus::APPROVED)
+            ->whereHas('payPeriod', function ($q) use ($periodStart) {
+                $q->whereDate('start_date', '<=', $periodStart);
+            })
+            ->orderBy('id')
+            ->get();
+
+        return $this->dueFor($employmentId, $p)
+            ->concat($approved)
+            ->unique('id')
+            ->values();
+    }
+
     /** Turns a PAID advance into a loan of the same amount. */
     public function convertToLoan(SalaryAdvance $a, int $instalments, string $firstMonth, User $by): Loan
     {

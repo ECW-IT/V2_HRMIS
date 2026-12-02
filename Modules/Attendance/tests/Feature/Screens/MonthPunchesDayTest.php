@@ -165,6 +165,34 @@ class MonthPunchesDayTest extends TestCase
         $this->assertSame(2, Punch::query()->where('employment_id', $second->id)->count());
     }
 
+    public function test_employee_mode_applies_same_in_and_out_to_all_days(): void
+    {
+        $company = $this->company();
+        $employment = $this->hired('2026-01-01', $company, [], $this->person(['name_with_initials' => 'G. Month']));
+        app(EnrolmentService::class)->enrol($employment, 'NIT', 401, '2026-01-01');
+        $this->terminal('GED7243600777', 'Nittambuwa', 'NIT');
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        $component = Livewire::test(MonthPunches::class)
+            ->set('mode', 'employee')
+            ->set('month', '2026-12')
+            ->set('employeeNo', $employment->employee_no)
+            ->call('loadMonth')
+            ->assertSet('loaded', true)
+            ->set('bulkIn', '08:30')
+            ->set('bulkOut', '17:30')
+            ->call('applySameTimes');
+
+        $days = $component->get('rows.0.days');
+        $this->assertNotEmpty($days);
+        foreach ($days as $day) {
+            $this->assertSame('08:30', $day['in']);
+            $this->assertSame('17:30', $day['out']);
+        }
+    }
+
     private function terminal(string $serial, string $name, string $group): Device
     {
         [$device] = app(DeviceService::class)->register([

@@ -112,7 +112,7 @@ class MonthPunches extends Component
     {
         $this->authorize('attendance.adjust');
 
-        if ($this->mode !== 'day' || ! $this->loaded || $this->locked) {
+        if (! $this->loaded || $this->locked) {
             return;
         }
 
@@ -131,16 +131,15 @@ class MonthPunches extends Component
                 continue;
             }
 
-            if (! isset($this->rows[$index]['days'][0])) {
-                continue;
-            }
+            $days = $this->rows[$index]['days'] ?? [];
+            foreach ($days as $dayIndex => $day) {
+                if ($in !== '') {
+                    $this->rows[$index]['days'][$dayIndex]['in'] = $in;
+                }
 
-            if ($in !== '') {
-                $this->rows[$index]['days'][0]['in'] = $in;
-            }
-
-            if ($out !== '') {
-                $this->rows[$index]['days'][0]['out'] = $out;
+                if ($out !== '') {
+                    $this->rows[$index]['days'][$dayIndex]['out'] = $out;
+                }
             }
         }
 

@@ -54,6 +54,7 @@ final class InputBuilder
 
     /**
      * Provisional pay input for a period (no pay-run overrides).
+     * Deducts PAID unrecovered and APPROVED advances.
      * Optionally excludes advances belonging to an advance group.
      *
      * @param  array<string, ComponentSpec>  $components
@@ -65,7 +66,7 @@ final class InputBuilder
         array $components,
         ?int $excludeAdvanceGroupId = null,
     ): PayInput {
-        return $this->buildForPeriod($s, $period, $rules, $components, [], $excludeAdvanceGroupId)['input'];
+        return $this->buildForPeriod($s, $period, $rules, $components, [], $excludeAdvanceGroupId, true)['input'];
     }
 
     /**
@@ -80,6 +81,7 @@ final class InputBuilder
         array $components,
         array $overrides,
         ?int $excludeAdvanceGroupId,
+        bool $includeApprovedAdvances = false,
     ): array {
         $employment = Employment::query()->with('person')->findOrFail($s->employment_id);
         $lookup = $this->lookupDate($employment, $period->end_date->toDateString());
@@ -104,7 +106,12 @@ final class InputBuilder
         }
 
         $items = $this->buildItems($employment, $period, $lookup);
-        $advanceItems = $this->advanceItems((int) $employment->id, $period, $excludeAdvanceGroupId);
+        $advanceItems = $this->advanceItems(
+            (int) $employment->id,
+            $period,
+            $excludeAdvanceGroupId,
+            $includeApprovedAdvances,
+        );
         $loanItems = $this->loanItems((int) $employment->id, $period);
         $cfIn = $this->arrears->balance((int) $employment->id);
 
@@ -257,10 +264,18 @@ final class InputBuilder
     }
 
     /** @return list<PayItem> */
-    private function advanceItems(int $employmentId, $period, ?int $excludeAdvanceGroupId = null): array
-    {
+    private function advanceItems(
+        int $employmentId,
+        $period,
+        ?int $excludeAdvanceGroupId = null,
+        bool $includeApprovedAdvances = false,
+    ): array {
+        $advances = $includeApprovedAdvances
+            ? $this->advances->forProvisionalDeduction($employmentId, $period)
+            : $this->advances->dueFor($employmentId, $period);
+
         $items = [];
-        foreach ($this->advances->dueFor($employmentId, $period) as $a) {
+        foreach ($advances as $a) {
             if ($excludeAdvanceGroupId !== null && (int) $a->advance_group_id === $excludeAdvanceGroupId) {
                 continue;
             }

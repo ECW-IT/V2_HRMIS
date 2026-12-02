@@ -225,6 +225,37 @@ class AdvanceGroupServiceTest extends TestCase
         $this->assertMatchesRegularExpression('/^\d+\.\d{2}$/', $breakdown['lines'][0]['amount']);
     }
 
+    public function test_now_earning_deducts_other_approved_advances(): void
+    {
+        $e = $this->paid();
+        $by = $this->user('payroll-officer', $e);
+        $p = $this->december($e);
+        $this->summary($e, $p, ['credited_days' => 25]);
+
+        $group = $this->svc->create($p, '2026-12-18', $by, null, null);
+        $this->svc->addEmployees($group, [$e->id], $by);
+
+        $withoutApproved = $this->svc->nowEarning($group->fresh(), $e);
+        $this->assertNotNull($withoutApproved);
+
+        SalaryAdvance::factory()->create([
+            'company_id' => $e->company_id,
+            'employment_id' => $e->id,
+            'pay_period_id' => $p->id,
+            'amount' => '10000.00',
+            'status' => AdvanceStatus::APPROVED,
+            'created_by' => $by->id,
+        ]);
+
+        $withApproved = $this->svc->nowEarning($group->fresh(), $e);
+        $this->assertNotNull($withApproved);
+        $this->assertTrue(bccomp($withoutApproved, $withApproved, 2) > 0);
+        $this->assertSame(
+            0,
+            bccomp(bcsub($withoutApproved, '10000.00', 2), $withApproved, 2),
+        );
+    }
+
     /** @return array<string, ComponentSpec> */
     private function componentSpecs(): array
     {
