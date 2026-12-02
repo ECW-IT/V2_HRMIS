@@ -97,6 +97,10 @@ final class ApprovalReviewPresenter
         'from_date' => 'From',
         'to_date' => 'To',
         'address' => 'Address',
+        'amount' => 'Amount',
+        'instalments' => 'Instalments',
+        'first_month' => 'First month',
+        'pay_period_id' => 'Pay period',
     ];
 
     /**
@@ -119,6 +123,14 @@ final class ApprovalReviewPresenter
         $request->loadMissing('definition');
         if ($request->definition?->code === 'PAY_RUN_OVERRIDE') {
             return self::payRunOverrideRows($payload);
+        }
+
+        if ($request->definition?->code === 'SALARY_ADVANCE') {
+            return self::salaryAdvanceRows($payload);
+        }
+
+        if ($request->definition?->code === 'LOAN') {
+            return self::loanRows($payload);
         }
 
         if (isset($payload['operation']) && is_string($payload['operation'])) {
@@ -318,6 +330,50 @@ final class ApprovalReviewPresenter
             'Last working day',
             'Change reason',
         ], true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return list<array{field: string, current: string, requested: string, changed: bool}>
+     */
+    private static function salaryAdvanceRows(array $payload): array
+    {
+        $rows = [
+            self::row('Amount', '—', self::display($payload['amount'] ?? null), true),
+        ];
+
+        $reason = $payload['reason'] ?? null;
+        if ($reason !== null && $reason !== '') {
+            $rows[] = self::row('Reason', '—', self::display($reason), true);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return list<array{field: string, current: string, requested: string, changed: bool}>
+     */
+    private static function loanRows(array $payload): array
+    {
+        $rows = [
+            self::row('Amount', '—', self::display($payload['amount'] ?? null), true),
+        ];
+
+        if (array_key_exists('instalments', $payload) && $payload['instalments'] !== null && $payload['instalments'] !== '') {
+            $rows[] = self::row('Instalments', '—', self::display($payload['instalments']), true);
+        }
+
+        if (array_key_exists('first_month', $payload) && $payload['first_month'] !== null && $payload['first_month'] !== '') {
+            $rows[] = self::row('First month', '—', self::display($payload['first_month']), true);
+        }
+
+        $reason = $payload['reason'] ?? null;
+        if ($reason !== null && $reason !== '') {
+            $rows[] = self::row('Reason', '—', self::display($reason), true);
+        }
+
+        return $rows;
     }
 
     /**

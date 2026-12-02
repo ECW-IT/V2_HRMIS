@@ -3,8 +3,10 @@
 namespace Modules\Workflow\Livewire;
 
 use App\Exceptions\Domain\DomainException;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\Workflow\Models\ApprovalDefinition;
 use Modules\Workflow\Models\ApprovalRequest;
 use Modules\Workflow\Services\ApprovalService;
 use Modules\Workflow\Support\ApprovalReviewPresenter;
@@ -12,6 +14,8 @@ use Modules\Workflow\Support\ApprovalReviewPresenter;
 class MyApprovals extends Component
 {
     public string $tab = 'waiting';
+
+    public string $typeFilter = '';
 
     public ?int $selectedId = null;
 
@@ -23,6 +27,12 @@ class MyApprovals extends Component
     public string $notice = '';
 
     public function updatedTab(): void
+    {
+        $this->selectedIds = [];
+        $this->notice = '';
+    }
+
+    public function updatedTypeFilter(): void
     {
         $this->selectedIds = [];
         $this->notice = '';
@@ -72,7 +82,10 @@ class MyApprovals extends Component
     public function toggleAll(ApprovalService $approvals): void
     {
         $this->authorize('approval.act');
-        $waitingIds = $approvals->pendingFor(auth()->user())->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $waitingIds = $this->filterByType($approvals->pendingFor(auth()->user()))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
         $selected = array_map('intval', $this->selectedIds);
         $allSelected = $waitingIds !== [] && count(array_intersect($selected, $waitingIds)) === count($waitingIds);
         $this->selectedIds = $allSelected ? [] : $waitingIds;
@@ -119,12 +132,15 @@ class MyApprovals extends Component
         $this->authorize('approval.act');
 
         $user = auth()->user();
-        $waiting = $approvals->pendingFor($user);
-        $mine = ApprovalRequest::query()
+        $waitingAll = $approvals->pendingFor($user);
+        $mineAll = ApprovalRequest::query()
             ->with(['definition', 'company'])
             ->where('requested_by', $user->id)
             ->orderByDesc('requested_at')
             ->get();
+
+        $waiting = $this->filterByType($waitingAll);
+        $mine = $this->filterByType($mineAll);
 
         $selected = $this->selectedId
             ? ApprovalRequest::query()->with(['definition', 'company', 'requester'])->find($this->selectedId)
@@ -155,9 +171,17 @@ class MyApprovals extends Component
         $allSelected = $waitingIds !== []
             && count(array_intersect($selectedInts, $waitingIds)) === count($waitingIds);
 
+        $typeOptions = ApprovalDefinition::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['code', 'name']);
+
         return view('workflow::livewire.my-approvals', [
             'waiting' => $waiting,
             'mine' => $mine,
+            'waitingCount' => $waitingAll->count(),
+            'mineCount' => $mineAll->count(),
+            'typeOptions' => $typeOptions,
             'selected' => $selected,
             'reviewRows' => $reviewRows,
             'hideCompensationPayload' => $hideCompensationPayload,
@@ -166,5 +190,19 @@ class MyApprovals extends Component
         ])->layout('components.layouts.app', [
             'title' => 'My approvals',
         ]);
+    }
+
+    /** @param  Collection<int, ApprovalRequest>  $requests
+     * @return Collection<int, ApprovalRequest>
+     */
+    private function filterByType(Collection $requests): Collection
+    {
+        if ($this->typeFilter === '') {
+            return $requests;
+        }
+
+        return $requests
+            ->filter(fn (ApprovalRequest $request) => $request->definition?->code === $this->typeFilter)
+            ->values();
     }
 }

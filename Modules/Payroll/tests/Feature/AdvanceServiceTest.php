@@ -16,7 +16,9 @@ use Modules\Payroll\Exceptions\InvalidAdvance;
 use Modules\Payroll\Models\SalaryAdvance;
 use Modules\Payroll\Services\AdvanceService;
 use Modules\Workflow\Enums\ApprovalStatus;
+use Modules\Workflow\Models\ApprovalRequest;
 use Modules\Workflow\Services\ApprovalService;
+use Modules\Workflow\Support\ApprovalReviewPresenter;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -73,6 +75,15 @@ class AdvanceServiceTest extends TestCase
 
         $this->assertSame(AdvanceStatus::PENDING, $a->status);
         $this->assertSame(ApprovalStatus::PENDING, $a->approvalRequest->status);
+
+        $summary = ApprovalReviewPresenter::listSummary(
+            ApprovalRequest::query()->with('definition')->findOrFail($a->approval_request_id),
+            true,
+            false,
+        );
+        $this->assertSame('Amount', $summary['changes'][0]['field']);
+        $this->assertSame('—', $summary['changes'][0]['old']);
+        $this->assertSame('10000.00', $summary['changes'][0]['new']);
 
         $this->approve($a, $e);
 

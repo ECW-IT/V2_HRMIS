@@ -9,8 +9,15 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Modules\Calendar\Models\PayPeriod;
+use Modules\Calendar\Services\PayPeriodService;
+use Modules\Payroll\Database\Seeders\LoanTypeSeeder;
+use Modules\Payroll\Enums\AdvanceStatus;
+use Modules\Payroll\Enums\LoanStatus;
 use Modules\Payroll\Livewire\SalaryAdvancesIndex;
+use Modules\Payroll\Models\Loan;
 use Modules\Payroll\Models\SalaryAdvance;
+use Modules\Payroll\Services\AdvanceService;
+use Modules\Workflow\Services\ApprovalService;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -51,5 +58,45 @@ class SalaryAdvancesScreenTest extends TestCase
             ->assertSee('5000.00');
 
         $this->assertTrue(SalaryAdvance::query()->where('employment_id', $employment->id)->where('amount', '5000.00')->exists());
+    }
+
+    public function test_convert_to_loan_turns_a_paid_advance_into_an_active_loan(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $this->seed(LoanTypeSeeder::class);
+        $this->travelTo('2026-12-15');
+
+        $employment = $this->paid();
+        $company = $employment->company;
+        $officer = $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $period = app(PayPeriodService::class)->ensure($company, 2026, 12);
+        $advances = app(AdvanceService::class);
+        $advance = $advances->request($employment, $period, '30000.00', null, $officer);
+
+        $manager = User::factory()
+            ->forCompanies([$company])
+            ->withRole('hr-manager')
+            ->create(['must_change_password' => false]);
+        app(ApprovalService::class)->approve($advance->approvalRequest, $manager);
+        $advances->markPaid($advance->fresh(), '2026-12-10', null, $officer);
+
+        Livewire::test(SalaryAdvancesIndex::class)
+            ->assertSee('Convert to loan')
+            ->set('convertInstalments', '3')
+            ->set('convertFirstMonth', '2027-01-01')
+            ->call('convertToLoan', $advance->id)
+            ->assertHasNoErrors()
+            ->assertSet('formError', null);
+
+        $this->assertSame(AdvanceStatus::CONVERTED, $advance->fresh()->status);
+
+        $loan = Loan::query()->where('employment_id', $employment->id)->first();
+        $this->assertNotNull($loan);
+        $this->assertSame(LoanStatus::ACTIVE, $loan->status);
+        $this->assertSame($loan->id, $advance->fresh()->converted_loan_id);
+        $this->assertCount(3, $loan->instalmentRows);
     }
 }

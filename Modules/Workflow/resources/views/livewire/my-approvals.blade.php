@@ -10,14 +10,14 @@
             'border-[var(--color-erp-accent)] text-[var(--color-erp-accent)]' => $tab === 'waiting',
             'border-transparent text-slate-500' => $tab !== 'waiting',
         ])>
-            Waiting for me ({{ $waiting->count() }})
+            Waiting for me ({{ $waitingCount }})
         </button>
         <button type="button" wire:click="$set('tab', 'mine')" @class([
             'px-3 py-2 text-sm font-medium border-b-2 -mb-px',
             'border-[var(--color-erp-accent)] text-[var(--color-erp-accent)]' => $tab === 'mine',
             'border-transparent text-slate-500' => $tab !== 'mine',
         ])>
-            My requests
+            My requests ({{ $mineCount }})
         </button>
     </div>
 
@@ -25,8 +25,17 @@
         <p class="mb-3 rounded bg-slate-100 px-3 py-2 text-sm text-slate-700">{{ $notice }}</p>
     @endif
 
-    @if ($tab === 'waiting')
-        <div class="mb-3">
+    <div class="mb-3 flex flex-wrap items-end gap-3">
+        <div class="max-w-xs">
+            <label class="mb-1 block text-xs font-medium text-slate-600">Type</label>
+            <select wire:model.live="typeFilter" class="w-full rounded border px-2 py-1.5 text-sm">
+                <option value="">All types</option>
+                @foreach ($typeOptions as $type)
+                    <option value="{{ $type->code }}">{{ $type->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        @if ($tab === 'waiting')
             <button
                 type="button"
                 wire:click="approveSelected"
@@ -35,8 +44,8 @@
             >
                 Approve selected
             </button>
-        </div>
-    @endif
+        @endif
+    </div>
 
     @php($rows = $tab === 'waiting' ? $waiting : $mine)
     @php($colspan = $tab === 'waiting' ? 9 : 8)

@@ -29,6 +29,10 @@ class SalaryAdvancesIndex extends Component
 
     public string $paymentReference = '';
 
+    public string $convertInstalments = '1';
+
+    public string $convertFirstMonth = '';
+
     public ?string $formError = null;
 
     public function boot(): void
@@ -111,6 +115,28 @@ class SalaryAdvancesIndex extends Component
         }
     }
 
+    public function convertToLoan(int $advanceId, AdvanceService $advances): void
+    {
+        $this->authorize('loan.manage');
+        $this->formError = null;
+
+        $this->validate([
+            'convertInstalments' => ['required', 'integer', 'min:1', 'max:60'],
+            'convertFirstMonth' => ['required', 'date'],
+        ]);
+
+        try {
+            $advances->convertToLoan(
+                SalaryAdvance::query()->findOrFail($advanceId),
+                (int) $this->convertInstalments,
+                $this->convertFirstMonth,
+                auth()->user(),
+            );
+        } catch (DomainException $e) {
+            $this->formError = $e->getMessage();
+        }
+    }
+
     public function render(): View
     {
         $this->authorize('advance.manage');
@@ -125,8 +151,10 @@ class SalaryAdvancesIndex extends Component
             'employments' => Employment::query()->with('person')->orderBy('employee_no')->get(),
             'periods' => PayPeriod::query()->orderByDesc('start_date')->get(),
             'canPay' => auth()->user()?->can('advance.pay') ?? false,
+            'canConvert' => auth()->user()?->can('loan.manage') ?? false,
             'pending' => AdvanceStatus::PENDING,
             'approved' => AdvanceStatus::APPROVED,
+            'paid' => AdvanceStatus::PAID,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Payroll',
             'title' => 'Salary advances',

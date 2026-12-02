@@ -143,6 +143,31 @@ class MyApprovalsScreenTest extends TestCase
         $this->assertSame('B', $this->probe->fresh()->name);
     }
 
+    public function test_type_filter_limits_waiting_list_to_selected_definition(): void
+    {
+        $manager = $this->user('hr-manager');
+        $officer = $this->user('hr-officer');
+
+        $this->svc->submit('PROBE', $this->c->id, ScopedProbe::class, $this->probe->id, ApprovalActionType::UPDATE, ['name' => 'B'], $officer);
+
+        $otherDef = ApprovalDefinition::query()->create(['code' => 'PROBE_ADMIN', 'name' => 'Admin probe', 'is_active' => true]);
+        $otherDef->steps()->create(['sequence' => 1, 'approver_type' => ApproverType::ROLE, 'approver_ref' => 'hr-manager']);
+        ApprovalService::registerHandler('PROBE_ADMIN', ProbeApprovalHandler::class);
+        $this->svc->submit('PROBE_ADMIN', $this->c->id, ScopedProbe::class, $this->probe->id, ApprovalActionType::UPDATE, ['name' => 'C'], $officer);
+
+        Livewire::actingAs($manager)
+            ->test(MyApprovals::class)
+            ->assertViewHas('waitingCount', 2)
+            ->assertViewHas('waiting', fn ($waiting) => $waiting->count() === 2)
+            ->set('typeFilter', 'PROBE')
+            ->assertViewHas('waitingCount', 2)
+            ->assertViewHas('waiting', function ($waiting) {
+                return $waiting->count() === 1
+                    && $waiting->first()->definition->code === 'PROBE';
+            })
+            ->assertSet('typeFilter', 'PROBE');
+    }
+
     public function test_personal_change_review_shows_clear_field_diffs(): void
     {
         $this->seed(RolesAndPermissionsSeeder::class);

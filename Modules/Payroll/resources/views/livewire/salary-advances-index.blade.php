@@ -37,12 +37,15 @@
                         <td class="px-3 py-2">{{ $advance->employment?->employee_no }}</td>
                         <td class="px-3 py-2 font-medium">{{ $advance->amount }}</td>
                         <td class="px-3 py-2">{{ $advance->status->value }}</td>
-                        <td class="px-3 py-2 text-right">
+                        <td class="px-3 py-2 text-right whitespace-nowrap">
                             @if ($advance->status === $pending || $advance->status === $approved)
                                 <button type="button" wire:click="cancel({{ $advance->id }})" class="text-sm text-slate-700">Cancel</button>
                             @endif
                             @if ($canPay && $advance->status === $approved)
                                 <button type="button" wire:click="markPaid({{ $advance->id }})" class="ml-2 text-sm text-[var(--color-erp-accent)]">Mark paid</button>
+                            @endif
+                            @if ($canConvert && $advance->status === $paid)
+                                <button type="button" wire:click="convertToLoan({{ $advance->id }})" class="ml-2 text-sm text-[var(--color-erp-accent)]">Convert to loan</button>
                             @endif
                         </td>
                     </tr>
@@ -53,19 +56,37 @@
         </table>
     </div>
 
-    @if ($canPay)
-        <div class="mt-3 grid max-w-xl gap-3 sm:grid-cols-2">
-            <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">Paid on</label>
-                <input type="date" wire:model="paidOn" class="w-full rounded border px-2 py-1.5 text-sm">
-                @error('paidOn')
-                    <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
-                @enderror
-            </div>
-            <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">Payment reference</label>
-                <input type="text" wire:model="paymentReference" class="w-full rounded border px-2 py-1.5 text-sm">
-            </div>
+    @if ($canPay || $canConvert)
+        <div class="mt-3 grid max-w-3xl gap-3 sm:grid-cols-2">
+            @if ($canPay)
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Paid on</label>
+                    <input type="date" wire:model="paidOn" class="w-full rounded border px-2 py-1.5 text-sm">
+                    @error('paidOn')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Payment reference</label>
+                    <input type="text" wire:model="paymentReference" class="w-full rounded border px-2 py-1.5 text-sm">
+                </div>
+            @endif
+            @if ($canConvert)
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Instalments</label>
+                    <input type="number" min="1" max="60" wire:model="convertInstalments" class="w-full rounded border px-2 py-1.5 text-sm">
+                    @error('convertInstalments')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">First month</label>
+                    <input type="date" wire:model="convertFirstMonth" class="w-full rounded border px-2 py-1.5 text-sm">
+                    @error('convertFirstMonth')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+            @endif
         </div>
     @endif
 
