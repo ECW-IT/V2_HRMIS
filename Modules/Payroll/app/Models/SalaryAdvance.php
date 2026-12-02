@@ -25,9 +25,11 @@ class SalaryAdvance extends Model
         'company_id',
         'employment_id',
         'pay_period_id',
+        'advance_group_id',
         'amount',
         'requested_on',
         'reason',
+        'voucher_no',
         'status',
         'approval_request_id',
         'paid_on',
@@ -56,6 +58,11 @@ class SalaryAdvance extends Model
     public function payPeriod(): BelongsTo
     {
         return $this->belongsTo(PayPeriod::class);
+    }
+
+    public function advanceGroup(): BelongsTo
+    {
+        return $this->belongsTo(SalaryAdvanceGroup::class, 'advance_group_id');
     }
 
     public function approvalRequest(): BelongsTo

@@ -1,0 +1,223 @@
+<?php
+
+namespace Modules\Payroll\Tests\Feature;
+
+use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Facades\Excel;
+use Modules\Calendar\Services\PayPeriodService;
+use Modules\CoreHr\Models\Employment;
+use Modules\Payroll\Enums\AdvanceGroupStatus;
+use Modules\Payroll\Enums\AdvanceStatus;
+use Modules\Payroll\Enums\PayRunStatus;
+use Modules\Payroll\Exceptions\InvalidAdvanceGroup;
+use Modules\Payroll\Exports\AdvanceGroupTemplateExport;
+use Modules\Payroll\Models\PayRun;
+use Modules\Payroll\Models\PayRunEmployee;
+use Modules\Payroll\Models\SalaryAdvance;
+use Modules\Payroll\Services\AdvanceGroupService;
+use Tests\Support\HrFixtures;
+use Tests\TestCase;
+
+class AdvanceGroupServiceTest extends TestCase
+{
+    use HrFixtures;
+    use RefreshDatabase;
+
+    private AdvanceGroupService $svc;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->svc = app(AdvanceGroupService::class);
+        $this->travelTo('2026-12-15');
+    }
+
+    private function user(string $role, Employment $e): User
+    {
+        return User::factory()
+            ->forCompanies([$e->company_id])
+            ->withRole($role)
+            ->create(['must_change_password' => false]);
+    }
+
+    private function december(Employment $e)
+    {
+        return app(PayPeriodService::class)->ensure($e->company, 2026, 12);
+    }
+
+    private function november(Employment $e)
+    {
+        return app(PayPeriodService::class)->ensure($e->company, 2026, 11);
+    }
+
+    public function test_create_sets_auto_name_and_code(): void
+    {
+        $e = $this->paid();
+        $by = $this->user('payroll-officer', $e);
+        $p = $this->december($e);
+
+        $group = $this->svc->create($p, '2026-12-10', $by, null, '50.00');
+
+        $this->assertSame('2026-12 advance 2026-12-10', $group->name);
+        $this->assertSame('202612-20261210', $group->code);
+        $this->assertSame(AdvanceGroupStatus::OPEN, $group->status);
+        $this->assertSame('50.00', (string) $group->percentage);
+    }
+
+    public function test_duplicate_schedule_date_is_refused(): void
+    {
+        $e = $this->paid();
+        $by = $this->user('payroll-officer', $e);
+        $p = $this->december($e);
+        $this->svc->create($p, '2026-12-10', $by);
+
+        $this->expectException(InvalidAdvanceGroup::class);
+        $this->svc->create($p, '2026-12-10', $by);
+    }
+
+    public function test_add_employees_creates_pending_lines_with_voucher_and_suggest(): void
+    {
+        $e = $this->paid();
+        $by = $this->user('payroll-officer', $e);
+        $dec = $this->december($e);
+        $nov = $this->november($e);
+
+        $run = PayRun::factory()->create([
+            'company_id' => $e->company_id,
+            'pay_period_id' => $nov->id,
+            'status' => PayRunStatus::DRAFT,
+        ]);
+        PayRunEmployee::factory()->create([
+            'pay_run_id' => $run->id,
+            'company_id' => $e->company_id,
+            'employment_id' => $e->id,
+            'employee_no' => $e->employee_no,
+            'gross_sheet1' => '40000.00',
+            'gross_sheet2' => '10000.00',
+            'net_pay' => '42000.00',
+        ]);
+        PayRun::query()->whereKey($run->id)->update(['status' => PayRunStatus::LOCKED->value]);
+
+        $group = $this->svc->create($dec, '2026-12-12', $by, null, '50.00');
+        $lines = $this->svc->addEmployees($group, [$e->id], $by);
+
+        $this->assertCount(1, $lines);
+        $advance = $lines->first();
+        $this->assertSame(AdvanceStatus::PENDING, $advance->status);
+        $this->assertSame($group->id, $advance->advance_group_id);
+        $this->assertSame($group->name, $advance->voucher_no);
+        $this->assertSame('25000.00', (string) $advance->amount);
+
+        $fixture = $this->svc->fixtureFor($group, $e);
+        $this->assertSame('50000.00', $fixture['last_month_gross']);
+        $this->assertSame('42000.00', $fixture['net_salary']);
+        $this->assertSame('25000.00', $fixture['suggest']);
+    }
+
+    public function test_update_approve_and_mark_paid(): void
+    {
+        $e = $this->paid();
+        $by = $this->user('payroll-officer', $e);
+        $p = $this->december($e);
+        $group = $this->svc->create($p, '2026-12-08', $by, null, null);
+        $this->svc->addEmployees($group, [$e->id], $by);
+        $advance = SalaryAdvance::query()->where('advance_group_id', $group->id)->firstOrFail();
+
+        $this->svc->updateAmount($advance, '8000.00', $by);
+        $this->assertSame('8000.00', (string) $advance->fresh()->amount);
+
+        $group = $this->svc->approve($group->fresh(), $by);
+        $this->assertSame(AdvanceGroupStatus::APPROVED, $group->status);
+        $this->assertSame(AdvanceStatus::APPROVED, $advance->fresh()->status);
+
+        $group = $this->svc->markPaid($group, '2026-12-10', 'VOUCHER-1', $by);
+        $this->assertSame(AdvanceGroupStatus::PAID, $group->status);
+        $paid = $advance->fresh();
+        $this->assertSame(AdvanceStatus::PAID, $paid->status);
+        $this->assertSame('2026-12-10', $paid->paid_on->toDateString());
+        $this->assertSame('VOUCHER-1', $paid->payment_reference);
+    }
+
+    public function test_cancel_open_group_cancels_pending_lines(): void
+    {
+        $e = $this->paid();
+        $by = $this->user('payroll-officer', $e);
+        $p = $this->december($e);
+        $group = $this->svc->create($p, '2026-12-05', $by);
+        $this->svc->addEmployees($group, [$e->id], $by);
+
+        $group = $this->svc->cancel($group->fresh(), $by);
+        $this->assertSame(AdvanceGroupStatus::CANCELLED, $group->status);
+        $this->assertSame(
+            AdvanceStatus::CANCELLED,
+            SalaryAdvance::query()->where('advance_group_id', $group->id)->firstOrFail()->status,
+        );
+    }
+
+    public function test_import_excel_adds_and_updates_amounts(): void
+    {
+        $e = $this->paid();
+        $other = $this->paid('2026-01-01', $e->company);
+        $by = $this->user('payroll-officer', $e);
+        $p = $this->december($e);
+        $group = $this->svc->create($p, '2026-12-09', $by);
+        $this->svc->addEmployees($group, [$e->id], $by);
+
+        $skipped = $this->paid('2026-01-01', $e->company);
+        $path = $this->makeImportFile([
+            [$e->employee_no, 'Updated', '7000.00'],
+            [$other->employee_no, 'Other', '6000.00'],
+            [$skipped->employee_no, 'Blank', ''],
+        ]);
+
+        $result = $this->svc->importExcel($group->fresh(), $path, $by);
+
+        $this->assertSame([], $result['errors']);
+        $this->assertSame(1, $result['added']);
+        $this->assertSame(1, $result['updated']);
+        $this->assertSame('7000.00', (string) SalaryAdvance::query()
+            ->where('advance_group_id', $group->id)
+            ->where('employment_id', $e->id)
+            ->value('amount'));
+        $this->assertTrue(SalaryAdvance::query()
+            ->where('advance_group_id', $group->id)
+            ->where('employment_id', $other->id)
+            ->exists());
+        $this->assertFalse(SalaryAdvance::query()
+            ->where('advance_group_id', $group->id)
+            ->where('employment_id', $skipped->id)
+            ->exists());
+    }
+
+    /** @param  list<list<string>>  $rows */
+    private function makeImportFile(array $rows): string
+    {
+        $export = new class($rows) implements FromArray, WithHeadings
+        {
+            /** @param  list<list<string>>  $rows */
+            public function __construct(private array $rows) {}
+
+            public function headings(): array
+            {
+                return AdvanceGroupTemplateExport::columnHeadings();
+            }
+
+            public function array(): array
+            {
+                return $this->rows;
+            }
+        };
+
+        $relative = 'testing/advance-group-'.uniqid('', true).'.xlsx';
+        Excel::store($export, $relative, 'local');
+
+        return Storage::disk('local')->path($relative);
+    }
+}

@@ -45,6 +45,7 @@ final class PayrollNav
 
         if ($user?->can('advance.manage')) {
             $items[] = self::item('💸', 'Salary advances', 'payroll.advances', 'advances', $active);
+            $items[] = self::item('🗂️', 'Advance groups', 'payroll.advance-groups', 'advance-groups', $active);
         }
 
         if ($user?->can('pay-entry.manage')) {

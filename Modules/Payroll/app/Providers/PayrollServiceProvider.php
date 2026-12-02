@@ -11,6 +11,8 @@ use Modules\Payroll\Approvals\PayRunOverrideHandler;
 use Modules\Payroll\Enums\AdvanceStatus;
 use Modules\Payroll\Enums\LoanStatus;
 use Modules\Payroll\Enums\OverrideStatus;
+use Modules\Payroll\Livewire\AdvanceGroupShow;
+use Modules\Payroll\Livewire\AdvanceGroupsIndex;
 use Modules\Payroll\Livewire\AttendanceTiersIndex;
 use Modules\Payroll\Livewire\CategoryPayRulesIndex;
 use Modules\Payroll\Livewire\CompanyPaySettingsIndex;
@@ -75,6 +77,8 @@ class PayrollServiceProvider extends ModuleServiceProvider
         Livewire::component('payroll.how-calculated-index', HowCalculatedIndex::class);
         Livewire::component('payroll.loans-index', LoansIndex::class);
         Livewire::component('payroll.salary-advances-index', SalaryAdvancesIndex::class);
+        Livewire::component('payroll.advance-groups-index', AdvanceGroupsIndex::class);
+        Livewire::component('payroll.advance-group-show', AdvanceGroupShow::class);
         Livewire::component('payroll.pay-entries-index', PayEntriesIndex::class);
         Livewire::component('payroll.pay-runs-index', PayRunsIndex::class);
         Livewire::component('payroll.pay-run-show', PayRunShow::class);

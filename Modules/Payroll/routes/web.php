@@ -2,6 +2,8 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Payroll\Http\Controllers\PayslipController;
+use Modules\Payroll\Livewire\AdvanceGroupShow;
+use Modules\Payroll\Livewire\AdvanceGroupsIndex;
 use Modules\Payroll\Livewire\AttendanceTiersIndex;
 use Modules\Payroll\Livewire\CategoryPayRulesIndex;
 use Modules\Payroll\Livewire\CompanyPaySettingsIndex;
@@ -43,6 +45,11 @@ Route::middleware(['auth', 'password.changed', 'can:loan.manage'])
 Route::middleware(['auth', 'password.changed', 'can:advance.manage'])
     ->get('/payroll/advances', SalaryAdvancesIndex::class)
     ->name('payroll.advances');
+
+Route::middleware(['auth', 'password.changed', 'can:advance.manage'])->group(function () {
+    Route::get('/payroll/advance-groups', AdvanceGroupsIndex::class)->name('payroll.advance-groups');
+    Route::get('/payroll/advance-groups/{group}', AdvanceGroupShow::class)->name('payroll.advance-groups.show');
+});
 
 Route::middleware(['auth', 'password.changed', 'can:pay-entry.manage'])
     ->get('/payroll/pay-entries', PayEntriesIndex::class)
