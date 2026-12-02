@@ -46,7 +46,7 @@ class AdvanceGroupsScreenTest extends TestCase
     {
         $employment = $this->paid();
         $company = $employment->company;
-        $this->loginAs('payroll-officer', $company);
+        $officer = $this->loginAs('payroll-officer', $company);
         CompanyContext::set($company->id);
         $period = app(PayPeriodService::class)->ensure($company, 2026, 12);
 
@@ -80,16 +80,30 @@ class AdvanceGroupsScreenTest extends TestCase
             ->call('saveAmount', $advance->id)
             ->assertHasNoErrors()
             ->assertSet('editingAdvanceId', null)
-            ->call('approve')
+            ->call('requestApproval')
             ->assertHasNoErrors()
+            ->assertNoRedirect()
+            ->assertSee('Approved amounts filled from request amounts')
             ->assertSee('Approved amount')
             ->assertSee('Edit approval amount')
             ->call('editAmount', $advance->id)
             ->set('editAmounts.'.$advance->id, '8800.00')
             ->call('saveAmount', $advance->id)
             ->assertHasNoErrors()
-            ->call('approveAll')
+            ->call('submitForApproval')
             ->assertHasNoErrors()
+            ->assertRedirect(route('approvals.index'));
+
+        $this->assertSame(AdvanceGroupStatus::PENDING_APPROVAL, $group->fresh()->status);
+        $this->assertNotNull($group->fresh()->approval_request_id);
+
+        app(AdvanceGroupService::class)->approve(
+            $group->fresh(),
+            $officer,
+            $group->fresh()->approval_request_id,
+        );
+
+        Livewire::test(AdvanceGroupShow::class, ['group' => $group->fresh()])
             ->assertSee('All advance approval')
             ->set('paidOn', '2026-12-12')
             ->set('paymentReference', 'GRP-1')
@@ -118,10 +132,19 @@ class AdvanceGroupsScreenTest extends TestCase
         Livewire::test(AdvanceGroupShow::class, ['group' => $group->fresh()])
             ->call('requestApproval')
             ->assertHasNoErrors()
+            ->assertNoRedirect()
+            ->assertSee('Approved amounts filled from request amounts');
+
+        $this->assertSame(AdvanceGroupStatus::REVIEW, $group->fresh()->status);
+        $this->assertNull($group->fresh()->approval_request_id);
+        $this->assertSame('5000.00', (string) $advance->fresh()->approved_amount);
+
+        Livewire::test(AdvanceGroupShow::class, ['group' => $group->fresh()])
+            ->call('submitForApproval')
+            ->assertHasNoErrors()
             ->assertRedirect(route('approvals.index'));
 
         $this->assertNotNull($group->fresh()->approval_request_id);
-
         $this->assertSame(AdvanceGroupStatus::PENDING_APPROVAL, $group->fresh()->status);
 
         Livewire::test(AdvanceGroupShow::class, ['group' => $group->fresh()])

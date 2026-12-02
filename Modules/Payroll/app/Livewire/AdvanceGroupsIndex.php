@@ -24,11 +24,25 @@ class AdvanceGroupsIndex extends Component
 
     public string $percentage = '';
 
+    public string $selectedGroupId = '';
+
     public ?string $formError = null;
 
     public function boot(): void
     {
         CompanyContext::ensureSoleSelected();
+    }
+
+    public function openSelected(): mixed
+    {
+        $this->authorize('advance.manage');
+        $this->validate([
+            'selectedGroupId' => ['required', 'integer'],
+        ]);
+
+        $group = SalaryAdvanceGroup::query()->findOrFail((int) $this->selectedGroupId);
+
+        return $this->redirect(route('payroll.advance-groups.show', $group), navigate: true);
     }
 
     public function openCreate(): void

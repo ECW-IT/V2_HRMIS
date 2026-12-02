@@ -28,8 +28,14 @@ final class AdvanceService
         private readonly ApprovalService $approvals,
     ) {}
 
-    public function request(Employment $e, PayPeriod $p, string $amount, ?string $reason, User $by): SalaryAdvance
-    {
+    public function request(
+        Employment $e,
+        PayPeriod $p,
+        string $amount,
+        ?string $reason,
+        User $by,
+        ?string $requestedOn = null,
+    ): SalaryAdvance {
         $this->authorizeManage($by, (int) $e->company_id);
         $this->refuseSelf($by, $e);
         $this->assertSameCompany($e, $p);
@@ -48,12 +54,20 @@ final class AdvanceService
 
         $this->assertWithinLimit($e, $p, $amount);
 
+        $requestedOn = trim((string) ($requestedOn ?? ''));
+        if ($requestedOn === '') {
+            $requestedOn = now(config('app.timezone'))->toDateString();
+        } else {
+            $this->assertValidDate($requestedOn, 'A request date is required.');
+        }
+
         $advance = SalaryAdvance::query()->create([
             'company_id' => $e->company_id,
             'employment_id' => $e->id,
             'pay_period_id' => $p->id,
             'amount' => $amount,
-            'requested_on' => now(config('app.timezone'))->toDateString(),
+            'approved_amount' => $amount,
+            'requested_on' => $requestedOn,
             'reason' => $reason,
             'status' => AdvanceStatus::PENDING,
             'approval_request_id' => null,
@@ -128,18 +142,21 @@ final class AdvanceService
         return $a->fresh();
     }
 
-    /** PAID advances of the employment to recover in the period, oldest first. Includes PAID advances of earlier periods never recovered. */
+    /**
+     * PAID advances to recover in the period, oldest paid_on first.
+     * Uses paid_on (not the advance's pay_period): included when paid_on is on or
+     * before this period's end date and not yet recovered.
+     */
     public function dueFor(int $employmentId, PayPeriod $p): Collection
     {
-        $periodStart = $this->dateString($p->start_date);
+        $periodEnd = $this->dateString($p->end_date);
 
         return SalaryAdvance::query()
             ->where('employment_id', $employmentId)
             ->where('status', AdvanceStatus::PAID)
             ->whereNull('recovered_pay_run_id')
-            ->whereHas('payPeriod', function ($q) use ($periodStart) {
-                $q->whereDate('start_date', '<=', $periodStart);
-            })
+            ->whereNotNull('paid_on')
+            ->whereDate('paid_on', '<=', $periodEnd)
             ->orderBy('paid_on')
             ->orderBy('id')
             ->get();
@@ -151,13 +168,13 @@ final class AdvanceService
      */
     public function forProvisionalDeduction(int $employmentId, PayPeriod $p): Collection
     {
-        $periodStart = $this->dateString($p->start_date);
+        $periodEnd = $this->dateString($p->end_date);
 
         $approved = SalaryAdvance::query()
             ->where('employment_id', $employmentId)
             ->where('status', AdvanceStatus::APPROVED)
-            ->whereHas('payPeriod', function ($q) use ($periodStart) {
-                $q->whereDate('start_date', '<=', $periodStart);
+            ->whereHas('payPeriod', function ($q) use ($periodEnd) {
+                $q->whereDate('start_date', '<=', $periodEnd);
             })
             ->orderBy('id')
             ->get();
@@ -232,6 +249,7 @@ final class AdvanceService
         $a->update([
             'status' => AdvanceStatus::APPROVED,
             'approval_request_id' => $approvalRequestId,
+            'approved_amount' => $a->approved_amount ?? $this->money($a->amount),
         ]);
     }
 
@@ -260,6 +278,7 @@ final class AdvanceService
             'employment_id' => $e->id,
             'pay_period_id' => $p->id,
             'amount' => $amount,
+            'approved_amount' => $amount,
             'requested_on' => $paidOn,
             'reason' => 'Opening data from legacy payroll',
             'status' => AdvanceStatus::PAID,
@@ -271,6 +290,91 @@ final class AdvanceService
             'converted_loan_id' => null,
             'created_by' => $by->id,
         ]);
+    }
+
+    /**
+     * Cashier sync: create a PAID advance (cash already paid). Instalments > 1 converts to a loan.
+     *
+     * @param  array{
+     *   amount: string|float|int,
+     *   paid_on: string,
+     *   cashier_code?: ?string,
+     *   cashier_cash_movement_id?: ?int,
+     *   reason?: ?string,
+     *   voucher_no?: ?string,
+     *   payment_reference?: ?string,
+     *   instalments?: int
+     * }  $data
+     */
+    public function loadFromCashier(Employment $e, PayPeriod $p, array $data, User $by): SalaryAdvance
+    {
+        $this->authorizeManage($by, (int) $e->company_id);
+        $this->assertSameCompany($e, $p);
+
+        $amount = $this->money($data['amount'] ?? 0);
+        if (bccomp($amount, '0.00', 2) <= 0) {
+            throw new InvalidAdvance('Advance amount must be greater than zero.');
+        }
+
+        $paidOn = $this->dateString($data['paid_on'] ?? '');
+        $this->assertValidDate($paidOn, 'A payment date is required.');
+
+        $code = isset($data['cashier_code']) ? trim((string) $data['cashier_code']) : '';
+        $code = $code !== '' ? $code : null;
+
+        if ($code !== null) {
+            $existing = SalaryAdvance::query()
+                ->where('employment_id', $e->id)
+                ->where('cashier_code', $code)
+                ->where('status', '!=', AdvanceStatus::CANCELLED)
+                ->first();
+            if ($existing !== null) {
+                throw new InvalidAdvance('An advance with this cashier code already exists for the employee.');
+            }
+        }
+
+        $reference = isset($data['payment_reference']) ? trim((string) $data['payment_reference']) : '';
+        if ($reference === '' && $code !== null) {
+            $reference = $code;
+        }
+
+        $instalments = max(1, (int) ($data['instalments'] ?? 1));
+
+        return DB::transaction(function () use ($e, $p, $amount, $paidOn, $code, $data, $by, $reference, $instalments) {
+            $advance = SalaryAdvance::query()->create([
+                'company_id' => $e->company_id,
+                'employment_id' => $e->id,
+                'pay_period_id' => $p->id,
+                'amount' => $amount,
+                'approved_amount' => $amount,
+                'requested_on' => $paidOn,
+                'reason' => $data['reason'] ?? 'Synced from cashier',
+                'voucher_no' => $data['voucher_no'] ?? null,
+                'status' => AdvanceStatus::PAID,
+                'approval_request_id' => null,
+                'paid_on' => $paidOn,
+                'paid_by' => $by->id,
+                'payment_reference' => $reference !== '' ? $reference : null,
+                'cashier_code' => $code,
+                'cashier_cash_movement_id' => isset($data['cashier_cash_movement_id'])
+                    ? (int) $data['cashier_cash_movement_id']
+                    : null,
+                'recovered_pay_run_id' => null,
+                'converted_loan_id' => null,
+                'created_by' => $by->id,
+            ]);
+
+            if ($instalments > 1) {
+                $firstMonth = CarbonImmutable::parse($paidOn, config('app.timezone'))
+                    ->startOfMonth()
+                    ->toDateString();
+                $this->convertToLoan($advance->fresh(), $instalments, $firstMonth, $by);
+
+                return $advance->fresh();
+            }
+
+            return $advance->fresh();
+        });
     }
 
     private function assertWithinLimit(Employment $e, PayPeriod $p, string $amount): void
@@ -304,7 +408,9 @@ final class AdvanceService
     private function assertPeriodAcceptsAdvances(PayPeriod $p): void
     {
         if (app(PayRunService::class)->isPeriodFrozen((int) $p->id)) {
-            throw new InvalidAdvance('Advances are closed for this period.');
+            throw new InvalidAdvance(
+                'Advances are closed for this period because its pay run is approved or locked. Choose another month.',
+            );
         }
     }
 
@@ -376,5 +482,18 @@ final class AdvanceService
         }
 
         return (string) $value;
+    }
+
+    private function assertValidDate(string $date, string $message): void
+    {
+        try {
+            $parsed = CarbonImmutable::createFromFormat('!Y-m-d', $date, config('app.timezone'));
+        } catch (\Throwable) {
+            throw new InvalidAdvance($message);
+        }
+
+        if ($parsed === false || $parsed->format('Y-m-d') !== $date) {
+            throw new InvalidAdvance($message);
+        }
     }
 }

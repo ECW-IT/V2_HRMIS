@@ -33,9 +33,14 @@ class AdvanceGroupShow extends Component
     /** @var list<int|string> */
     public array $selectedEmploymentIds = [];
 
+    /** @var list<int|string> */
+    public array $selectedAdvanceIds = [];
+
     public string $paidOn = '';
 
     public string $paymentReference = '';
+
+    public bool $showPaidForm = false;
 
     public $upload;
 
@@ -103,6 +108,22 @@ class AdvanceGroupShow extends Component
         $this->selectedEmploymentIds = $allSelected ? [] : $availableIds;
     }
 
+    public function toggleAllAdvances(): void
+    {
+        $this->authorize('advance.manage');
+
+        $ids = $this->group->advances
+            ->filter(fn (SalaryAdvance $a) => $a->status !== AdvanceStatus::CANCELLED)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+        $selected = array_map('intval', $this->selectedAdvanceIds);
+        $allSelected = $ids !== []
+            && count(array_intersect($selected, $ids)) === count($ids);
+        $this->selectedAdvanceIds = $allSelected ? [] : $ids;
+    }
+
     public function editAmount(int $advanceId): void
     {
         $this->authorize('advance.manage');
@@ -159,7 +180,12 @@ class AdvanceGroupShow extends Component
         ]);
 
         try {
+            // Livewire temp upload path (same pattern as other Payroll/CoreHr imports).
             $path = $this->upload->getRealPath();
+            if ($path === false || $path === '' || ! is_readable($path)) {
+                throw new DomainException('The uploaded file could not be read. Choose the file again, wait for upload to finish, then Import.');
+            }
+
             $result = $groups->importExcel($this->group->fresh(), $path, auth()->user());
             if ($result['errors'] !== []) {
                 $first = array_key_first($result['errors']);
@@ -168,7 +194,9 @@ class AdvanceGroupShow extends Component
                 return;
             }
             $this->upload = null;
-            $this->group = $this->group->fresh();
+            $this->selectedEmploymentIds = [];
+            $this->selectedAdvanceIds = [];
+            $this->group = $this->group->fresh(['advances.employment.person']);
             $this->syncEditAmounts();
             $this->notice = "Imported {$result['added']} added, {$result['updated']} updated.";
         } catch (DomainException $e) {
@@ -176,13 +204,27 @@ class AdvanceGroupShow extends Component
         }
     }
 
-    public function requestApproval(AdvanceGroupService $groups): mixed
+    public function requestApproval(AdvanceGroupService $groups): void
     {
         $this->authorize('advance.manage');
         $this->formError = null;
 
         try {
             $this->group = $groups->requestApproval($this->group->fresh(), auth()->user());
+            $this->syncEditAmounts();
+            $this->notice = 'Approved amounts filled from request amounts. Edit if needed, then click Approve.';
+        } catch (DomainException $e) {
+            $this->formError = $e->getMessage();
+        }
+    }
+
+    public function submitForApproval(AdvanceGroupService $groups): mixed
+    {
+        $this->authorize('advance.manage');
+        $this->formError = null;
+
+        try {
+            $this->group = $groups->submitForApproval($this->group->fresh(), auth()->user());
             $this->syncEditAmounts();
 
             return $this->redirect(route('approvals.index'), navigate: true);
@@ -193,6 +235,9 @@ class AdvanceGroupShow extends Component
         return null;
     }
 
+    /**
+     * Applied when My Approvals accepts the group (not a page toolbar action).
+     */
     public function approve(AdvanceGroupService $groups): void
     {
         $this->authorize('advance.manage');
@@ -201,24 +246,24 @@ class AdvanceGroupShow extends Component
         try {
             $this->group = $groups->approve($this->group->fresh(), auth()->user());
             $this->syncEditAmounts();
-            $this->notice = 'Sent to amount review. Edit approved amounts, then approve all.';
+            $this->notice = 'Group approved. Ready for payroll paid.';
         } catch (DomainException $e) {
             $this->formError = $e->getMessage();
         }
     }
 
-    public function approveAll(AdvanceGroupService $groups): void
+    public function openPaidForm(): void
     {
-        $this->authorize('advance.manage');
+        $this->authorize('advance.pay');
         $this->formError = null;
+        $this->paidOn = $this->paidOn !== '' ? $this->paidOn : now(config('app.timezone'))->toDateString();
+        $this->showPaidForm = true;
+    }
 
-        try {
-            $this->group = $groups->approveAll($this->group->fresh(), auth()->user());
-            $this->syncEditAmounts();
-            $this->notice = 'All advances approved. Ready for payroll paid.';
-        } catch (DomainException $e) {
-            $this->formError = $e->getMessage();
-        }
+    public function closePaidForm(): void
+    {
+        $this->showPaidForm = false;
+        $this->resetValidation(['paidOn']);
     }
 
     public function markPaid(AdvanceGroupService $groups): void
@@ -237,6 +282,8 @@ class AdvanceGroupShow extends Component
                 $this->paymentReference !== '' ? $this->paymentReference : null,
                 auth()->user(),
             );
+            $this->showPaidForm = false;
+            $this->paymentReference = '';
             $this->syncEditAmounts();
             $this->notice = 'Group marked paid.';
         } catch (DomainException $e) {
@@ -251,8 +298,11 @@ class AdvanceGroupShow extends Component
 
         try {
             $this->group = $groups->cancel($this->group->fresh(), auth()->user());
+            $this->selectedEmploymentIds = [];
+            $this->selectedAdvanceIds = [];
+            $this->editingAdvanceId = null;
             $this->syncEditAmounts();
-            $this->notice = 'Group cancelled.';
+            $this->notice = 'Group reset to step 1. Import employees again.';
         } catch (DomainException $e) {
             $this->formError = $e->getMessage();
         }
@@ -381,15 +431,27 @@ class AdvanceGroupShow extends Component
 
         $workflowStep = match ($status) {
             AdvanceGroupStatus::OPEN => 1,
-            AdvanceGroupStatus::PENDING_APPROVAL => 2,
             AdvanceGroupStatus::REVIEW => 3,
-            AdvanceGroupStatus::APPROVED => 4,
+            AdvanceGroupStatus::PENDING_APPROVAL => 4,
+            AdvanceGroupStatus::APPROVED => 5,
             AdvanceGroupStatus::PAID => 5,
             default => 0,
         };
 
+        $lines = $groups->linesWithFixtures($this->group);
+        $hasEmployees = $lines !== [];
+        $advanceIds = array_map(
+            static fn (array $line): int => (int) $line['advance']->id,
+            $lines,
+        );
+        $selectedAdvanceInts = array_map('intval', $this->selectedAdvanceIds);
+        $allAdvancesSelected = $advanceIds !== []
+            && count(array_intersect($selectedAdvanceInts, $advanceIds)) === count($advanceIds);
+
         return view('payroll::livewire.advance-group-show', [
-            'lines' => $groups->linesWithFixtures($this->group),
+            'lines' => $lines,
+            'hasEmployees' => $hasEmployees,
+            'allAdvancesSelected' => $allAdvancesSelected,
             'employments' => $employments,
             'allEmploymentsSelected' => $allEmploymentsSelected,
             'canPay' => auth()->user()?->can('advance.pay') ?? false,
@@ -397,11 +459,18 @@ class AdvanceGroupShow extends Component
             'canEditEmployees' => $isOpen,
             'approvalPending' => $approvalPending,
             'isReview' => $isReview,
-            'canRequestApproval' => $isOpen,
-            'canApproveAll' => $isReview,
+            'canRequestApproval' => $isOpen && $hasEmployees,
+            'canSubmitForApproval' => $isReview,
+            'canCancelAndRestart' => in_array($status, [
+                AdvanceGroupStatus::OPEN,
+                AdvanceGroupStatus::PENDING_APPROVAL,
+                AdvanceGroupStatus::REVIEW,
+                AdvanceGroupStatus::APPROVED,
+            ], true),
             'canDownloadDetailPdf' => $approvalPending || $isReview || $isApproved || $isPaid,
             'canDownloadSignaturePdf' => $isApproved || $isPaid,
             'isApproved' => $isApproved,
+            'isPaid' => $isPaid,
             'workflowStep' => $workflowStep,
             'pending' => AdvanceStatus::PENDING,
             'approved' => AdvanceStatus::APPROVED,
@@ -432,7 +501,10 @@ class AdvanceGroupShow extends Component
     private function availableEmployments()
     {
         $this->group->loadMissing('advances');
-        $inGroup = $this->group->advances->pluck('employment_id')->all();
+        $inGroup = $this->group->advances
+            ->filter(fn (SalaryAdvance $a) => $a->status !== AdvanceStatus::CANCELLED)
+            ->pluck('employment_id')
+            ->all();
 
         return Employment::query()
             ->where('company_id', $this->group->company_id)

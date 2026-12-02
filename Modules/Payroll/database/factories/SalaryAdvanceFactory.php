@@ -35,6 +35,8 @@ class SalaryAdvanceFactory extends Factory
             'paid_on' => null,
             'paid_by' => null,
             'payment_reference' => null,
+            'cashier_code' => null,
+            'cashier_cash_movement_id' => null,
             'recovered_pay_run_id' => null,
             'converted_loan_id' => null,
             'created_by' => User::factory(),

@@ -147,16 +147,22 @@ class AdvanceGroupServiceTest extends TestCase
         $this->svc->updateAmount($advance, '8000.00', $by);
         $this->assertSame('8000.00', (string) $advance->fresh()->amount);
 
-        $group = $this->svc->approve($group->fresh(), $by);
+        $group = $this->svc->requestApproval($group->fresh(), $by);
         $this->assertSame(AdvanceGroupStatus::REVIEW, $group->status);
+        $this->assertNull($group->approval_request_id);
         $this->assertSame(AdvanceStatus::APPROVED, $advance->fresh()->status);
         $this->assertSame('8000.00', (string) $advance->fresh()->approved_amount);
 
         $this->svc->updateAmount($advance->fresh(), '7800.00', $by);
         $this->assertSame('7800.00', (string) $advance->fresh()->approved_amount);
 
-        $group = $this->svc->approveAll($group->fresh(), $by);
+        $group = $this->svc->submitForApproval($group->fresh(), $by);
+        $this->assertSame(AdvanceGroupStatus::PENDING_APPROVAL, $group->status);
+        $this->assertNotNull($group->approval_request_id);
+
+        $group = $this->svc->approve($group->fresh(), $by, $group->approval_request_id);
         $this->assertSame(AdvanceGroupStatus::APPROVED, $group->status);
+        $this->assertSame('7800.00', (string) $advance->fresh()->approved_amount);
 
         $group = $this->svc->markPaid($group, '2026-12-10', 'VOUCHER-1', $by);
         $this->assertSame(AdvanceGroupStatus::PAID, $group->status);
@@ -175,10 +181,21 @@ class AdvanceGroupServiceTest extends TestCase
         $this->svc->addEmployees($group, [$e->id], $by);
 
         $group = $this->svc->cancel($group->fresh(), $by);
-        $this->assertSame(AdvanceGroupStatus::CANCELLED, $group->status);
+        $this->assertSame(AdvanceGroupStatus::OPEN, $group->status);
+        $this->assertNull($group->approval_request_id);
         $this->assertSame(
             AdvanceStatus::CANCELLED,
             SalaryAdvance::query()->where('advance_group_id', $group->id)->firstOrFail()->status,
+        );
+
+        // Cleared lines can be imported again on the restarted group.
+        $this->svc->addEmployees($group->fresh(), [$e->id], $by);
+        $this->assertSame(
+            1,
+            SalaryAdvance::query()
+                ->where('advance_group_id', $group->id)
+                ->where('status', '!=', AdvanceStatus::CANCELLED)
+                ->count(),
         );
     }
 
@@ -206,8 +223,9 @@ class AdvanceGroupServiceTest extends TestCase
         $this->svc->addEmployees($group, [$e->id], $by);
         $line = SalaryAdvance::query()->where('advance_group_id', $group->id)->firstOrFail();
         $this->svc->updateAmount($line, '15000.00', $by);
+        $this->svc->requestApproval($group->fresh(), $by);
+        $this->svc->submitForApproval($group->fresh(), $by);
         $this->svc->approve($group->fresh(), $by);
-        $this->svc->approveAll($group->fresh(), $by);
         $this->svc->markPaid($group->fresh(), '2026-12-10', null, $by);
 
         $earning = $this->svc->nowEarning($group->fresh(), $e);

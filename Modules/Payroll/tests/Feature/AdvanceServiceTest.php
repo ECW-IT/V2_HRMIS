@@ -59,6 +59,11 @@ class AdvanceServiceTest extends TestCase
         return app(PayPeriodService::class)->ensure($e->company, 2026, 11);
     }
 
+    private function october(Employment $e)
+    {
+        return app(PayPeriodService::class)->ensure($e->company, 2026, 10);
+    }
+
     private function approve(SalaryAdvance $a, Employment $e): void
     {
         $req = $a->approvalRequest;
@@ -191,6 +196,25 @@ class AdvanceServiceTest extends TestCase
 
         $due = $this->svc->dueFor($e->id, $dec);
         $this->assertSame([$novPaid->id, $decPaid->id], $due->pluck('id')->all());
+    }
+
+    public function test_due_for_uses_paid_on_date_not_advance_pay_period(): void
+    {
+        $e = $this->paid();
+        $by = $this->user('payroll-officer', $e);
+        $oct = $this->october($e);
+        $dec = $this->december($e);
+
+        // Advance recorded against December period, but cash paid on 10 Oct.
+        $a = $this->svc->request($e, $dec, '7500.00', null, $by);
+        $this->approve($a, $e);
+        $this->svc->markPaid($a->fresh(), '2026-10-10', null, $by);
+
+        $dueOct = $this->svc->dueFor($e->id, $oct);
+        $this->assertSame([$a->id], $dueOct->pluck('id')->all());
+
+        $nov = $this->november($e);
+        $this->assertSame([$a->id], $this->svc->dueFor($e->id, $nov)->pluck('id')->all());
     }
 
     public function test_paid_advance_cannot_be_cancelled(): void

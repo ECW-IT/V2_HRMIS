@@ -36,6 +36,8 @@ class SalaryAdvance extends Model
         'paid_on',
         'paid_by',
         'payment_reference',
+        'cashier_code',
+        'cashier_cash_movement_id',
         'recovered_pay_run_id',
         'converted_loan_id',
         'created_by',

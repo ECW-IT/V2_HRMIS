@@ -11,26 +11,43 @@
         <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New group</button>
     </div>
 
-    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        @forelse ($groups as $group)
-            <a href="{{ route('payroll.advance-groups.show', $group) }}" wire:navigate class="block rounded border bg-white p-4 shadow-sm hover:border-[var(--color-erp-accent)]">
-                <div class="flex items-start justify-between gap-2">
-                    <div class="font-medium text-slate-800">{{ $group->name }}</div>
-                    <span class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{{ $group->status->value }}</span>
+    <div class="mb-4 max-w-xl rounded border bg-white p-4 shadow-sm">
+        <label class="mb-1 block text-xs font-medium text-gray-600">Advance group</label>
+        @if ($groups->isEmpty())
+            <p class="text-sm text-slate-500">No advance groups yet.</p>
+        @else
+            <div class="flex flex-wrap items-end gap-2">
+                <div class="min-w-[16rem] flex-1">
+                    <select wire:model="selectedGroupId" class="w-full rounded border px-3 py-2 text-sm">
+                        <option value="">Choose a group</option>
+                        @foreach ($groups as $group)
+                            <option value="{{ $group->id }}">
+                                {{ $group->name }}
+                                · {{ $group->status->value }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('selectedGroupId')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
                 </div>
-                <div class="mt-2 text-sm text-slate-600">Code {{ $group->code }}</div>
-                <div class="mt-1 text-sm text-slate-600">
-                    {{ $group->payPeriod?->year }}-{{ str_pad((string) $group->payPeriod?->month, 2, '0', STR_PAD_LEFT) }}
-                    · {{ $group->scheduled_date?->toDateString() }}
+                <button
+                    type="button"
+                    wire:click="openSelected"
+                    class="rounded bg-[var(--color-erp-accent)] px-3 py-2 text-sm font-medium text-white hover:opacity-90"
+                >Open</button>
+            </div>
+            @php($selected = $groups->firstWhere('id', (int) $selectedGroupId))
+            @if ($selected)
+                <div class="mt-3 rounded border bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                    Code {{ $selected->code }}
+                    · {{ $selected->payPeriod?->year }}-{{ str_pad((string) $selected->payPeriod?->month, 2, '0', STR_PAD_LEFT) }}
+                    · {{ $selected->scheduled_date?->toDateString() }}
+                    · {{ $selected->advances->count() }} employees
+                    · {{ number_format((float) $selected->advances->sum('amount'), 2, '.', ',') }}
                 </div>
-                <div class="mt-2 text-sm text-slate-700">
-                    {{ $group->advances->count() }} employees
-                    · {{ number_format((float) $group->advances->sum('amount'), 2, '.', ',') }}
-                </div>
-            </a>
-        @empty
-            <div class="rounded border bg-white px-3 py-6 text-center text-sm text-slate-500 sm:col-span-2 lg:col-span-3">No advance groups yet.</div>
-        @endforelse
+            @endif
+        @endif
     </div>
 
     @if ($showForm)

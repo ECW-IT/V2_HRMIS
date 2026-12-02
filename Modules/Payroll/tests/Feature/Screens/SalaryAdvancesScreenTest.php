@@ -30,6 +30,7 @@ class SalaryAdvancesScreenTest extends TestCase
     {
         $this->seed(RolesAndPermissionsSeeder::class);
         $this->seed(ApprovalDefinitionSeeder::class);
+        $this->travelTo('2026-11-15');
         $company = $this->company();
         $guest = User::factory()->forCompanies([$company])->create(['must_change_password' => false]);
         $this->actingAs($guest);
@@ -47,9 +48,14 @@ class SalaryAdvancesScreenTest extends TestCase
         ]);
 
         Livewire::test(SalaryAdvancesIndex::class)
+            ->assertSet('filterPayPeriodId', (string) $period->id)
             ->call('openCreate')
+            ->assertSet('showForm', true)
+            ->set('advanceType', 'casual')
+            ->set('requestDate', '2026-11-10')
+            ->set('casualDate', '2026-11-10')
+            ->set('formPayPeriodId', (string) $period->id)
             ->set('employmentId', (string) $employment->id)
-            ->set('payPeriodId', (string) $period->id)
             ->set('amount', '5000.00')
             ->set('reason', 'Travel')
             ->call('save')
@@ -57,7 +63,10 @@ class SalaryAdvancesScreenTest extends TestCase
             ->assertSet('showForm', false)
             ->assertSee('5000.00');
 
-        $this->assertTrue(SalaryAdvance::query()->where('employment_id', $employment->id)->where('amount', '5000.00')->exists());
+        $advance = SalaryAdvance::query()->where('employment_id', $employment->id)->where('amount', '5000.00')->first();
+        $this->assertNotNull($advance);
+        $this->assertSame('5000.00', (string) $advance->approved_amount);
+        $this->assertSame('2026-11-10', $advance->requested_on->toDateString());
     }
 
     public function test_convert_to_loan_turns_a_paid_advance_into_an_active_loan(): void
@@ -84,10 +93,12 @@ class SalaryAdvancesScreenTest extends TestCase
         $advances->markPaid($advance->fresh(), '2026-12-10', null, $officer);
 
         Livewire::test(SalaryAdvancesIndex::class)
+            ->set('filterPayPeriodId', (string) $period->id)
             ->assertSee('Convert to loan')
+            ->call('openConvertForm', $advance->id)
             ->set('convertInstalments', '3')
             ->set('convertFirstMonth', '2027-01-01')
-            ->call('convertToLoan', $advance->id)
+            ->call('convertToLoan')
             ->assertHasNoErrors()
             ->assertSet('formError', null);
 
