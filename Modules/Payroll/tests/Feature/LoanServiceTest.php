@@ -61,7 +61,7 @@ class LoanServiceTest extends TestCase
         $this->assertSame(['12500.00', '12500.00', '12500.00', '12500.00'], array_column($this->svc->schedule('50000.00', 4, '2026-12-01'), 'amount'));
     }
 
-    public function test_approval_creates_the_instalments_and_payment_activates_the_loan(): void
+    public function test_approval_creates_the_instalments_and_activates_the_loan(): void
     {
         $e = $this->paid();
         $by = $this->user('payroll-officer', $e);
@@ -76,11 +76,9 @@ class LoanServiceTest extends TestCase
         $this->assertCount(0, $loan->instalmentRows);
 
         $loan = $this->approve($loan, $e);
-        $this->assertSame(LoanStatus::APPROVED, $loan->status);
+        $this->assertSame(LoanStatus::ACTIVE, $loan->status);
         $this->assertCount(3, $loan->instalmentRows);
-
-        $active = $this->svc->markPaid($loan, '2026-11-20', 'REF', $by);
-        $this->assertSame(LoanStatus::ACTIVE, $active->status);
+        $this->assertSame('2026-11-20', $loan->paid_on?->toDateString());
     }
 
     public function test_only_active_loans_have_instalments_due(): void
@@ -93,10 +91,12 @@ class LoanServiceTest extends TestCase
             'instalments' => 3,
             'first_month' => '2026-12-01',
         ], $by);
-        $this->approve($loan, $e);
 
         $dec = app(PayPeriodService::class)->ensure($e->company, 2026, 12);
         $this->assertCount(0, $this->svc->dueFor($e->id, $dec));
+
+        $this->approve($loan, $e);
+        $this->assertCount(1, $this->svc->dueFor($e->id, $dec));
     }
 
     public function test_due_for_includes_unrecovered_earlier_months(): void
@@ -109,8 +109,7 @@ class LoanServiceTest extends TestCase
             'instalments' => 3,
             'first_month' => '2026-11-01',
         ], $by);
-        $loan = $this->approve($loan, $e);
-        $this->svc->markPaid($loan, '2026-11-20', null, $by);
+        $this->approve($loan, $e);
 
         $this->travelTo('2027-01-15');
         $jan = app(PayPeriodService::class)->ensure($e->company, 2027, 1);
@@ -130,7 +129,6 @@ class LoanServiceTest extends TestCase
             'first_month' => '2026-12-01',
         ], $by);
         $loan = $this->approve($loan, $e);
-        $this->svc->markPaid($loan, '2026-11-20', null, $by);
 
         $loan = $this->svc->grace($loan->fresh(), '2027-01-01', 'Medical expenses', $by);
         $byMonth = $loan->instalmentRows->keyBy(fn ($i) => $i->due_month->toDateString());
@@ -154,7 +152,6 @@ class LoanServiceTest extends TestCase
             'first_month' => '2026-12-01',
         ], $by);
         $loan = $this->approve($loan, $e);
-        $this->svc->markPaid($loan, '2026-11-20', null, $by);
 
         try {
             $this->svc->grace($loan->fresh(), '2027-01-01', 'no', $by);
@@ -178,7 +175,6 @@ class LoanServiceTest extends TestCase
             'first_month' => '2026-12-01',
         ], $by);
         $loan = $this->approve($loan, $e);
-        $this->svc->markPaid($loan, '2026-11-20', null, $by);
 
         $first = $loan->fresh()->instalmentRows()->where('sequence', 1)->first();
         $first->update(['status' => InstalmentStatus::RECOVERED]);
@@ -222,7 +218,49 @@ class LoanServiceTest extends TestCase
         $this->assertSame('LN-2026-0002', $l2->loan_no);
     }
 
-    public function test_cancel_removes_an_unpaid_loan_and_its_schedule(): void
+    public function test_cancel_removes_a_pending_loan(): void
+    {
+        $e = $this->paid();
+        $by = $this->user('payroll-officer', $e);
+        $loan = $this->svc->request($e, [
+            'loan_type_code' => 'STAFF',
+            'amount' => '30000.00',
+            'instalments' => 3,
+            'first_month' => '2026-12-01',
+        ], $by);
+
+        $this->svc->cancel($loan, $by);
+
+        $this->assertSame(LoanStatus::CANCELLED, $loan->fresh()->status);
+        $this->assertSame(0, LoanInstalment::query()->where('loan_id', $loan->id)->count());
+    }
+
+    public function test_pending_loan_can_be_updated(): void
+    {
+        $e = $this->paid();
+        $by = $this->user('payroll-officer', $e);
+        $loan = $this->svc->request($e, [
+            'loan_type_code' => 'STAFF',
+            'amount' => '10000.00',
+            'instalments' => 2,
+            'first_month' => '2026-12-01',
+        ], $by);
+
+        $updated = $this->svc->updatePending($loan, [
+            'loan_type_code' => 'UNIFORM',
+            'amount' => '15000.00',
+            'instalments' => 3,
+            'first_month' => '2027-01-01',
+            'reason' => 'Adjusted request',
+        ], $by);
+
+        $this->assertSame('15000.00', (string) $updated->amount);
+        $this->assertSame(3, $updated->instalments);
+        $this->assertSame('2027-01-01', $updated->first_month->toDateString());
+        $this->assertSame('UNIFORM', $updated->loanType->code);
+    }
+
+    public function test_break_rolls_due_instalments_into_a_new_active_loan(): void
     {
         $e = $this->paid();
         $by = $this->user('payroll-officer', $e);
@@ -233,11 +271,63 @@ class LoanServiceTest extends TestCase
             'first_month' => '2026-12-01',
         ], $by);
         $loan = $this->approve($loan, $e);
-        $this->assertCount(3, $loan->instalmentRows);
 
-        $this->svc->cancel($loan, $by);
+        $broken = $this->svc->breakLoan($loan->fresh(), [
+            'amount' => '30000.00',
+            'instalments' => 2,
+            'first_month' => '2026-12-01',
+            'loan_type_code' => 'STAFF',
+            'reason' => 'Reschedule remaining balance',
+        ], $by);
 
-        $this->assertSame(LoanStatus::CANCELLED, $loan->fresh()->status);
-        $this->assertSame(0, LoanInstalment::query()->where('loan_id', $loan->id)->count());
+        $this->assertSame(LoanStatus::ACTIVE, $broken->status);
+        $this->assertCount(2, $broken->instalmentRows);
+        $this->assertSame(LoanStatus::SETTLED, $loan->fresh()->status);
+        $this->assertSame(0, $loan->fresh()->instalmentRows()->where('status', InstalmentStatus::DUE)->count());
+        $this->assertSame(3, $loan->fresh()->instalmentRows()->where('status', InstalmentStatus::WAIVED)->count());
+    }
+
+    public function test_combine_rolls_due_instalments_from_two_loans_into_one(): void
+    {
+        $e = $this->paid();
+        $by = $this->user('payroll-officer', $e);
+
+        $loanA = $this->approve($this->svc->request($e, [
+            'loan_type_code' => 'STAFF',
+            'amount' => '10000.00',
+            'instalments' => 2,
+            'first_month' => '2026-12-01',
+        ], $by), $e);
+
+        $loanB = $this->approve($this->svc->request($e, [
+            'loan_type_code' => 'UNIFORM',
+            'amount' => '6000.00',
+            'instalments' => 2,
+            'first_month' => '2026-12-01',
+        ], $by), $e);
+
+        $ids = $loanA->instalmentRows->pluck('id')
+            ->merge($loanB->instalmentRows->pluck('id'))
+            ->values()
+            ->all();
+
+        $combined = $this->svc->combineLoans($e, [
+            'amount' => '16000.00',
+            'instalments' => 4,
+            'first_month' => '2026-12-01',
+            'loan_type_code' => 'STAFF',
+            'instalment_ids' => $ids,
+            'reason' => 'Merge both loans',
+            'reference' => 'CMB-1',
+        ], $by);
+
+        $this->assertSame(LoanStatus::ACTIVE, $combined->status);
+        $this->assertSame('16000.00', (string) $combined->amount);
+        $this->assertSame('CMB-1', $combined->payment_reference);
+        $this->assertCount(4, $combined->instalmentRows);
+        $this->assertSame(LoanStatus::SETTLED, $loanA->fresh()->status);
+        $this->assertSame(LoanStatus::SETTLED, $loanB->fresh()->status);
+        $this->assertSame(2, $loanA->fresh()->instalmentRows()->where('status', InstalmentStatus::COMBINED)->count());
+        $this->assertSame(2, $loanB->fresh()->instalmentRows()->where('status', InstalmentStatus::COMBINED)->count());
     }
 }

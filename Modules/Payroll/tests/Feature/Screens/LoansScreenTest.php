@@ -8,7 +8,9 @@ use Database\Seeders\ApprovalDefinitionSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Maatwebsite\Excel\Facades\Excel;
 use Modules\Payroll\Database\Seeders\LoanTypeSeeder;
+use Modules\Payroll\Exports\LoansExport;
 use Modules\Payroll\Livewire\LoansIndex;
 use Modules\Payroll\Models\Loan;
 use Tests\Support\HrFixtures;
@@ -34,6 +36,7 @@ class LoansScreenTest extends TestCase
         $employment = $this->hired('2026-01-01', $company);
 
         Livewire::test(LoansIndex::class)
+            ->assertSet('filterStatus', 'ACTIVE')
             ->call('openCreate')
             ->set('employmentId', (string) $employment->id)
             ->set('loan_type_code', 'STAFF')
@@ -43,8 +46,23 @@ class LoansScreenTest extends TestCase
             ->call('save')
             ->assertHasNoErrors()
             ->assertSet('showForm', false)
+            ->assertSee('Emp no')
+            ->assertSee('Pending amount')
+            ->set('filterStatus', '')
             ->assertSee('10000.00');
 
-        $this->assertTrue(Loan::query()->where('employment_id', $employment->id)->where('amount', '10000.00')->exists());
+        $loan = Loan::query()->where('employment_id', $employment->id)->where('amount', '10000.00')->first();
+        $this->assertNotNull($loan);
+
+        Livewire::test(LoansIndex::class)
+            ->call('openSchedule', $loan->id)
+            ->assertSet('showSchedule', true)
+            ->assertSee('Loan schedule')
+            ->assertSee('Grace month');
+
+        Excel::fake();
+        Livewire::test(LoansIndex::class)
+            ->call('downloadExcel');
+        Excel::assertDownloaded('loans-active.xlsx', fn ($export) => $export instanceof LoansExport);
     }
 }

@@ -101,7 +101,7 @@ class PayRunLockTest extends TestCase
             : $advance->fresh();
     }
 
-    /** Requests, approves and pays a loan whose first instalment falls in December. */
+    /** Requests and approves a loan whose first instalment falls in December. */
     private function loan(Employment $e, string $amount, int $instalments = 1): Loan
     {
         $loan = app(LoanService::class)->request($e, [
@@ -113,7 +113,7 @@ class PayRunLockTest extends TestCase
         ], $this->officer);
         app(ApprovalService::class)->approve($loan->approvalRequest, $this->approver);
 
-        return app(LoanService::class)->markPaid($loan->fresh(), '2026-12-01', null, $this->officer);
+        return $loan->fresh();
     }
 
     /** The carry-forward example: basic 20,000, a PAID advance of 15,000 and a loan instalment of 8,000. */

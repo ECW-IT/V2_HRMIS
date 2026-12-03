@@ -25,15 +25,20 @@
         'template' => 'Template',
         'pdf' => 'PDF',
         'close' => 'Close',
+        'schedule' => 'Schedule',
+        'paid' => 'Paid',
+        'break' => 'Break',
+        'combine' => 'Combine',
     ];
 
     $label ??= $defaultLabels[$variant] ?? 'Action';
 
     $colorClass = match ($variant) {
-        'add', 'activate', 'approve', 'excel' => 'border-green-600 text-green-600',
-        'edit', 'view', 'approve-part', 'pdf' => 'border-sky-500 text-sky-500',
+        'add', 'activate', 'approve', 'excel', 'paid' => 'border-green-600 text-green-600',
+        'edit', 'view', 'approve-part', 'pdf', 'schedule', 'combine' => 'border-sky-500 text-sky-500',
         'template' => 'border-teal-600 text-teal-600',
         'move', 'reset', 'close' => 'border-slate-900 text-slate-900',
+        'break' => 'border-amber-600 text-amber-600',
         'permissions' => 'border-[var(--color-erp-accent)] text-[var(--color-erp-accent)]',
         default => 'border-red-600 text-red-600',
     };
@@ -131,6 +136,26 @@
         @case('close')
             <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            @break
+        @case('schedule')
+            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3.75 7.5h16.5M4.5 19.5h15A1.5 1.5 0 0021 18V8.25A1.5 1.5 0 0019.5 6.75h-15A1.5 1.5 0 003 8.25V18a1.5 1.5 0 001.5 1.5z" />
+            </svg>
+            @break
+        @case('paid')
+            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+            </svg>
+            @break
+        @case('break')
+            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.81a4.5 4.5 0 00-6.36 0L5.25 10.39a4.5 4.5 0 106.36 6.36l.72-.72m-1.52-4.22a4.5 4.5 0 006.36 0l1.58-1.58a4.5 4.5 0 10-6.36-6.36l-.72.72" />
+            </svg>
+            @break
+        @case('combine')
+            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 7.5h9v9h-9v-9zM3.75 3.75h4.5v4.5h-4.5v-4.5zM15.75 15.75h4.5v4.5h-4.5v-4.5z" />
             </svg>
             @break
         @default

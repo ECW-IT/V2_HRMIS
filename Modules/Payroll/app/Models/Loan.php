@@ -34,6 +34,7 @@ class Loan extends Model
         'approval_request_id',
         'paid_on',
         'payment_reference',
+        'document_path',
         'created_by',
     ];
 

@@ -107,7 +107,6 @@ trait ReportFixtures
             'reason' => 'Test loan for pay run',
         ], $this->officer);
         app(ApprovalService::class)->approve($loan->approvalRequest, $this->approver);
-        app(LoanService::class)->markPaid($loan->fresh(), '2026-12-01', null, $this->officer);
 
         return $e->fresh();
     }
@@ -149,7 +148,6 @@ trait ReportFixtures
             'reason' => 'Test loan for carry forward',
         ], $this->officer);
         app(ApprovalService::class)->approve($loan->approvalRequest, $this->approver);
-        app(LoanService::class)->markPaid($loan->fresh(), '2026-12-01', null, $this->officer);
 
         return $e->fresh();
     }

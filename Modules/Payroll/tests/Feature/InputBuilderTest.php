@@ -85,7 +85,6 @@ class InputBuilderTest extends TestCase
             'reason' => 'Test loan for pay run',
         ], $by);
         app(ApprovalService::class)->approve($loan->approvalRequest, $approver);
-        app(LoanService::class)->markPaid($loan->fresh(), '2026-12-01', null, $by);
 
         $p = $this->closedPeriod($e->company);
         $this->summary($e, $p, [

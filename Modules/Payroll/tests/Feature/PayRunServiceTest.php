@@ -125,7 +125,6 @@ class PayRunServiceTest extends TestCase
             'reason' => 'Test loan for pay run',
         ], $officer);
         app(ApprovalService::class)->approve($loan->approvalRequest, $approver);
-        app(LoanService::class)->markPaid($loan->fresh(), '2026-12-01', null, $officer);
 
         return $e->fresh();
     }

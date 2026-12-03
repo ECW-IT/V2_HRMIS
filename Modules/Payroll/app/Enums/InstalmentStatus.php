@@ -8,4 +8,5 @@ enum InstalmentStatus: string
     case RECOVERED = 'RECOVERED';
     case MOVED = 'MOVED';
     case WAIVED = 'WAIVED';
+    case COMBINED = 'COMBINED';
 }
