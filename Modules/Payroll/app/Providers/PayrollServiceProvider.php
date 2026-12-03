@@ -18,6 +18,7 @@ use Modules\Payroll\Livewire\AttendanceTiersIndex;
 use Modules\Payroll\Livewire\CategoryPayRulesIndex;
 use Modules\Payroll\Livewire\CompanyPaySettingsIndex;
 use Modules\Payroll\Livewire\CompensationIndex;
+use Modules\Payroll\Livewire\CurrentEarningsIndex;
 use Modules\Payroll\Livewire\EmployeeCompensationPanel;
 use Modules\Payroll\Livewire\HowCalculatedIndex;
 use Modules\Payroll\Livewire\LoansIndex;
@@ -87,6 +88,7 @@ class PayrollServiceProvider extends ModuleServiceProvider
         Livewire::component('payroll.pay-run-show', PayRunShow::class);
         Livewire::component('payroll.pay-run-summary', PayRunSummary::class);
         Livewire::component('payroll.compensation-index', CompensationIndex::class);
+        Livewire::component('payroll.current-earnings-index', CurrentEarningsIndex::class);
         Livewire::component('payroll.employee-compensation-panel', EmployeeCompensationPanel::class);
         Livewire::component('payroll.ytd-openings-index', YtdOpeningsIndex::class);
 

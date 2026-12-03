@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\Attendance\Models\PeriodTimeSummary;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
 use Modules\Payroll\Calculator\ComponentSpec;
@@ -199,15 +200,23 @@ class AdvanceGroupServiceTest extends TestCase
         );
     }
 
-    public function test_now_earning_is_null_without_time_summary(): void
+    public function test_now_earning_and_suggest_use_live_attendance_when_period_open(): void
     {
         $e = $this->paid();
         $by = $this->user('payroll-officer', $e);
         $p = $this->december($e);
-        $group = $this->svc->create($p, '2026-12-14', $by);
+        $group = $this->svc->create($p, '2026-12-14', $by, null, '50.00');
 
-        $this->assertNull($this->svc->nowEarning($group, $e));
-        $this->assertNull($this->svc->fixtureFor($group, $e)['now_earning']);
+        $this->assertSame(0, PeriodTimeSummary::query()->count());
+
+        $earning = $this->svc->nowEarning($group, $e);
+        $this->assertNotNull($earning);
+        $this->assertMatchesRegularExpression('/^\d+\.\d{2}$/', $earning);
+
+        $fixture = $this->svc->fixtureFor($group, $e);
+        $this->assertSame($earning, $fixture['now_earning']);
+        $this->assertSame(bcmul($earning, '0.50', 2), $fixture['suggest']);
+        $this->assertSame(0, PeriodTimeSummary::query()->count());
     }
 
     public function test_now_earning_uses_attendance_and_excludes_this_groups_advances(): void

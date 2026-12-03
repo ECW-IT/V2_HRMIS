@@ -211,14 +211,26 @@
                 <p class="mt-1 text-sm text-slate-500">{{ $breakdownEmployeeLabel }}</p>
 
                 @if ($nowEarningBreakdown === null)
-                    <p class="mt-4 text-sm text-slate-600">No attendance summary for this pay period, so now earning cannot be calculated.</p>
+                    <p class="mt-4 text-sm text-slate-600">Now earning cannot be calculated for this employee (for example, no compensation on the period end date).</p>
                 @else
                     <div class="mt-3 grid gap-2 text-sm sm:grid-cols-3">
                         <div class="rounded bg-slate-50 px-3 py-2">Gross <span class="font-medium">{{ $nowEarningBreakdown['gross'] }}</span></div>
                         <div class="rounded bg-slate-50 px-3 py-2">Deductions <span class="font-medium">{{ $nowEarningBreakdown['total_deductions'] }}</span></div>
                         <div class="rounded bg-slate-50 px-3 py-2">Net <span class="font-medium">{{ $nowEarningBreakdown['net'] }}</span></div>
                     </div>
-                    <div class="mt-3 max-h-80 overflow-auto rounded border">
+                    @if (! empty($nowEarningBreakdown['attendance']))
+                        <h3 class="mt-4 text-sm font-semibold text-slate-700">Attendance details</h3>
+                        <div class="mt-2 grid grid-cols-2 gap-2 rounded border bg-white p-3 text-sm sm:grid-cols-5">
+                            @foreach ($nowEarningBreakdown['attendance'] as $item)
+                                <div class="rounded bg-slate-50 px-2 py-1.5">
+                                    <div class="text-xs text-slate-500">{{ $item['label'] }}</div>
+                                    <div class="font-medium text-slate-800">{{ $item['value'] }}</div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+                    <h3 class="mt-4 text-sm font-semibold text-slate-700">Pay calculation lines</h3>
+                    <div class="relative mt-2 overflow-hidden rounded border bg-white">
                         <table class="min-w-full text-sm">
                             <thead class="erp-thead text-xs uppercase">
                                 <tr>
@@ -227,9 +239,9 @@
                                     <th class="px-3 py-2 text-right">Amount</th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody class="bg-white">
                                 @foreach ($nowEarningBreakdown['lines'] as $payLine)
-                                    <tr class="border-t">
+                                    <tr class="border-t bg-white">
                                         <td class="px-3 py-2">{{ $payLine['name'] }} <span class="text-xs text-slate-400">({{ $payLine['code'] }})</span></td>
                                         <td class="px-3 py-2">{{ $payLine['kind'] }}</td>
                                         <td class="px-3 py-2 text-right font-medium">{{ $payLine['amount'] }}</td>

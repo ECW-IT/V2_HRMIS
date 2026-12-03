@@ -8,24 +8,17 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
-use Modules\Attendance\Models\PeriodTimeSummary;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Employment;
-use Modules\Organisation\Models\Company;
-use Modules\Payroll\Calculator\ComponentSpec;
-use Modules\Payroll\Calculator\PayCalculator;
-use Modules\Payroll\Calculator\PayResult;
 use Modules\Payroll\Enums\AdvanceGroupStatus;
 use Modules\Payroll\Enums\AdvanceStatus;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Exceptions\InvalidAdvanceGroup;
-use Modules\Payroll\Exceptions\PayCalculationError;
 use Modules\Payroll\Imports\AdvanceGroupImport;
 use Modules\Payroll\Models\PayRunEmployee;
 use Modules\Payroll\Models\SalaryAdvance;
 use Modules\Payroll\Models\SalaryAdvanceGroup;
-use Modules\Payroll\Run\InputBuilder;
 use Modules\Workflow\Enums\ApprovalActionType;
 use Modules\Workflow\Enums\ApprovalStatus;
 use Modules\Workflow\Models\ApprovalRequest;
@@ -34,11 +27,8 @@ use Modules\Workflow\Services\ApprovalService;
 final class AdvanceGroupService
 {
     public function __construct(
-        private readonly InputBuilder $builder,
-        private readonly PayCalculator $calculator,
-        private readonly PayRuleService $payRules,
-        private readonly PayComponentService $components,
         private readonly ApprovalService $approvals,
+        private readonly ProvisionalEarningsService $provisionalEarnings,
     ) {}
 
     public function create(
@@ -596,9 +586,9 @@ final class AdvanceGroupService
      */
     public function nowEarning(SalaryAdvanceGroup $group, Employment $employment): ?string
     {
-        $result = $this->provisionalResult($group, $employment);
+        $period = $group->payPeriod()->firstOrFail();
 
-        return $result === null ? null : $this->money($result->netPay);
+        return $this->provisionalEarnings->nowEarning($employment, $period, (int) $group->id);
     }
 
     /**
@@ -613,62 +603,9 @@ final class AdvanceGroupService
      */
     public function nowEarningBreakdown(SalaryAdvanceGroup $group, Employment $employment): ?array
     {
-        $result = $this->provisionalResult($group, $employment);
-        if ($result === null) {
-            return null;
-        }
-
-        $names = $this->components->catalogue()->mapWithKeys(
-            fn ($c) => [(string) $c->code => (string) $c->name],
-        );
-
-        $lines = [];
-        foreach ($result->lines as $line) {
-            $lines[] = [
-                'code' => $line->code,
-                'name' => (string) ($names[$line->code] ?? $line->code),
-                'kind' => $line->kind->value,
-                'amount' => $this->money($line->amount),
-            ];
-        }
-
-        return [
-            'net' => $this->money($result->netPay),
-            'gross' => $this->money($result->gross),
-            'total_deductions' => $this->money($result->totalDeductions),
-            'lines' => $lines,
-        ];
-    }
-
-    private function provisionalResult(SalaryAdvanceGroup $group, Employment $employment): ?PayResult
-    {
         $period = $group->payPeriod()->firstOrFail();
 
-        $summary = PeriodTimeSummary::query()
-            ->where('pay_period_id', $period->id)
-            ->where('employment_id', $employment->id)
-            ->orderByDesc('version')
-            ->first();
-
-        if ($summary === null) {
-            return null;
-        }
-
-        try {
-            $company = Company::query()->findOrFail($group->company_id);
-            $rules = $this->payRules->rulesFor($company, $period->end_date->toDateString());
-            $input = $this->builder->buildProvisional(
-                $summary,
-                $period,
-                $rules,
-                $this->componentSpecs(),
-                (int) $group->id,
-            );
-
-            return $this->calculator->calculate($input);
-        } catch (PayCalculationError) {
-            return null;
-        }
+        return $this->provisionalEarnings->nowEarningBreakdown($employment, $period, (int) $group->id);
     }
 
     /**
@@ -722,26 +659,6 @@ final class AdvanceGroupService
         }
 
         return $rows;
-    }
-
-    /** @return array<string, ComponentSpec> */
-    private function componentSpecs(): array
-    {
-        $out = [];
-        foreach ($this->components->catalogue() as $c) {
-            $out[$c->code] = new ComponentSpec(
-                $c->code,
-                $c->kind,
-                $c->method,
-                (int) $c->sheet,
-                (bool) $c->epf_liable,
-                (bool) $c->taxable,
-                (int) $c->display_order,
-                $c->night_base_hours !== null ? (int) $c->night_base_hours : null,
-            );
-        }
-
-        return $out;
     }
 
     public function suggestedName(PayPeriod $period, string $scheduledDate): string

@@ -46,7 +46,10 @@
                             @foreach($item['children'] as $child)
                                 <a
                                     href="{{ $child['route'] ?? '#' }}"
-                                    class="block px-3 py-1.5 text-xs text-gray-700 hover:bg-[var(--color-erp-accent-soft)] hover:text-[var(--color-erp-navbar)]"
+                                    @class([
+                                        'block px-3 py-1.5 text-xs text-gray-900 hover:bg-[var(--color-erp-accent-soft)]',
+                                        'bg-[var(--color-erp-accent-soft)] font-medium' => ! empty($child['active']),
+                                    ])
                                     @click="open = false"
                                 >
                                     {{ $child['label'] }}

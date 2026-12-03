@@ -10,6 +10,8 @@
         ['icon' => '⏱️', 'label' => 'Time & Leave', 'route' => 'attendance.board'],
         ['icon' => '🗓️', 'label' => 'Calendar', 'route' => 'calendar.holidays.index'],
         ['icon' => '💰', 'label' => 'Payroll', 'route' => 'payroll.components'],
+        ['icon' => '🤝', 'label' => 'Loan', 'route' => 'payroll.loans'],
+        ['icon' => '💸', 'label' => 'Advance', 'route' => 'payroll.advances'],
         ['icon' => '✅', 'label' => 'Approvals', 'route' => 'approvals.index'],
         ['icon' => '📊', 'label' => 'Reports', 'route' => 'reports.index'],
         ['icon' => '📜', 'label' => 'Audit', 'route' => null],
