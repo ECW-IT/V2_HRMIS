@@ -11,7 +11,7 @@ class ReportsHome extends Component
     public function mount(): void
     {
         $user = auth()->user();
-        if ($user === null || (! $user->can('timecard.view') && ! $user->can('employee.view'))) {
+        if ($user === null || (! $user->can('timecard.view') && ! $user->can('employee.view') && ! $user->can('payroll.view'))) {
             abort(403);
         }
     }
@@ -34,6 +34,14 @@ class ReportsHome extends Component
                 'title' => 'Employee reports',
                 'description' => 'Company-scoped employee and leave reports.',
                 'route' => route('reports.employees'),
+            ];
+        }
+
+        if ($user?->can('payroll.view')) {
+            $cards[] = [
+                'title' => 'Payroll reports',
+                'description' => 'Summary, reconciliation, employee payroll, allowances, deductions, OT, EPF/ETF, salary cash/bank, and payslips.',
+                'route' => route('reports.payroll'),
             ];
         }
 

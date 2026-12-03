@@ -6,6 +6,7 @@ use App\Livewire\Reports\ReportsHome;
 use Illuminate\Support\Facades\Route;
 use Modules\Attendance\Livewire\AttendanceReportsIndex;
 use Modules\CoreHr\Livewire\HrReportsIndex;
+use Modules\Payroll\Livewire\PayrollReportsIndex;
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', Login::class)->name('login');
@@ -30,6 +31,9 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
     Route::middleware('can:employee.view')
         ->get('/reports/employees', HrReportsIndex::class)
         ->name('reports.employees');
+    Route::middleware('can:payroll.view')
+        ->get('/reports/payroll', PayrollReportsIndex::class)
+        ->name('reports.payroll');
 });
 
 Route::get('/password/change', ChangePassword::class)

@@ -34,10 +34,30 @@ class ReportsModuleTest extends TestCase
         $this->get(route('reports.index'))
             ->assertOk()
             ->assertSee('Attendance reports')
-            ->assertSee('Employee reports');
+            ->assertSee('Employee reports')
+            ->assertSee('Payroll reports');
 
         $this->get(route('reports.attendance'))->assertOk();
         $this->get(route('reports.employees'))->assertOk();
+        $this->get(route('reports.payroll'))
+            ->assertOk()
+            ->assertSee('Payroll Summary')
+            ->assertSee('Pay slips');
+    }
+
+    public function test_payroll_officer_can_open_payroll_reports_hub(): void
+    {
+        $company = $this->company();
+        $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $this->get(route('reports.index'))
+            ->assertOk()
+            ->assertSee('Payroll reports');
+
+        $this->get(route('reports.payroll'))
+            ->assertOk()
+            ->assertSee('Salary Report (Cash | Bank)');
     }
 
     public function test_old_report_urls_redirect_into_reports_module(): void

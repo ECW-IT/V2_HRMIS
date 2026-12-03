@@ -1,7 +1,7 @@
 <div class="p-4">
     <div class="mb-4">
         <h1 class="text-lg font-semibold text-slate-800">Reports</h1>
-        <p class="text-sm text-slate-500">Attendance and employee report hubs.</p>
+        <p class="text-sm text-slate-500">Attendance, employee, and payroll report hubs.</p>
     </div>
 
     <div class="grid grid-cols-1 gap-3 md:grid-cols-2">

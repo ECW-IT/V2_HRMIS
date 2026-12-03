@@ -29,6 +29,15 @@ final class ReportsNav
             ];
         }
 
+        if (auth()->user()?->can('payroll.view')) {
+            $items[] = [
+                'icon' => '💰',
+                'label' => 'Payroll reports',
+                'route' => route('reports.payroll'),
+                'active' => $active === 'payroll',
+            ];
+        }
+
         return $items;
     }
 }
