@@ -36,19 +36,18 @@ class LoansScreenTest extends TestCase
         $employment = $this->hired('2026-01-01', $company);
 
         Livewire::test(LoansIndex::class)
-            ->assertSet('filterStatus', 'ACTIVE')
+            ->assertSet('filterStatus', 'OPEN')
             ->call('openCreate')
             ->set('employmentId', (string) $employment->id)
             ->set('loan_type_code', 'STAFF')
             ->set('amount', '10000.00')
             ->set('instalments', '3')
-            ->set('first_month', now()->addMonth()->startOfMonth()->toDateString())
+            ->set('first_month', now()->addMonth()->format('Y-m'))
             ->call('save')
             ->assertHasNoErrors()
             ->assertSet('showForm', false)
             ->assertSee('Emp no')
             ->assertSee('Pending amount')
-            ->set('filterStatus', '')
             ->assertSee('10000.00');
 
         $loan = Loan::query()->where('employment_id', $employment->id)->where('amount', '10000.00')->first();
@@ -63,6 +62,6 @@ class LoansScreenTest extends TestCase
         Excel::fake();
         Livewire::test(LoansIndex::class)
             ->call('downloadExcel');
-        Excel::assertDownloaded('loans-active.xlsx', fn ($export) => $export instanceof LoansExport);
+        Excel::assertDownloaded('loans-open.xlsx', fn ($export) => $export instanceof LoansExport);
     }
 }

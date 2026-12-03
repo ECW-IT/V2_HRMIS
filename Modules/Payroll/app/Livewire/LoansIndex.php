@@ -4,6 +4,7 @@ namespace Modules\Payroll\Livewire;
 
 use App\Exceptions\Domain\DomainException;
 use App\Support\Company\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\Storage;
@@ -48,7 +49,7 @@ class LoansIndex extends Component
 
     public string $filterEmployee = '';
 
-    public string $filterStatus = 'ACTIVE';
+    public string $filterStatus = 'OPEN';
 
     public string $employmentId = '';
 
@@ -132,7 +133,7 @@ class LoansIndex extends Component
         $this->loan_type_code = (string) ($loan->loanType?->code ?? '');
         $this->amount = (string) $loan->amount;
         $this->instalments = (string) $loan->instalments;
-        $this->first_month = $loan->first_month?->toDateString() ?? '';
+        $this->first_month = $this->toMonthInput($loan->first_month?->toDateString());
         $this->reason = (string) ($loan->reason ?? '');
         $this->formError = null;
         $this->showForm = true;
@@ -154,7 +155,7 @@ class LoansIndex extends Component
             'loan_type_code' => ['required', 'string'],
             'amount' => ['required', 'string'],
             'instalments' => ['required', 'integer', 'min:1', 'max:60'],
-            'first_month' => ['required', 'date'],
+            'first_month' => ['required', 'date_format:Y-m'],
             'reason' => ['nullable', 'string'],
         ];
 
@@ -163,6 +164,7 @@ class LoansIndex extends Component
         }
 
         $this->validate($rules);
+        $firstMonth = $this->fromMonthInput($this->first_month);
 
         try {
             if ($this->editingLoanId !== null) {
@@ -170,7 +172,7 @@ class LoansIndex extends Component
                     'loan_type_code' => $this->loan_type_code,
                     'amount' => $this->amount,
                     'instalments' => (int) $this->instalments,
-                    'first_month' => $this->first_month,
+                    'first_month' => $firstMonth,
                     'reason' => $this->reason !== '' ? $this->reason : null,
                 ], auth()->user());
             } else {
@@ -178,7 +180,7 @@ class LoansIndex extends Component
                     'loan_type_code' => $this->loan_type_code,
                     'amount' => $this->amount,
                     'instalments' => (int) $this->instalments,
-                    'first_month' => $this->first_month,
+                    'first_month' => $firstMonth,
                     'reason' => $this->reason !== '' ? $this->reason : null,
                 ], auth()->user());
             }
@@ -297,7 +299,7 @@ class LoansIndex extends Component
         $this->breakInstalmentIds = $due->pluck('id')->map(fn ($id) => (string) $id)->all();
         $this->breakAmount = number_format((float) $due->sum('amount'), 2, '.', '');
         $this->breakInstalments = (string) max(1, $due->count());
-        $this->breakFirstMonth = now(config('app.timezone'))->startOfMonth()->toDateString();
+        $this->breakFirstMonth = now(config('app.timezone'))->format('Y-m');
         $this->breakLoanTypeCode = (string) ($loan->loanType?->code ?? '');
         $this->breakReason = '';
         $this->formError = null;
@@ -340,7 +342,7 @@ class LoansIndex extends Component
             'breakLoanId' => ['required', 'integer'],
             'breakAmount' => ['required', 'string'],
             'breakInstalments' => ['required', 'integer', 'min:1', 'max:60'],
-            'breakFirstMonth' => ['required', 'date'],
+            'breakFirstMonth' => ['required', 'date_format:Y-m'],
             'breakLoanTypeCode' => ['required', 'string'],
             'breakInstalmentIds' => ['required', 'array', 'min:1'],
             'breakReason' => ['nullable', 'string'],
@@ -350,7 +352,7 @@ class LoansIndex extends Component
             $loans->breakLoan(Loan::query()->findOrFail((int) $this->breakLoanId), [
                 'amount' => $this->breakAmount,
                 'instalments' => (int) $this->breakInstalments,
-                'first_month' => $this->breakFirstMonth,
+                'first_month' => $this->fromMonthInput($this->breakFirstMonth),
                 'loan_type_code' => $this->breakLoanTypeCode,
                 'instalment_ids' => array_map('intval', $this->breakInstalmentIds),
                 'reason' => $this->breakReason !== '' ? $this->breakReason : null,
@@ -396,7 +398,7 @@ class LoansIndex extends Component
         $this->combineInstalmentIds = $dueRows->pluck('id')->map(fn ($id) => (string) $id)->all();
         $this->combineAmount = number_format((float) $dueRows->sum('amount'), 2, '.', '');
         $this->combineInstalments = (string) max(1, $dueRows->count());
-        $this->combineFirstMonth = now(config('app.timezone'))->startOfMonth()->toDateString();
+        $this->combineFirstMonth = now(config('app.timezone'))->format('Y-m');
         $this->combineLoanTypeCode = (string) ($loan->loanType?->code ?? '');
         $this->combineReference = '';
         $this->combineReason = '';
@@ -445,7 +447,7 @@ class LoansIndex extends Component
             'combineEmploymentId' => ['required', 'integer'],
             'combineAmount' => ['required', 'string'],
             'combineInstalments' => ['required', 'integer', 'min:1', 'max:60'],
-            'combineFirstMonth' => ['required', 'date'],
+            'combineFirstMonth' => ['required', 'date_format:Y-m'],
             'combineLoanTypeCode' => ['required', 'string'],
             'combineInstalmentIds' => ['required', 'array', 'min:2'],
             'combineReference' => ['nullable', 'string', 'max:50'],
@@ -464,7 +466,7 @@ class LoansIndex extends Component
                 [
                     'amount' => $this->combineAmount,
                     'instalments' => (int) $this->combineInstalments,
-                    'first_month' => $this->combineFirstMonth,
+                    'first_month' => $this->fromMonthInput($this->combineFirstMonth),
                     'loan_type_code' => $this->combineLoanTypeCode,
                     'instalment_ids' => array_map('intval', $this->combineInstalmentIds),
                     'reason' => $this->combineReason !== '' ? $this->combineReason : null,
@@ -529,7 +531,12 @@ class LoansIndex extends Component
                         ->orWhereHas('person', fn (Builder $pq) => $pq->where('name_with_initials', 'like', $term));
                 });
             })
+            ->when($this->filterStatus === 'OPEN', fn (Builder $q) => $q->whereIn('loans.status', [
+                LoanStatus::ACTIVE->value,
+                LoanStatus::PENDING->value,
+            ]))
             ->when($this->filterStatus === 'ACTIVE', fn (Builder $q) => $q->where('loans.status', LoanStatus::ACTIVE->value))
+            ->when($this->filterStatus === 'PENDING', fn (Builder $q) => $q->where('loans.status', LoanStatus::PENDING->value))
             ->when($this->filterStatus === 'SETTLED', fn (Builder $q) => $q->where('loans.status', LoanStatus::SETTLED->value))
             ->orderByDesc('loans.id')
             ->limit(200)
@@ -631,5 +638,19 @@ class LoansIndex extends Component
             'title' => 'Loans',
             'moduleNav' => PayrollNav::items('loans'),
         ]);
+    }
+
+    private function toMonthInput(?string $date): string
+    {
+        if ($date === null || $date === '') {
+            return '';
+        }
+
+        return CarbonImmutable::parse($date)->format('Y-m');
+    }
+
+    private function fromMonthInput(string $month): string
+    {
+        return CarbonImmutable::createFromFormat('Y-m', $month)->startOfMonth()->toDateString();
     }
 }

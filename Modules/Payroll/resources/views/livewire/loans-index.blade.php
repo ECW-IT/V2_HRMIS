@@ -27,7 +27,9 @@
         <div>
             <label class="mb-1 block text-xs font-medium text-gray-600">Status</label>
             <select wire:model.live="filterStatus" class="w-full rounded border px-2 py-1.5 text-sm">
+                <option value="OPEN">Active and pending</option>
                 <option value="ACTIVE">Active</option>
+                <option value="PENDING">Pending</option>
                 <option value="SETTLED">Settled</option>
                 <option value="">All</option>
             </select>
@@ -214,7 +216,7 @@
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-600">First month</label>
-                        <input type="date" wire:model="breakFirstMonth" class="w-full rounded border px-2 py-1.5 text-sm">
+                        <input type="month" wire:model="breakFirstMonth" class="w-full rounded border px-2 py-1.5 text-sm">
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-600">Amount</label>
@@ -291,7 +293,7 @@
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-600">First month</label>
-                        <input type="date" wire:model="combineFirstMonth" class="w-full rounded border px-2 py-1.5 text-sm">
+                        <input type="month" wire:model="combineFirstMonth" class="w-full rounded border px-2 py-1.5 text-sm">
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-600">Amount total</label>
@@ -369,7 +371,7 @@
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-600">First month</label>
-                        <input type="date" wire:model="first_month" class="w-full rounded border px-3 py-2 text-sm">
+                        <input type="month" wire:model="first_month" class="w-full rounded border px-3 py-2 text-sm">
                         @error('first_month') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
