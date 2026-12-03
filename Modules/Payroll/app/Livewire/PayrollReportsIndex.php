@@ -354,7 +354,7 @@ class PayrollReportsIndex extends Component
             : null;
 
         $query = PayRunEmployee::query()
-            ->with(['payRun.payPeriod', 'designation', 'orgUnit', 'lines'])
+            ->with(['payRun.payPeriod', 'designation', 'orgUnit', 'lines', 'employment'])
             ->where('status', PayRunEmployeeStatus::OK)
             ->whereHas('payRun', function ($q) use ($user, $fromKey, $toKey): void {
                 $q->whereIn('status', [
@@ -428,12 +428,15 @@ class PayrollReportsIndex extends Component
         if ($employmentId !== null) {
             $latest = $employees->last();
             if ($latest !== null) {
+                $employment = $latest->employment;
                 $details = [
                     'employee_no' => (string) $latest->employee_no,
                     'name' => (string) $latest->name,
                     'designation' => (string) ($latest->designation?->name ?? '—'),
                     'org_unit' => (string) ($latest->orgUnit?->name ?? '—'),
                     'epf_no' => (string) ($latest->epf_no ?: '—'),
+                    'hire_date' => $employment?->hire_date?->toDateString() ?? '—',
+                    'appointment_date' => ($employment?->appointment_date ?? $employment?->hire_date)?->toDateString() ?? '—',
                     'basic_salary' => $access->money((string) $latest->basic_salary),
                     'payment' => $latest->is_cash ? 'Cash' : 'Bank',
                     'months_shown' => (string) $employees->count(),

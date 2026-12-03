@@ -90,6 +90,8 @@
                 'designation' => 'Designation',
                 'org_unit' => 'Org unit',
                 'epf_no' => 'EPF no.',
+                'hire_date' => 'Hire date',
+                'appointment_date' => 'Date of appointment',
                 'basic_salary' => 'Basic salary',
                 'payment' => 'Payment',
                 'months_shown' => 'Months shown',

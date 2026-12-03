@@ -6,8 +6,10 @@ use Database\Seeders\ApprovalDefinitionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Modules\Attendance\Exceptions\AttendanceNotActive;
 use Modules\Attendance\Models\BiometricEnrolment;
 use Modules\Attendance\Services\EnrolmentService;
+use Modules\Attendance\Services\ManualTimecardService;
 use Modules\CoreHr\Database\Seeders\RegionSeeder;
 use Modules\CoreHr\Database\Seeders\RelationshipSeeder;
 use Modules\CoreHr\Livewire\EmployeeProfile;
@@ -127,6 +129,66 @@ class ModuleActiveFlagsTest extends TestCase
 
         $this->assertNull(app(EnrolmentService::class)->resolve('NIT', 42, $e->hire_date->toDateString().' 08:00:00'));
         $this->assertNotNull(BiometricEnrolment::query()->where('employment_id', $e->id)->whereNotNull('valid_to')->first());
+        $this->assertSame($e->hire_date->toDateString(), $e->fresh()->attendance_inactive_from?->toDateString());
+    }
+
+    public function test_attendance_off_from_effective_date_blocks_later_days_only(): void
+    {
+        $c = $this->company();
+        $e = $this->hired('2026-01-01', $c, ['attendance_active' => true]);
+        app(EnrolmentService::class)->enrol($e, 'NIT', 42, '2026-01-01');
+        app(EmploymentService::class)->updateModuleFlags($e, ['attendance_active' => false], '2026-06-01');
+
+        $e->refresh();
+        $this->assertFalse($e->attendance_active);
+        $this->assertSame('2026-06-01', $e->attendance_inactive_from?->toDateString());
+        $this->assertTrue($e->isAttendanceActiveOn('2026-05-31'));
+        $this->assertFalse($e->isAttendanceActiveOn('2026-06-01'));
+
+        $this->assertSame(
+            (int) $e->id,
+            app(EnrolmentService::class)->resolve('NIT', 42, '2026-05-31 08:00:00'),
+        );
+        $this->assertNull(app(EnrolmentService::class)->resolve('NIT', 42, '2026-06-01 08:00:00'));
+    }
+
+    public function test_manual_timecard_blocked_when_attendance_inactive_on_date(): void
+    {
+        $c = $this->company();
+        $e = $this->hired('2026-01-01', $c, ['attendance_active' => true]);
+        app(EmploymentService::class)->updateModuleFlags($e, ['attendance_active' => false], '2026-06-01');
+
+        $this->expectException(AttendanceNotActive::class);
+        $this->expectExceptionMessage('Attendance is not active for this employee on this date.');
+
+        app(ManualTimecardService::class)->create($e->employee_no, [
+            'work_date' => '2026-06-15',
+            'day_type' => 'WORK',
+            'day_value' => '1.00',
+            'first_in' => null,
+            'last_out' => null,
+            'punch_count' => 0,
+            'late_in_minutes' => 0,
+            'early_out_minutes' => 0,
+            'ot_morning_minutes' => 0,
+            'ot_evening_minutes' => 0,
+            'short_leave' => false,
+            'is_holiday' => false,
+            'exception' => null,
+        ]);
+    }
+
+    public function test_turning_attendance_off_requires_effective_date(): void
+    {
+        $c = $this->company();
+        $e = $this->hired(c: $c);
+        $this->loginAs('hr-manager', $c);
+
+        Livewire::test(Summary::class, ['employment' => $e])
+            ->set('attendanceActive', false)
+            ->set('attendanceInactiveFrom', '')
+            ->call('saveModuleFlags')
+            ->assertHasErrors(['attendanceInactiveFrom']);
     }
 
     public function test_profile_can_update_attendance_and_payroll_flags(): void
@@ -137,6 +199,7 @@ class ModuleActiveFlagsTest extends TestCase
 
         Livewire::test(Summary::class, ['employment' => $e])
             ->set('attendanceActive', false)
+            ->set('attendanceInactiveFrom', $e->hire_date->toDateString())
             ->set('payrollActive', false)
             ->call('saveModuleFlags')
             ->assertHasNoErrors()
@@ -152,6 +215,7 @@ class ModuleActiveFlagsTest extends TestCase
         $e->refresh();
         $this->assertTrue($e->hrmis_active);
         $this->assertFalse($e->attendance_active);
+        $this->assertSame($e->hire_date->toDateString(), $e->attendance_inactive_from?->toDateString());
         $this->assertFalse($e->payroll_active);
     }
 
@@ -172,6 +236,7 @@ class ModuleActiveFlagsTest extends TestCase
 
         Livewire::test(Summary::class, ['employment' => $e])
             ->set('attendanceActive', false)
+            ->set('attendanceInactiveFrom', $e->hire_date->toDateString())
             ->call('saveModuleFlags')
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
@@ -185,6 +250,7 @@ class ModuleActiveFlagsTest extends TestCase
         $e->refresh();
         $this->assertTrue($e->hrmis_active);
         $this->assertFalse($e->attendance_active);
+        $this->assertSame($e->hire_date->toDateString(), $e->attendance_inactive_from?->toDateString());
     }
 
     public function test_turning_hrmis_off_from_edit_step_opens_exit_immediately(): void

@@ -139,16 +139,12 @@ final class EnrolmentService
         }
 
         $employmentIds = $enrolments->pluck('employment_id')->unique()->values()->all();
-        $activeIds = [];
-        if ($employmentIds !== []) {
-            $activeIds = Employment::query()
+        $employments = $employmentIds === []
+            ? collect()
+            : Employment::query()
                 ->whereIn('id', $employmentIds)
-                ->where('attendance_active', true)
-                ->pluck('id')
-                ->map(fn ($id) => (int) $id)
-                ->flip()
-                ->all();
-        }
+                ->get(['id', 'attendance_active', 'attendance_inactive_from'])
+                ->keyBy(fn (Employment $employment) => (int) $employment->id);
 
         foreach ($results as $key => $_) {
             [$uid, $day] = explode('|', $key, 2);
@@ -159,7 +155,8 @@ final class EnrolmentService
                 $to = $enrolment->valid_to?->toDateString();
                 if ($from <= $day && ($to === null || $to >= $day)) {
                     $employmentId = (int) $enrolment->employment_id;
-                    if (isset($activeIds[$employmentId])) {
+                    $employment = $employments->get($employmentId);
+                    if ($employment !== null && $employment->isAttendanceActiveOn($day)) {
                         $results[$key] = $employmentId;
                     }
                     break;

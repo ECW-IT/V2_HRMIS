@@ -16,6 +16,7 @@ use Modules\CoreHr\Livewire\Concerns\LoadsAssignmentOptions;
 use Modules\CoreHr\Livewire\Concerns\RejectsResignedMutations;
 use Modules\CoreHr\Livewire\Concerns\SubmitsEmploymentRequests;
 use Modules\CoreHr\Models\Employment;
+use Modules\CoreHr\Services\EmploymentService;
 use Modules\CoreHr\Support\AssignmentLookup;
 use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Models\StaffWorkCategory;
@@ -29,6 +30,10 @@ class EditEmploymentStep extends Component
     public Employment $employment;
 
     public string $type = '';
+
+    public string $appointmentDate = '';
+
+    public string $appointmentMessage = '';
 
     public string|int|null $employeeCategoryId = null;
 
@@ -51,6 +56,8 @@ class EditEmploymentStep extends Component
     public bool $hrmisActive = true;
 
     public bool $attendanceActive = true;
+
+    public string $attendanceInactiveFrom = '';
 
     public bool $payrollActive = true;
 
@@ -94,10 +101,13 @@ class EditEmploymentStep extends Component
         $this->flashOnParent = false;
         $this->employment = $employment;
         $this->type = $employment->type->value;
+        $this->appointmentDate = ($employment->appointment_date ?? $employment->hire_date)->toDateString();
         $this->employeeCategoryId = $employment->employee_category_id;
         $this->staffWorkCategoryId = $employment->staff_work_category_id;
         $this->hrmisActive = (bool) $employment->hrmis_active;
         $this->attendanceActive = (bool) $employment->attendance_active;
+        $this->attendanceInactiveFrom = $employment->attendance_inactive_from?->toDateString()
+            ?? CarbonImmutable::now(config('app.timezone'))->toDateString();
         $this->payrollActive = (bool) $employment->payroll_active;
 
         $today = CarbonImmutable::now(config('app.timezone'))->toDateString();
@@ -137,6 +147,25 @@ class EditEmploymentStep extends Component
         $this->orgUnitId = $assignment?->org_unit_id;
         $this->designationId = $assignment?->designation_id;
         $this->locationId = $assignment?->location_id;
+    }
+
+    public function saveAppointmentDate(EmploymentService $employments): void
+    {
+        $this->authorize('employee.update');
+        $this->ensureNotResigned();
+        $this->appointmentMessage = '';
+
+        $this->validate([
+            'appointmentDate' => ['required', 'date_format:Y-m-d'],
+        ]);
+
+        try {
+            $this->employment = $employments->updateAppointmentDate($this->employment, $this->appointmentDate);
+            $this->appointmentDate = $this->employment->appointment_date->toDateString();
+            $this->appointmentMessage = 'Date of appointment updated.';
+        } catch (DomainException $e) {
+            $this->appointmentMessage = $e->getMessage();
+        }
     }
 
     public function saveClassification(): void
@@ -268,14 +297,35 @@ class EditEmploymentStep extends Component
         $this->dispatch('open-exit-action');
     }
 
+    public function updatedAttendanceActive(bool $value): void
+    {
+        if (! $value && $this->attendanceInactiveFrom === '') {
+            $this->attendanceInactiveFrom = CarbonImmutable::now(config('app.timezone'))->toDateString();
+        }
+    }
+
     public function saveModuleFlags(): void
     {
         $this->authorize('employee.update');
 
-        $this->validate([
+        $turningAttendanceOff = (bool) $this->employment->attendance_active && ! $this->attendanceActive;
+
+        $rules = [
             'hrmisActive' => ['boolean'],
             'attendanceActive' => ['boolean'],
             'payrollActive' => ['boolean'],
+        ];
+        if ($turningAttendanceOff) {
+            $rules['attendanceInactiveFrom'] = [
+                'required',
+                'date_format:Y-m-d',
+                'after_or_equal:'.$this->employment->hire_date->toDateString(),
+            ];
+        }
+
+        $this->validate($rules, [
+            'attendanceInactiveFrom.required' => 'Select the effective date when turning attendance off.',
+            'attendanceInactiveFrom.after_or_equal' => 'The effective date cannot be before the hire date.',
         ]);
 
         if ($this->employment->isResigned()) {
@@ -296,7 +346,7 @@ class EditEmploymentStep extends Component
             $this->submitModuleFlags([
                 'attendance_active' => $this->attendanceActive,
                 'payroll_active' => $this->payrollActive,
-            ]);
+            ], $turningAttendanceOff ? $this->attendanceInactiveFrom : null);
             $this->moduleFlagsMessage = 'Complete the exit form to deactivate HRMIS.';
             $this->dispatch('open-exit-action');
 
@@ -307,11 +357,11 @@ class EditEmploymentStep extends Component
             'hrmis_active' => $this->hrmisActive,
             'attendance_active' => $this->attendanceActive,
             'payroll_active' => $this->payrollActive,
-        ]);
+        ], $turningAttendanceOff ? $this->attendanceInactiveFrom : null);
     }
 
     /** @param  array<string, bool>  $flags */
-    private function submitModuleFlags(array $flags): void
+    private function submitModuleFlags(array $flags, ?string $on = null): void
     {
         $changed = [];
         foreach ($flags as $field => $value) {
@@ -326,7 +376,12 @@ class EditEmploymentStep extends Component
             return;
         }
 
-        if ($this->submitRequest('UPDATE_MODULE_FLAGS', ['flags' => $changed])) {
+        $payload = ['flags' => $changed];
+        if ($on !== null && $on !== '') {
+            $payload['on'] = $on;
+        }
+
+        if ($this->submitRequest('UPDATE_MODULE_FLAGS', $payload)) {
             $this->moduleFlagsMessage = $this->message;
         }
     }

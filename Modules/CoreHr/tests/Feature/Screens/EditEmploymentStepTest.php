@@ -130,6 +130,25 @@ class EditEmploymentStepTest extends TestCase
             ->assertSee('2026-01-01');
     }
 
+    public function test_date_of_appointment_can_be_edited_without_changing_hire_date(): void
+    {
+        $company = $this->company();
+        $employment = $this->hired('2026-01-01', $company);
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
+            ->assertSet('appointmentDate', '2026-01-01')
+            ->set('appointmentDate', '2026-02-15')
+            ->call('saveAppointmentDate')
+            ->assertHasNoErrors()
+            ->assertSee('Date of appointment updated.');
+
+        $employment->refresh();
+        $this->assertSame('2026-01-01', $employment->hire_date->toDateString());
+        $this->assertSame('2026-02-15', $employment->appointment_date->toDateString());
+    }
+
     public function test_ot_mode_can_be_updated_without_changing_shift(): void
     {
         $company = $this->company();

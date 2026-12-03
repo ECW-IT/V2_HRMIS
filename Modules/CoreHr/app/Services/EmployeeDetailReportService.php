@@ -29,6 +29,7 @@ final class EmployeeDetailReportService
         'nic',
         'status',
         'hire_date',
+        'appointment_date',
     ];
 
     /**
@@ -197,6 +198,7 @@ final class EmployeeDetailReportService
             'type' => 'Employment type',
             'status' => 'Status',
             'hire_date' => 'Hire date',
+            'appointment_date' => 'Date of appointment',
             'confirmation_due_date' => 'Confirmation due',
             'confirmed_on' => 'Confirmed on',
             'epf_liable' => 'EPF liable',
@@ -567,6 +569,7 @@ final class EmployeeDetailReportService
                 ? $employment->status->value
                 : (string) $employment->status,
             'hire_date' => $employment->hire_date?->toDateString(),
+            'appointment_date' => ($employment->appointment_date ?? $employment->hire_date)?->toDateString(),
             'confirmation_due_date' => $employment->confirmation_due_date?->toDateString(),
             'confirmed_on' => $employment->confirmed_on?->toDateString(),
             'epf_liable' => $this->boolLabel($employment->epf_liable),

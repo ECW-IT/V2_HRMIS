@@ -29,6 +29,8 @@ class Summary extends Component
 
     public bool $attendanceActive = true;
 
+    public string $attendanceInactiveFrom = '';
+
     public bool $payrollActive = true;
 
     public string $moduleFlagsMessage = '';
@@ -40,7 +42,16 @@ class Summary extends Component
         $this->staffWorkCategoryId = $employment->staff_work_category_id;
         $this->hrmisActive = (bool) $employment->hrmis_active;
         $this->attendanceActive = (bool) $employment->attendance_active;
+        $this->attendanceInactiveFrom = $employment->attendance_inactive_from?->toDateString()
+            ?? CarbonImmutable::now(config('app.timezone'))->toDateString();
         $this->payrollActive = (bool) $employment->payroll_active;
+    }
+
+    public function updatedAttendanceActive(bool $value): void
+    {
+        if (! $value && $this->attendanceInactiveFrom === '') {
+            $this->attendanceInactiveFrom = CarbonImmutable::now(config('app.timezone'))->toDateString();
+        }
     }
 
     public function updatedHrmisActive(bool $value): void
@@ -93,10 +104,24 @@ class Summary extends Component
     {
         $this->authorize('employee.update');
 
-        $this->validate([
+        $turningAttendanceOff = (bool) $this->employment->attendance_active && ! $this->attendanceActive;
+
+        $rules = [
             'hrmisActive' => ['boolean'],
             'attendanceActive' => ['boolean'],
             'payrollActive' => ['boolean'],
+        ];
+        if ($turningAttendanceOff) {
+            $rules['attendanceInactiveFrom'] = [
+                'required',
+                'date_format:Y-m-d',
+                'after_or_equal:'.$this->employment->hire_date->toDateString(),
+            ];
+        }
+
+        $this->validate($rules, [
+            'attendanceInactiveFrom.required' => 'Select the effective date when turning attendance off.',
+            'attendanceInactiveFrom.after_or_equal' => 'The effective date cannot be before the hire date.',
         ]);
 
         if ($this->employment->isResigned()) {
@@ -117,7 +142,7 @@ class Summary extends Component
             $this->submitModuleFlags([
                 'attendance_active' => $this->attendanceActive,
                 'payroll_active' => $this->payrollActive,
-            ]);
+            ], $turningAttendanceOff ? $this->attendanceInactiveFrom : null);
             $this->moduleFlagsMessage = 'Complete the exit form to deactivate HRMIS.';
             $this->dispatch('open-exit-action');
 
@@ -128,11 +153,11 @@ class Summary extends Component
             'hrmis_active' => $this->hrmisActive,
             'attendance_active' => $this->attendanceActive,
             'payroll_active' => $this->payrollActive,
-        ]);
+        ], $turningAttendanceOff ? $this->attendanceInactiveFrom : null);
     }
 
     /** @param  array<string, bool>  $flags */
-    private function submitModuleFlags(array $flags): void
+    private function submitModuleFlags(array $flags, ?string $on = null): void
     {
         $changed = [];
         foreach ($flags as $field => $value) {
@@ -147,7 +172,12 @@ class Summary extends Component
             return;
         }
 
-        if ($this->submitRequest('UPDATE_MODULE_FLAGS', ['flags' => $changed])) {
+        $payload = ['flags' => $changed];
+        if ($on !== null && $on !== '') {
+            $payload['on'] = $on;
+        }
+
+        if ($this->submitRequest('UPDATE_MODULE_FLAGS', $payload)) {
             $this->moduleFlagsMessage = $this->message;
         }
     }

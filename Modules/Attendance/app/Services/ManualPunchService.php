@@ -5,11 +5,13 @@ namespace Modules\Attendance\Services;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Modules\Attendance\Enums\PunchResolution;
+use Modules\Attendance\Exceptions\AttendanceNotActive;
 use Modules\Attendance\Exceptions\InvalidPunch;
 use Modules\Attendance\Jobs\RecomputeTimecards;
 use Modules\Attendance\Models\Device;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Timecards\WorkDate;
+use Modules\CoreHr\Models\Employment;
 use Modules\Leave\Services\LeaveService;
 
 final class ManualPunchService
@@ -21,6 +23,8 @@ final class ManualPunchService
 
     public function create(Device $device, int $deviceUserId, string $punchedAt, ?int $verifyMode, ?int $state): void
     {
+        $this->assertResolvedEmploymentActive($device, $deviceUserId, $punchedAt);
+
         $result = $this->ingest->ingest($device, [[
             'device_user_id' => $deviceUserId,
             'punched_at' => $punchedAt,
@@ -56,6 +60,7 @@ final class ManualPunchService
         }
 
         $employmentId = $this->enrolments->resolve($device->device_group, $deviceUserId, $punchedAt);
+        $this->assertEmploymentActiveOn($employmentId, $punchedAt);
 
         $punch->allowManualChange = true;
         $punch->device_id = $device->id;
@@ -109,6 +114,29 @@ final class ManualPunchService
 
         if ($pairs !== []) {
             RecomputeTimecards::dispatch(array_values($pairs));
+        }
+    }
+
+    private function assertResolvedEmploymentActive(Device $device, int $deviceUserId, string $punchedAt): void
+    {
+        $employmentId = $this->enrolments->resolve($device->device_group, $deviceUserId, $punchedAt);
+        $this->assertEmploymentActiveOn($employmentId, $punchedAt);
+    }
+
+    private function assertEmploymentActiveOn(?int $employmentId, string $punchedAt): void
+    {
+        if ($employmentId === null) {
+            return;
+        }
+
+        $employment = Employment::query()->find($employmentId);
+        if ($employment === null) {
+            return;
+        }
+
+        $day = WorkDate::of(CarbonImmutable::parse($punchedAt, config('app.timezone')));
+        if (! $employment->isAttendanceActiveOn($day)) {
+            throw new AttendanceNotActive('Attendance is not active for this employee on this date.');
         }
     }
 }

@@ -46,8 +46,10 @@
                     {{ $employment->staffWorkCategory?->name ?? '—' }}
                 @endcan
             </dd>
-            <dt class="text-xs text-gray-500">Hire date</dt>
+            <dt class="text-xs text-gray-500">Hire date / join date</dt>
             <dd class="col-span-2 text-gray-700">{{ $employment->hire_date->format('Y-m-d') }}</dd>
+            <dt class="text-xs text-gray-500">Date of appointment</dt>
+            <dd class="col-span-2 text-gray-700">{{ ($employment->appointment_date ?? $employment->hire_date)->format('Y-m-d') }}</dd>
             @if($employment->confirmed_on)
                 <dt class="text-xs text-gray-500">Made permanent on</dt>
                 <dd class="col-span-2 text-gray-700">{{ $employment->confirmed_on->format('Y-m-d') }}</dd>
@@ -71,19 +73,31 @@
                             <input type="checkbox" wire:model.live="hrmisActive" class="rounded border" @disabled($employment->isResigned()) /> HRMIS active
                         </label>
                         <label class="flex items-center gap-1.5 text-sm">
-                            <input type="checkbox" wire:model="attendanceActive" class="rounded border" @disabled($employment->isResigned()) /> Attendance active
+                            <input type="checkbox" wire:model.live="attendanceActive" class="rounded border" @disabled($employment->isResigned()) /> Attendance active
                         </label>
                         <label class="flex items-center gap-1.5 text-sm">
                             <input type="checkbox" wire:model="payrollActive" class="rounded border" /> Payroll active
                         </label>
                         <button type="button" wire:click="saveModuleFlags" class="text-xs text-[var(--color-erp-accent)] hover:underline">Save</button>
                     </div>
+                    @if (! $attendanceActive && ! $employment->isResigned())
+                        <div class="mt-2 flex flex-wrap items-center gap-2">
+                            <label class="text-xs text-gray-600">Attendance off from <span class="text-red-500">*</span></label>
+                            <input type="date" wire:model="attendanceInactiveFrom" class="rounded border px-2 py-1 text-xs">
+                        </div>
+                        @error('attendanceInactiveFrom') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                    @elseif (! $employment->attendance_active && $employment->attendance_inactive_from)
+                        <p class="mt-1 text-xs text-gray-600">Attendance off from {{ $employment->attendance_inactive_from->format('Y-m-d') }}</p>
+                    @endif
                     @if ($moduleFlagsMessage !== '')
                         <p class="mt-1 text-xs text-emerald-600">{{ $moduleFlagsMessage }}</p>
                     @endif
                 @else
                     HRMIS {{ $employment->hrmis_active ? 'on' : 'off' }}
                     · Attendance {{ $employment->attendance_active ? 'on' : 'off' }}
+                    @if (! $employment->attendance_active && $employment->attendance_inactive_from)
+                        (from {{ $employment->attendance_inactive_from->format('Y-m-d') }})
+                    @endif
                     · Payroll {{ $employment->payroll_active ? 'on' : 'off' }}
                 @endcan
             </dd>

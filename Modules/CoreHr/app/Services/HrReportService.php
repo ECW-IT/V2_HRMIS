@@ -123,6 +123,7 @@ final class HrReportService
             ['NIC', $e->person->nic],
             ['Status', $e->status instanceof EmploymentStatus ? $e->status->value : (string) $e->status],
             ['Hire date', $e->hire_date?->toDateString()],
+            ['Date of appointment', ($e->appointment_date ?? $e->hire_date)?->toDateString()],
             ['Type', $e->type?->value ?? (string) $e->type],
             ['Employee category', $e->employeeCategory?->name],
             ['Designation', $assignment?->designation?->name],
@@ -193,6 +194,7 @@ final class HrReportService
                 $e->employee_no,
                 $e->person->name_with_initials,
                 $e->hire_date?->toDateString(),
+                ($e->appointment_date ?? $e->hire_date)?->toDateString(),
                 $e->exit_date?->toDateString(),
                 $e->exit_reason?->value,
             ])
@@ -200,7 +202,7 @@ final class HrReportService
 
         return [
             'title' => self::TYPES['resigned'],
-            'headings' => ['Employee no.', 'Name', 'Hire date', 'Exit date', 'Reason'],
+            'headings' => ['Employee no.', 'Name', 'Hire date', 'Date of appointment', 'Exit date', 'Reason'],
             'rows' => $rows,
         ];
     }
@@ -221,6 +223,7 @@ final class HrReportService
                 $e->employee_no,
                 $e->person->name_with_initials,
                 $e->hire_date?->toDateString(),
+                ($e->appointment_date ?? $e->hire_date)?->toDateString(),
                 $e->type?->value ?? (string) $e->type,
                 $e->status instanceof EmploymentStatus ? $e->status->value : (string) $e->status,
             ])
@@ -228,7 +231,7 @@ final class HrReportService
 
         return [
             'title' => self::TYPES['recruitment'],
-            'headings' => ['Employee no.', 'Name', 'Hire date', 'Type', 'Status'],
+            'headings' => ['Employee no.', 'Name', 'Hire date', 'Date of appointment', 'Type', 'Status'],
             'rows' => $rows,
         ];
     }

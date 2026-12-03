@@ -3,6 +3,7 @@
 namespace Modules\Attendance\Services;
 
 use Carbon\CarbonImmutable;
+use Modules\Attendance\Exceptions\AttendanceNotActive;
 use Modules\Attendance\Exceptions\InvalidPunch;
 use Modules\Attendance\Exceptions\TimecardLocked;
 use Modules\Attendance\Models\BiometricEnrolment;
@@ -174,9 +175,18 @@ final class MonthPunchService
 
             foreach ($row['days'] as $day) {
                 try {
+                    if (! $employment->isAttendanceActiveOn($day['date'])) {
+                        $inChanged = $this->normalize((string) ($day['in'] ?? '')) !== $this->normalize((string) ($day['in_original'] ?? ''));
+                        $outChanged = $this->normalize((string) ($day['out'] ?? '')) !== $this->normalize((string) ($day['out_original'] ?? ''));
+                        if ($inChanged || $outChanged) {
+                            throw new AttendanceNotActive('Attendance is not active for this employee on this date.');
+                        }
+
+                        continue;
+                    }
                     $this->applySlot($placed['device'], $placed['device_user_id'], $day['date'], $day['in_id'], $day['in_original'], (string) ($day['in'] ?? ''));
                     $this->applySlot($placed['device'], $placed['device_user_id'], $day['date'], $day['out_id'], $day['out_original'], (string) ($day['out'] ?? ''));
-                } catch (InvalidPunch $e) {
+                } catch (InvalidPunch|AttendanceNotActive $e) {
                     $problems[] = $row['employee_no'].' '.$day['date'].': '.$e->getMessage();
                 }
             }

@@ -209,6 +209,17 @@ final class EmploymentService
         });
     }
 
+    public function updateAppointmentDate(Employment $e, \DateTimeInterface|string $appointmentDate): Employment
+    {
+        $date = $this->dateString($appointmentDate);
+
+        return DB::transaction(function () use ($e, $date) {
+            $e->update(['appointment_date' => $date]);
+
+            return $e->fresh();
+        });
+    }
+
     /** @param  array{hrmis_active?: bool, attendance_active?: bool, payroll_active?: bool}  $flags */
     public function updateModuleFlags(Employment $e, array $flags, \DateTimeInterface|string|null $on = null): Employment
     {
@@ -218,17 +229,35 @@ final class EmploymentService
             $attendance = array_key_exists('attendance_active', $flags) ? (bool) $flags['attendance_active'] : (bool) $e->attendance_active;
             $payroll = array_key_exists('payroll_active', $flags) ? (bool) $flags['payroll_active'] : (bool) $e->payroll_active;
 
+            $inactiveFrom = $e->attendance_inactive_from?->toDateString();
+
+            if ($wasAttendanceActive && ! $attendance) {
+                if ($on === null || $on === '') {
+                    throw new InvalidEmploymentData('Select the effective date when turning attendance off.');
+                }
+                $inactiveFrom = $this->dateString($on);
+                if ($inactiveFrom < $this->dateString($e->hire_date)) {
+                    throw new OutsideEmploymentPeriod('The effective date cannot be before the hire date.');
+                }
+            }
+
+            if (! $wasAttendanceActive && $attendance) {
+                $inactiveFrom = null;
+            }
+
+            if (! $attendance && $inactiveFrom === null && $on !== null && $on !== '') {
+                $inactiveFrom = $this->dateString($on);
+            }
+
             $e->update([
                 'hrmis_active' => $hrmis,
                 'attendance_active' => $attendance,
+                'attendance_inactive_from' => $inactiveFrom,
                 'payroll_active' => $payroll,
             ]);
 
             if ($wasAttendanceActive && ! $attendance) {
-                $onDate = $on === null
-                    ? CarbonImmutable::now(config('app.timezone'))->toDateString()
-                    : $this->dateString($on);
-                $this->enrolments->endAllFor($e, $onDate);
+                $this->enrolments->endAllFor($e, $inactiveFrom);
             }
 
             return $e->fresh();
@@ -439,12 +468,16 @@ final class EmploymentService
                     'type' => $type,
                     'status' => EmploymentStatus::ACTIVE,
                     'hire_date' => $hireDate,
+                    'appointment_date' => $this->dateString($employment['appointment_date'] ?? $hireDate),
                     'confirmation_due_date' => $confirmationDue,
                     'confirmed_on' => $employment['confirmed_on'] ?? null,
                     'epf_liable' => $epfLiable,
                     'epf_no' => $epfNo,
                     'hrmis_active' => (bool) ($employment['hrmis_active'] ?? true),
                     'attendance_active' => (bool) ($employment['attendance_active'] ?? true),
+                    'attendance_inactive_from' => (bool) ($employment['attendance_active'] ?? true)
+                        ? null
+                        : $this->dateString($employment['attendance_inactive_from'] ?? $hireDate),
                     'payroll_active' => (bool) ($employment['payroll_active'] ?? true),
                     'hostel_available' => (bool) ($employment['hostel_available'] ?? false),
                     'food_breakfast' => (bool) ($employment['food_breakfast'] ?? false),

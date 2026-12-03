@@ -45,6 +45,7 @@ class EmployeesIndex extends Component
         'employee_no' => 'employments.employee_no',
         'name' => 'p.name_with_initials',
         'hire_date' => 'employments.hire_date',
+        'appointment_date' => 'employments.appointment_date',
     ];
 
     public string $search = '';

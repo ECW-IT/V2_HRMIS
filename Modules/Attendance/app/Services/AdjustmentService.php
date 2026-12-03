@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Attendance\Enums\AdjustmentStatus;
 use Modules\Attendance\Enums\AdjustmentType;
 use Modules\Attendance\Enums\PunchResolution;
+use Modules\Attendance\Exceptions\AttendanceNotActive;
 use Modules\Attendance\Exceptions\InvalidAdjustment;
 use Modules\Attendance\Models\AttendanceAdjustment;
 use Modules\Attendance\Models\Punch;
@@ -34,6 +35,7 @@ final class AdjustmentService
 
         $at = CarbonImmutable::parse($punchedAt, config('app.timezone'));
         $workDate = WorkDate::of($at);
+        $this->assertAttendanceActive($e, $workDate);
         $this->assertWorkDateAllowed($e, $workDate, $at);
         $this->assertNoDuplicateAdd((int) $e->id, $at);
 
@@ -60,6 +62,7 @@ final class AdjustmentService
 
         $at = CarbonImmutable::parse($punch->punched_at, config('app.timezone'));
         $workDate = WorkDate::of($at);
+        $this->assertAttendanceActive($employment, $workDate);
         $this->assertWorkDateAllowed($employment, $workDate, $at);
 
         $exists = AttendanceAdjustment::withoutGlobalScopes()
@@ -267,6 +270,13 @@ final class AdjustmentService
     {
         if (mb_strlen(trim($reason)) < 5) {
             throw new InvalidAdjustment('A reason of at least 5 characters is required.');
+        }
+    }
+
+    private function assertAttendanceActive(Employment $e, string $workDate): void
+    {
+        if (! $e->isAttendanceActiveOn($workDate)) {
+            throw new AttendanceNotActive('Attendance is not active for this employee on this date.');
         }
     }
 

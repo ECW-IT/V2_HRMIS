@@ -3,6 +3,7 @@
 namespace Modules\Attendance\Services;
 
 use Carbon\CarbonImmutable;
+use Modules\Attendance\Exceptions\AttendanceNotActive;
 use Modules\Attendance\Exceptions\InvalidTimecard;
 use Modules\Attendance\Exceptions\TimecardLocked;
 use Modules\Attendance\Models\Timecard;
@@ -39,6 +40,7 @@ final class ManualTimecardService
     {
         $employment = $this->employment($employeeNo);
         $day = $fields['work_date'];
+        $this->assertAttendanceActive($employment, $day);
         $this->assertOpen((int) $employment->company_id, $day);
         $this->assertFree($employment->id, $day, null);
 
@@ -90,6 +92,7 @@ final class ManualTimecardService
     {
         $employment = $this->employment($employeeNo);
         $day = $fields['work_date'];
+        $this->assertAttendanceActive($employment, $day);
         $this->assertOpen((int) $card->company_id, $card->work_date->toDateString());
         $this->assertOpen((int) $employment->company_id, $day);
         $this->assertFree($employment->id, $day, $card->id);
@@ -134,6 +137,13 @@ final class ManualTimecardService
         }
 
         return $employment;
+    }
+
+    private function assertAttendanceActive(Employment $employment, string $workDate): void
+    {
+        if (! $employment->isAttendanceActiveOn($workDate)) {
+            throw new AttendanceNotActive('Attendance is not active for this employee on this date.');
+        }
     }
 
     private function assertOpen(int $companyId, string $workDate): void

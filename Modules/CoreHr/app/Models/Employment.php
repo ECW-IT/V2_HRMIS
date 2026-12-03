@@ -40,12 +40,14 @@ class Employment extends Model
         'type',
         'status',
         'hire_date',
+        'appointment_date',
         'confirmation_due_date',
         'confirmed_on',
         'epf_liable',
         'epf_no',
         'hrmis_active',
         'attendance_active',
+        'attendance_inactive_from',
         'payroll_active',
         'hostel_available',
         'food_breakfast',
@@ -66,12 +68,14 @@ class Employment extends Model
             'status' => EmploymentStatus::class,
             'exit_reason' => ExitReason::class,
             'hire_date' => 'date',
+            'appointment_date' => 'date',
             'confirmation_due_date' => 'date',
             'confirmed_on' => 'date',
             'exit_date' => 'date',
             'epf_liable' => 'boolean',
             'hrmis_active' => 'boolean',
             'attendance_active' => 'boolean',
+            'attendance_inactive_from' => 'date',
             'payroll_active' => 'boolean',
             'hostel_available' => 'boolean',
             'food_breakfast' => 'boolean',
@@ -138,6 +142,23 @@ class Employment extends Model
     public function isResigned(): bool
     {
         return ! (bool) $this->hrmis_active;
+    }
+
+    public function isAttendanceActiveOn(\DateTimeInterface|string $date): bool
+    {
+        if ((bool) $this->attendance_active) {
+            return true;
+        }
+
+        if ($this->attendance_inactive_from === null) {
+            return false;
+        }
+
+        $day = $date instanceof \DateTimeInterface
+            ? CarbonImmutable::parse($date->format('Y-m-d'))->toDateString()
+            : CarbonImmutable::parse((string) $date, config('app.timezone'))->toDateString();
+
+        return $day < $this->attendance_inactive_from->toDateString();
     }
 
     protected static function newFactory(): EmploymentFactory

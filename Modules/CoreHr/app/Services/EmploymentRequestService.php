@@ -80,7 +80,7 @@ final class EmploymentRequestService
                     ? StaffWorkCategory::query()->findOrFail($data['staff_work_category_id'])
                     : null,
             ),
-            'UPDATE_MODULE_FLAGS' => $this->employments->updateModuleFlags($e, $data['flags']),
+            'UPDATE_MODULE_FLAGS' => $this->employments->updateModuleFlags($e, $data['flags'], $data['on'] ?? null),
             'SET_BANK' => $this->banks->set($e, $data['account']),
             'SUSPEND' => $this->employments->suspend($e, $data['on'], $data['remarks']),
             'REINSTATE' => $this->employments->reinstate($e, $data['on']),
