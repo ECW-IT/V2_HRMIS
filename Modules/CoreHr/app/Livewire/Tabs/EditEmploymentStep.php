@@ -158,6 +158,21 @@ class EditEmploymentStep extends Component
         $this->loadAssignmentFields();
     }
 
+    public function updatedType(): void
+    {
+        if ($this->type === EmploymentType::INTERN->value) {
+            $this->epfLiable = false;
+            $this->epfNo = '';
+        }
+    }
+
+    public function updatedEpfLiable(bool $value): void
+    {
+        if (! $value || $this->type === EmploymentType::INTERN->value) {
+            $this->epfNo = '';
+        }
+    }
+
     public function updatedEffectiveFrom(string $value): void
     {
         if ($value === '') {
@@ -203,8 +218,7 @@ class EditEmploymentStep extends Component
         $this->ensureNotResigned();
         $this->employmentDetailsMessage = '';
 
-        $isIntern = $this->type === EmploymentType::INTERN->value
-            || $this->employment->type === EmploymentType::INTERN;
+        $isIntern = $this->type === EmploymentType::INTERN->value;
 
         $this->validate([
             'epfLiable' => ['boolean'],
@@ -215,7 +229,7 @@ class EditEmploymentStep extends Component
             'foodLunch' => ['boolean'],
             'foodDinner' => ['boolean'],
         ], [
-            'epfNo.required' => 'Enter the EPF number.',
+            'epfNo.required' => 'Enter the EPF number when EPF liable is selected.',
         ]);
 
         if ($this->submitRequest('UPDATE_EMPLOYMENT_DETAILS', [
@@ -292,10 +306,13 @@ class EditEmploymentStep extends Component
         $this->authorize('employee.update');
         $this->ensureNotResigned();
 
+        $isIntern = $this->type === EmploymentType::INTERN->value;
         $this->validate([
             'effectiveFrom' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->employment->hire_date->toDateString()],
             'orgUnitId' => ['required', 'integer'],
-            'designationId' => ['required', 'integer'],
+            'designationId' => $isIntern
+                ? ['nullable', 'integer']
+                : ['required', 'integer'],
             'locationId' => ['required', 'integer'],
             'reason' => ['required', 'string', 'max:255'],
         ], [
@@ -303,9 +320,12 @@ class EditEmploymentStep extends Component
         ]);
 
         $current = $this->employment->assignmentOn($this->effectiveFrom);
+        $designationId = $this->designationId === null || $this->designationId === ''
+            ? null
+            : (int) $this->designationId;
         $new = [
             'org_unit_id' => (int) $this->orgUnitId,
-            'designation_id' => (int) $this->designationId,
+            'designation_id' => $designationId,
             'location_id' => (int) $this->locationId,
             'manager_employment_id' => $current?->manager_employment_id !== null
                 ? (int) $current->manager_employment_id
@@ -315,7 +335,9 @@ class EditEmploymentStep extends Component
         $changes = [];
         foreach ($new as $field => $value) {
             $old = $current?->{$field};
-            if (($old === null ? null : (int) $old) !== $value) {
+            $oldNorm = $old === null || $old === '' ? null : (int) $old;
+            $newNorm = $value === null || $value === '' ? null : (int) $value;
+            if ($oldNorm !== $newNorm) {
                 $changes[$field] = $value;
             }
         }
@@ -718,9 +740,12 @@ class EditEmploymentStep extends Component
         $assignment = $this->effectiveFrom !== ''
             ? $employment->assignmentOn($this->effectiveFrom)
             : null;
+        $formDesignationId = $this->designationId === null || $this->designationId === ''
+            ? null
+            : (int) $this->designationId;
         $assignmentChanged = $assignment === null
             || (int) $assignment->org_unit_id !== (int) $this->orgUnitId
-            || (int) $assignment->designation_id !== (int) $this->designationId
+            || ($assignment->designation_id === null ? null : (int) $assignment->designation_id) !== $formDesignationId
             || (int) $assignment->location_id !== (int) $this->locationId;
         if ($assignmentChanged) {
             $this->saveAssignment();

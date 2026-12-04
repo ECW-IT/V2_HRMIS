@@ -323,9 +323,9 @@
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">EPF no.</label>
                     <input type="text" value="{{ $epfNoPreview }}" readonly class="{{ $input }} bg-gray-100 font-mono" />
-                    {{-- <p class="mt-1 text-xs text-gray-500">
+                    <p class="mt-1 text-xs text-gray-500">
                         {{ $isInternForEpf ? 'Not issued for intern.' : 'Issued when you save.' }}
-                    </p> --}}
+                    </p>
                 </div>
                 <div class="md:col-span-3 flex flex-wrap gap-4">
                     <label class="flex items-center gap-2 text-sm text-gray-700">
@@ -399,7 +399,7 @@
                     @endif
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Designation <span class="text-red-500">*</span></label>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Designation @if($type !== 'INTERN')<span class="text-red-500">*</span>@endif</label>
                     <x-searchable-select
                         model="designationId"
                         :value="$designationId"

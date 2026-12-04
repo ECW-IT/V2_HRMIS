@@ -581,9 +581,12 @@ final class EmploymentService
             throw new InvalidEmploymentData('Organisation unit is invalid for this company.');
         }
 
-        $job = Designation::query()->find($assignment['designation_id'] ?? null);
-        if ($job === null || ! $job->is_active) {
-            throw new InvalidEmploymentData('Job is invalid.');
+        $designationId = $assignment['designation_id'] ?? null;
+        if ($designationId !== null && $designationId !== '') {
+            $job = Designation::query()->find($designationId);
+            if ($job === null || ! $job->is_active) {
+                throw new InvalidEmploymentData('Job is invalid.');
+            }
         }
 
         $location = Location::query()->find($assignment['location_id'] ?? null);

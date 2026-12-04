@@ -797,7 +797,9 @@ class HireWizard extends Component
                         }
                     },
                 ],
-                'designationId' => ['required', 'integer', Rule::exists('designations', 'id')],
+                'designationId' => $this->type === EmploymentType::INTERN->value
+                    ? ['nullable', 'integer', Rule::exists('designations', 'id')]
+                    : ['required', 'integer', Rule::exists('designations', 'id')],
                 'locationId' => ['required', 'integer', Rule::exists('locations', 'id')],
                 'shiftId' => ['required', 'integer', Rule::exists('shifts', 'id')->where('is_active', true)],
                 'otMode' => ['required', 'in:DEFAULT,NONE,MORNING,EVENING,BOTH'],
@@ -1136,7 +1138,9 @@ class HireWizard extends Component
     {
         return [
             'org_unit_id' => (int) $this->orgUnitId,
-            'designation_id' => (int) $this->designationId,
+            'designation_id' => $this->designationId === null || $this->designationId === ''
+                ? null
+                : (int) $this->designationId,
             'location_id' => (int) $this->locationId,
             'manager_employment_id' => null,
         ];

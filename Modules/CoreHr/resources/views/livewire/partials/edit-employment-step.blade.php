@@ -25,7 +25,7 @@
             </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Type</label>
-                <select wire:model="type" class="{{ $input }} @error('type') border-red-400 @enderror">
+                <select wire:model.live="type" class="{{ $input }} @error('type') border-red-400 @enderror">
                     @foreach ($types as $employmentType)
                         <option value="{{ $employmentType->value }}">{{ ucfirst(strtolower($employmentType->value)) }}</option>
                     @endforeach
@@ -65,7 +65,7 @@
                 @error('orgUnitId')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">Designation <span class="text-red-500">*</span></label>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Designation @if($type !== 'INTERN')<span class="text-red-500">*</span>@endif</label>
                 <x-searchable-select
                     model="designationId"
                     :value="$designationId"
@@ -97,11 +97,11 @@
 
     <div class="rounded border bg-white p-3">
         <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Shift</h3>
-        @if ($otProfile?->shift)
+        {{-- @if ($otProfile?->shift)
             <p class="mb-3 text-xs text-gray-600">In force today: {{ $otProfile->shift->code }} — {{ $otProfile->shift->name }}</p>
         @else
             <p class="mb-3 text-xs text-gray-600">No time profile is in force.</p>
-        @endif
+        @endif --}}
         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
@@ -123,11 +123,11 @@
 
     <div class="rounded border bg-white p-3">
         <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">OT mode</h3>
-        @if ($otProfile)
+        {{-- @if ($otProfile)
             <p class="mb-3 text-xs text-gray-600">In force today: {{ $otProfile->ot_mode?->value ?? 'Default' }}</p>
         @else
             <p class="mb-3 text-xs text-gray-600">No time profile is in force.</p>
-        @endif
+        @endif --}}
         @if ($categoryTimeStatus !== '')
             <p class="mb-3 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
         @endif
@@ -152,11 +152,11 @@
 
     <div class="rounded border bg-white p-3">
         <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Late deduction</h3>
-        @if ($otProfile)
+        {{-- @if ($otProfile)
             <p class="mb-3 text-xs text-gray-600">In force today: {{ $otProfile->late_deduction === null ? 'Default' : ($otProfile->late_deduction ? 'Yes' : 'No') }}</p>
         @else
             <p class="mb-3 text-xs text-gray-600">No time profile is in force.</p>
-        @endif
+        @endif --}}
         @if ($categoryTimeStatus !== '')
             <p class="mb-3 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
         @endif
@@ -180,11 +180,11 @@
 
     <div class="rounded border bg-white p-3">
         <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Break available</h3>
-        @if ($otProfile)
+        {{-- @if ($otProfile)
             <p class="mb-3 text-xs text-gray-600">In force today: {{ $otProfile->break_available === null ? 'Default' : ($otProfile->break_available ? 'Yes' : 'No') }}</p>
         @else
             <p class="mb-3 text-xs text-gray-600">No time profile is in force.</p>
-        @endif
+        @endif --}}
         @if ($categoryTimeStatus !== '')
             <p class="mb-3 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
         @endif
@@ -212,13 +212,13 @@
             <div class="flex items-end">
                 <label class="flex items-center gap-2 text-sm text-gray-700">
                     <input type="checkbox" wire:model.live="epfLiable" class="rounded border"
-                        @disabled($employment->type->value === 'INTERN') /> EPF liable
+                        @disabled($type === 'INTERN') /> EPF liable
                 </label>
             </div>
             <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">EPF no. @if($epfLiable && $employment->type->value !== 'INTERN')<span class="text-red-500">*</span>@endif</label>
-                <input type="text" wire:model="epfNo" maxlength="20" @readonly(! $epfLiable || $employment->type->value === 'INTERN')
-                    class="{{ $input }} {{ ! $epfLiable || $employment->type->value === 'INTERN' ? 'bg-gray-100' : '' }} @error('epfNo') border-red-400 @enderror">
+                <label class="mb-1 block text-xs font-medium text-gray-600">EPF no. @if($epfLiable && $type !== 'INTERN')<span class="text-red-500">*</span>@endif</label>
+                <input type="text" wire:model="epfNo" maxlength="20" @readonly(! $epfLiable || $type === 'INTERN')
+                    class="{{ $input }} {{ ! $epfLiable || $type === 'INTERN' ? 'bg-gray-100' : '' }} @error('epfNo') border-red-400 @enderror">
                 @error('epfNo')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>

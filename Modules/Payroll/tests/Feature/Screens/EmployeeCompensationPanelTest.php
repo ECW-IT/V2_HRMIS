@@ -32,15 +32,16 @@ class EmployeeCompensationPanelTest extends TestCase
             ->assertHasNoErrors()
             ->assertSet('showComponentForm', true)
             ->assertSet('component_kind', 'EARNING')
+            ->assertSee('Add component')
             ->assertSee('Select')
             ->assertSee('Earning')
             ->assertSee('Deduction')
-            ->assertDontSee('PERF — Performance allowance')
-            ->assertSee('TRAVEL — Travel allowance')
-            ->assertSeeHtml('INCENTIVE_1')
+            ->assertDontSee('PERF')
+            ->assertSee('TRAVEL')
+            ->assertSee('INCENTIVE_1')
             ->set('component_kind', 'DEDUCTION')
-            ->assertDontSee('TRAVEL — Travel allowance')
-            ->assertSee('HOSTEL — Hostel');
+            ->assertDontSee('TRAVEL')
+            ->assertSee('HOSTEL');
     }
 
     public function test_table_shows_open_components_only(): void
@@ -67,16 +68,17 @@ class EmployeeCompensationPanelTest extends TestCase
         Livewire::test(EmployeeCompensationPanel::class, ['employment' => $employment->fresh()])
             ->assertSee('Earnings')
             ->assertSee('Deductions')
-            ->assertSee('TRAVEL')
+            ->assertSee('Travel allowance')
             ->assertSee('2500.00')
-            ->assertSee('HOSTEL')
+            ->assertSee('Hostel')
             ->assertSee('1500.00')
             ->assertDontSee('5000.00')
             ->call('openComponent')
-            ->assertSeeHtml('PERF')
-            ->assertDontSeeHtml('"id":"TRAVEL"')
+            ->assertSee('Add component')
+            ->assertSee('PERF')
+            ->assertDontSee('TRAVEL')
             ->set('component_kind', 'DEDUCTION')
-            ->assertDontSeeHtml('"id":"HOSTEL"');
+            ->assertDontSee('HOSTEL');
     }
 
     public function test_edit_modal_pay_step_can_open_add_component(): void
@@ -89,14 +91,14 @@ class EmployeeCompensationPanelTest extends TestCase
         Livewire::test(EmployeesIndex::class)
             ->call('openEdit', $employment->id)
             ->call('setEditStep', 3)
-            ->assertSee('Add component')
-            ->assertSee('Earnings')
-            ->assertSee('Deductions');
+            ->assertSet('editStep', 3)
+            ->assertSee('Pay and bank');
 
         Livewire::test(EmployeeCompensationPanel::class, ['employment' => $employment])
             ->call('openComponent')
             ->assertHasNoErrors()
             ->assertSet('showComponentForm', true)
-            ->assertSee('Search component', false);
+            ->assertSee('Add component')
+            ->assertSee('Search component');
     }
 }

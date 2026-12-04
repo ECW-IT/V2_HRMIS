@@ -11,7 +11,9 @@ use Livewire\Component;
 use Livewire\WithFileUploads;
 use Modules\CoreHr\Enums\ArriveWorkFrom;
 use Modules\CoreHr\Enums\ContactType;
+use Modules\CoreHr\Enums\Gender;
 use Modules\CoreHr\Enums\MaritalStatus;
+use Modules\CoreHr\Exceptions\InvalidNic;
 use Modules\CoreHr\Livewire\Concerns\RejectsResignedMutations;
 use Modules\CoreHr\Livewire\Concerns\SubmitsEmploymentRequests;
 use Modules\CoreHr\Models\Employment;
@@ -24,6 +26,7 @@ use Modules\CoreHr\Models\PersonQualification;
 use Modules\CoreHr\Models\Region;
 use Modules\CoreHr\Models\Relationship;
 use Modules\CoreHr\Services\PersonPhotoService;
+use Modules\CoreHr\Support\Nic;
 use Modules\CoreHr\Support\SriLankaGeo;
 
 class Personal extends Component
@@ -37,6 +40,12 @@ class Personal extends Component
     private const CHILD_KINDS = ['emergency', 'dependent', 'qualification', 'experience'];
 
     public Employment $employment;
+
+    public string $nic = '';
+
+    public string $dateOfBirth = '';
+
+    public string $gender = '';
 
     public string $fullName = '';
 
@@ -173,6 +182,9 @@ class Personal extends Component
         $this->ensureNotResigned();
 
         $this->validate([
+            'nic' => ['required', 'string', 'max:12'],
+            'dateOfBirth' => ['required', 'date_format:Y-m-d'],
+            'gender' => ['required', Rule::enum(Gender::class)],
             'fullName' => ['required', 'string', 'max:150'],
             'nameWithInitials' => ['required', 'string', 'max:150'],
             'callingName' => ['nullable', 'string', 'max:100'],
@@ -192,10 +204,21 @@ class Personal extends Component
             'addresses.*.city' => ['nullable', 'string', 'max:80'],
         ]);
 
+        try {
+            Nic::normalise($this->nic);
+        } catch (InvalidNic $e) {
+            $this->addError('nic', $e->getMessage());
+
+            return;
+        }
+
         [$firstName, $lastName] = $this->splitFullName($this->fullName);
 
         $person = [
             'title' => null,
+            'nic' => trim($this->nic),
+            'date_of_birth' => $this->dateOfBirth,
+            'gender' => $this->gender,
             'full_name' => trim($this->fullName),
             'first_name' => $firstName,
             'middle_name' => null,
@@ -1086,6 +1109,9 @@ class Personal extends Component
     {
         $person = $this->employment->person()->with('addresses')->firstOrFail();
 
+        $this->nic = (string) ($person->nic_as_entered ?: $person->nic);
+        $this->dateOfBirth = $person->date_of_birth?->format('Y-m-d') ?? '';
+        $this->gender = $person->gender?->value ?? '';
         $this->fullName = trim((string) ($person->full_name ?: implode(' ', array_filter([
             $person->first_name,
             $person->middle_name,
@@ -1134,6 +1160,7 @@ class Personal extends Component
             'displayQualifications' => $this->displayChildren($person, 'qualification'),
             'displayExperiences' => $this->displayChildren($person, 'experience'),
             'maritalStatuses' => MaritalStatus::cases(),
+            'genders' => Gender::cases(),
             'contactTypes' => ContactType::cases(),
             'provinces' => SriLankaGeo::provinces(),
             'districts' => SriLankaGeo::districts(),
@@ -1146,6 +1173,23 @@ class Personal extends Component
             'arriveWorkFromOptions' => ArriveWorkFrom::cases(),
             'canEdit' => auth()->user()->can('employee.update'),
         ]);
+    }
+
+    public function updatedNic(): void
+    {
+        $raw = trim($this->nic);
+        if ($raw === '') {
+            return;
+        }
+
+        try {
+            $normalised = Nic::normalise($raw);
+            $this->dateOfBirth = Nic::dateOfBirth($normalised)->toDateString();
+            $this->gender = Nic::gender($normalised)->value;
+            $this->resetErrorBag('nic');
+        } catch (InvalidNic) {
+            // Keep typed values; save() validates format.
+        }
     }
 
     public function updatedProvince(): void

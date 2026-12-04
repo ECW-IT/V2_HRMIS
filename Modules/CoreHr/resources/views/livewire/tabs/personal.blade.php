@@ -38,17 +38,27 @@
 
     <div class="rounded bg-white p-3 shadow">
         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div class="rounded border bg-gray-50 px-3 py-2 text-sm text-gray-700">
-                <span class="mb-1 block text-xs text-gray-500">NIC</span>
-                <span class="font-mono text-xs">{{ $person->nic ?: '—' }}</span>
+            <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">NIC <span class="text-red-500">*</span></label>
+                <input wire:model.live.debounce.400ms="nic" type="text" maxlength="12" @disabled(! $canEdit)
+                    class="w-full rounded border px-3 py-1.5 font-mono text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 @error('nic') border-red-400 @enderror" />
+                @error('nic')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
-            <div class="rounded border bg-gray-50 px-3 py-2 text-sm text-gray-700">
-                <span class="mb-1 block text-xs text-gray-500">Date of birth</span>
-                {{ $person->date_of_birth->format('Y-m-d') }}
+            <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Date of birth <span class="text-red-500">*</span></label>
+                <input wire:model="dateOfBirth" type="date" @disabled(! $canEdit)
+                    class="w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 @error('dateOfBirth') border-red-400 @enderror" />
+                @error('dateOfBirth')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
-            <div class="rounded border bg-gray-50 px-3 py-2 text-sm text-gray-700">
-                <span class="mb-1 block text-xs text-gray-500">Gender</span>
-                {{ ucfirst(strtolower($person->gender->value)) }}
+            <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Gender <span class="text-red-500">*</span></label>
+                <select wire:model="gender" @disabled(! $canEdit) class="w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 @error('gender') border-red-400 @enderror">
+                    <option value="">— Select —</option>
+                    @foreach($genders as $option)
+                        <option value="{{ $option->value }}">{{ ucfirst(strtolower($option->value)) }}</option>
+                    @endforeach
+                </select>
+                @error('gender')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Full name <span class="text-red-500">*</span></label>

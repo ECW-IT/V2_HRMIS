@@ -165,63 +165,66 @@
     @endif
 
     @if ($showComponentForm)
-        <div class="rounded border bg-white p-3">
-            @if ($formError)
-                <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
-            @endif
-            <div class="grid gap-3 sm:grid-cols-2">
-                @if ($editingComponent)
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Kind</label>
-                        <input type="text" value="{{ $component_kind }}" class="{{ $input }} bg-gray-50" disabled>
-                    </div>
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Component</label>
-                        <input type="text" value="{{ $component_code }}" class="{{ $input }} bg-gray-50" disabled>
-                    </div>
-                @else
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Kind</label>
-                        <select wire:model.live="component_kind" class="{{ $input }}">
-                            <option value="EARNING">Earning</option>
-                            <option value="DEDUCTION">Deduction</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Component</label>
-                        <x-searchable-select
-                            model="component_code"
-                            :value="$component_code"
-                            :options="$component_kind === 'DEDUCTION' ? $attachableDeductions : $attachableEarnings"
-                            empty-label="Select"
-                            aria-label="Pay component"
-                            search-placeholder="Search component"
-                            :input-class="$input"
-                        />
-                    </div>
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+            <div class="w-full max-w-lg rounded-lg bg-white p-4 shadow-xl">
+                <h4 class="text-sm font-semibold text-gray-800">{{ $editingComponent ? 'Edit component' : 'Add component' }}</h4>
+                @if ($formError)
+                    <div class="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
                 @endif
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Amount</label>
-                    <input type="text" wire:model="component_amount" class="{{ $input }}">
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">From</label>
-                    <input type="date" wire:model="component_from" class="{{ $input }}">
-                </div>
-                @unless ($editingComponent)
+                <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                    @if ($editingComponent)
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">Kind</label>
+                            <input type="text" value="{{ $component_kind }}" class="{{ $input }} bg-gray-50" disabled>
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">Component</label>
+                            <input type="text" value="{{ $component_code }}" class="{{ $input }} bg-gray-50" disabled>
+                        </div>
+                    @else
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">Kind</label>
+                            <select wire:model.live="component_kind" class="{{ $input }}">
+                                <option value="EARNING">Earning</option>
+                                <option value="DEDUCTION">Deduction</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">Component</label>
+                            <x-searchable-select
+                                model="component_code"
+                                :value="$component_code"
+                                :options="$component_kind === 'DEDUCTION' ? $attachableDeductions : $attachableEarnings"
+                                empty-label="Select"
+                                aria-label="Pay component"
+                                search-placeholder="Search component"
+                                :input-class="$input"
+                            />
+                        </div>
+                    @endif
                     <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">To</label>
-                        <input type="date" wire:model="component_to" class="{{ $input }}">
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Amount</label>
+                        <input type="text" wire:model="component_amount" class="{{ $input }}">
                     </div>
-                @endunless
-                <div class="sm:col-span-2">
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Note</label>
-                    <input type="text" wire:model="component_note" class="{{ $input }}">
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-600">From</label>
+                        <input type="date" wire:model="component_from" class="{{ $input }}">
+                    </div>
+                    @unless ($editingComponent)
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">To</label>
+                            <input type="date" wire:model="component_to" class="{{ $input }}">
+                        </div>
+                    @endunless
+                    <div class="sm:col-span-2">
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Note</label>
+                        <input type="text" wire:model="component_note" class="{{ $input }}">
+                    </div>
                 </div>
-            </div>
-            <div class="mt-4 flex justify-end gap-2">
-                <button type="button" wire:click="closeForm" class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
-                <button type="button" wire:click="saveComponent" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">Save</button>
+                <div class="mt-4 flex justify-end gap-2">
+                    <button type="button" wire:click="closeForm" class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+                    <button type="button" wire:click="saveComponent" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">Save</button>
+                </div>
             </div>
         </div>
     @endif
