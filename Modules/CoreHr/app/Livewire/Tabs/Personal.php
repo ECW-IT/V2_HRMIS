@@ -114,9 +114,27 @@ class Personal extends Component
     /** @var mixed */
     public $photo = null;
 
-    public function mount(Employment $employment): void
+    /** When true (edit employee modal), Add only queues rows; footer Save submits them. */
+    public bool $deferRelatedSaves = false;
+
+    /** @var list<array{id: ?int, type: string, value: string, is_primary: bool}> */
+    public array $pendingContacts = [];
+
+    /** @var list<int> */
+    public array $removedContactIds = [];
+
+    /** @var list<array{kind: string, id: ?int, payload: array<string, mixed>}> */
+    public array $pendingChildren = [];
+
+    /** @var list<array{kind: string, id: int}> */
+    public array $removedChildren = [];
+
+    private int $nextDraftId = -1;
+
+    public function mount(Employment $employment, bool $deferRelatedSaves = false): void
     {
         $this->employment = $employment;
+        $this->deferRelatedSaves = $deferRelatedSaves;
         $this->flashOnParent = true;
         $this->fillFromPerson();
     }
@@ -129,6 +147,24 @@ class Personal extends Component
         }
 
         $this->save();
+
+        if ($this->errorMessage !== '') {
+            $this->dispatch('edit-form-error', message: $this->errorMessage);
+
+            return;
+        }
+
+        $relatedSent = $this->flushDeferredRelated();
+        if ($relatedSent > 0 && $this->message === '') {
+            $this->message = $relatedSent === 1
+                ? 'Sent for approval.'
+                : "Sent for approval ({$relatedSent} changes).";
+            $this->dispatch('employment-updated', message: $this->message);
+        }
+
+        // Parent modal shows the alert; keep this step quiet.
+        $this->message = '';
+        $this->errorMessage = '';
     }
 
     public function save(): void
@@ -232,12 +268,12 @@ class Personal extends Component
     {
         $this->authorize('employee.update');
         $this->ensureNotResigned();
-        $contact = $this->findContact($id);
+        $data = $this->contactEditValues($id);
         $this->resetContactForm();
-        $this->editingContactId = $contact->id;
-        $this->newContactType = $contact->type->value;
-        $this->newContactValue = $contact->value;
-        $this->newContactPrimary = (bool) $contact->is_primary;
+        $this->editingContactId = $id;
+        $this->newContactType = $data['type'];
+        $this->newContactValue = $data['value'];
+        $this->newContactPrimary = $data['is_primary'];
         $this->showContactForm = true;
     }
 
@@ -267,6 +303,13 @@ class Personal extends Component
             $contact['id'] = $this->editingContactId;
         }
 
+        if ($this->deferRelatedSaves) {
+            $this->queueContact($contact);
+            $this->closeContactForm();
+
+            return;
+        }
+
         if ($this->submitRequest('UPSERT_CONTACT', ['contact' => $contact])) {
             $this->closeContactForm();
         }
@@ -276,6 +319,13 @@ class Personal extends Component
     {
         $this->authorize('employee.update');
         $this->ensureNotResigned();
+
+        if ($this->deferRelatedSaves) {
+            $this->queueRemoveContact($id);
+
+            return;
+        }
+
         $this->findContact($id);
         $this->submitRequest('REMOVE_CONTACT', ['contact_id' => $id]);
     }
@@ -360,14 +410,14 @@ class Personal extends Component
     {
         $this->authorize('employee.update');
         $this->ensureNotResigned();
-        $row = $this->findChild('emergency', $id);
+        $data = $this->childEditValues('emergency', $id);
         $this->resetChildForm();
         $this->childKind = 'emergency';
-        $this->editingChildId = $row->id;
-        $this->childName = $row->name;
-        $this->childRelationship = $row->relationship;
-        $this->childPhone = $row->phone;
-        $this->childAddress = (string) $row->address;
+        $this->editingChildId = $id;
+        $this->childName = $data['name'];
+        $this->childRelationship = $data['relationship'];
+        $this->childPhone = $data['phone'];
+        $this->childAddress = $data['address'];
         $this->showChildForm = true;
     }
 
@@ -375,13 +425,13 @@ class Personal extends Component
     {
         $this->authorize('employee.update');
         $this->ensureNotResigned();
-        $row = $this->findChild('dependent', $id);
+        $data = $this->childEditValues('dependent', $id);
         $this->resetChildForm();
         $this->childKind = 'dependent';
-        $this->editingChildId = $row->id;
-        $this->childName = $row->name;
-        $this->childRelationship = $row->relationship;
-        $this->childDateOfBirth = $row->date_of_birth?->format('Y-m-d') ?? '';
+        $this->editingChildId = $id;
+        $this->childName = $data['name'];
+        $this->childRelationship = $data['relationship'];
+        $this->childDateOfBirth = $data['date_of_birth'];
         $this->showChildForm = true;
     }
 
@@ -389,14 +439,14 @@ class Personal extends Component
     {
         $this->authorize('employee.update');
         $this->ensureNotResigned();
-        $row = $this->findChild('qualification', $id);
+        $data = $this->childEditValues('qualification', $id);
         $this->resetChildForm();
         $this->childKind = 'qualification';
-        $this->editingChildId = $row->id;
-        $this->childType = $row->type;
-        $this->childInstitute = $row->institute;
-        $this->childTitle = $row->title;
-        $this->childYear = $row->year !== null ? (string) $row->year : '';
+        $this->editingChildId = $id;
+        $this->childType = $data['type'];
+        $this->childInstitute = $data['institute'];
+        $this->childTitle = $data['title'];
+        $this->childYear = $data['year'];
         $this->showChildForm = true;
     }
 
@@ -404,14 +454,14 @@ class Personal extends Component
     {
         $this->authorize('employee.update');
         $this->ensureNotResigned();
-        $row = $this->findChild('experience', $id);
+        $data = $this->childEditValues('experience', $id);
         $this->resetChildForm();
         $this->childKind = 'experience';
-        $this->editingChildId = $row->id;
-        $this->childEmployer = $row->employer;
-        $this->childJobTitle = $row->job_title;
-        $this->childFromDate = $row->from_date->format('Y-m-d');
-        $this->childToDate = $row->to_date?->format('Y-m-d') ?? '';
+        $this->editingChildId = $id;
+        $this->childEmployer = $data['employer'];
+        $this->childJobTitle = $data['job_title'];
+        $this->childFromDate = $data['from_date'];
+        $this->childToDate = $data['to_date'];
         $this->showChildForm = true;
     }
 
@@ -441,6 +491,13 @@ class Personal extends Component
             $payload['id'] = $this->editingChildId;
         }
 
+        if ($this->deferRelatedSaves) {
+            $this->queueChild($this->childKind, $payload);
+            $this->closeChildForm();
+
+            return;
+        }
+
         if ($this->submitRequest('UPSERT_CHILD', ['kind' => $this->childKind, 'child' => $payload])) {
             $this->closeChildForm();
         }
@@ -452,6 +509,12 @@ class Personal extends Component
         $this->ensureNotResigned();
 
         if (! in_array($kind, self::CHILD_KINDS, true)) {
+            return;
+        }
+
+        if ($this->deferRelatedSaves) {
+            $this->queueRemoveChild($kind, $id);
+
             return;
         }
 
@@ -581,6 +644,444 @@ class Personal extends Component
             ->findOrFail($id);
     }
 
+    /** @param  array{type: string, value: string, is_primary: bool, id?: int}  $contact */
+    private function queueContact(array $contact): void
+    {
+        $id = isset($contact['id']) ? (int) $contact['id'] : null;
+        if ($id === null) {
+            $id = $this->nextDraftId--;
+            $contact['id'] = $id;
+        } else {
+            $this->pendingContacts = array_values(array_filter(
+                $this->pendingContacts,
+                fn (array $row) => (int) $row['id'] !== $id,
+            ));
+            $this->removedContactIds = array_values(array_filter(
+                $this->removedContactIds,
+                fn (int $removedId) => $removedId !== $id,
+            ));
+        }
+
+        $this->pendingContacts[] = [
+            'id' => $id,
+            'type' => $contact['type'],
+            'value' => $contact['value'],
+            'is_primary' => (bool) $contact['is_primary'],
+        ];
+    }
+
+    private function queueRemoveContact(int $id): void
+    {
+        $this->pendingContacts = array_values(array_filter(
+            $this->pendingContacts,
+            fn (array $row) => (int) $row['id'] !== $id,
+        ));
+
+        if ($id < 1) {
+            return;
+        }
+
+        $this->findContact($id);
+        if (! in_array($id, $this->removedContactIds, true)) {
+            $this->removedContactIds[] = $id;
+        }
+    }
+
+    /** @param  array<string, mixed>  $payload */
+    private function queueChild(string $kind, array $payload): void
+    {
+        $id = isset($payload['id']) ? (int) $payload['id'] : null;
+        if ($id === null) {
+            $id = $this->nextDraftId--;
+            $payload['id'] = $id;
+        } else {
+            $this->pendingChildren = array_values(array_filter(
+                $this->pendingChildren,
+                fn (array $row) => ! ($row['kind'] === $kind && (int) $row['id'] === $id),
+            ));
+            $this->removedChildren = array_values(array_filter(
+                $this->removedChildren,
+                fn (array $row) => ! ($row['kind'] === $kind && (int) $row['id'] === $id),
+            ));
+        }
+
+        $this->pendingChildren[] = [
+            'kind' => $kind,
+            'id' => $id,
+            'payload' => $payload,
+        ];
+    }
+
+    private function queueRemoveChild(string $kind, int $id): void
+    {
+        $this->pendingChildren = array_values(array_filter(
+            $this->pendingChildren,
+            fn (array $row) => ! ($row['kind'] === $kind && (int) $row['id'] === $id),
+        ));
+
+        if ($id < 1) {
+            return;
+        }
+
+        $this->findChild($kind, $id);
+        foreach ($this->removedChildren as $row) {
+            if ($row['kind'] === $kind && (int) $row['id'] === $id) {
+                return;
+            }
+        }
+        $this->removedChildren[] = ['kind' => $kind, 'id' => $id];
+    }
+
+    private function flushDeferredRelated(): int
+    {
+        if (! $this->deferRelatedSaves) {
+            return 0;
+        }
+
+        $sent = 0;
+        $previousFlash = $this->flashOnParent;
+        $this->flashOnParent = false;
+
+        foreach ($this->pendingContacts as $contact) {
+            $payload = [
+                'type' => $contact['type'],
+                'value' => $contact['value'],
+                'is_primary' => $contact['is_primary'],
+            ];
+            if ((int) $contact['id'] > 0) {
+                $payload['id'] = (int) $contact['id'];
+            }
+
+            if (! $this->submitRequest('UPSERT_CONTACT', ['contact' => $payload])) {
+                $this->flashOnParent = $previousFlash;
+
+                return $sent;
+            }
+            $sent++;
+        }
+
+        foreach ($this->removedContactIds as $contactId) {
+            if (! $this->submitRequest('REMOVE_CONTACT', ['contact_id' => $contactId])) {
+                $this->flashOnParent = $previousFlash;
+
+                return $sent;
+            }
+            $sent++;
+        }
+
+        foreach ($this->pendingChildren as $child) {
+            $payload = $child['payload'];
+            if ((int) $child['id'] < 1) {
+                unset($payload['id']);
+            }
+
+            if (! $this->submitRequest('UPSERT_CHILD', ['kind' => $child['kind'], 'child' => $payload])) {
+                $this->flashOnParent = $previousFlash;
+
+                return $sent;
+            }
+            $sent++;
+        }
+
+        foreach ($this->removedChildren as $child) {
+            if (! $this->submitRequest('REMOVE_CHILD', [
+                'kind' => $child['kind'],
+                'child_id' => $child['id'],
+            ])) {
+                $this->flashOnParent = $previousFlash;
+
+                return $sent;
+            }
+            $sent++;
+        }
+
+        $this->flashOnParent = $previousFlash;
+        $this->pendingContacts = [];
+        $this->removedContactIds = [];
+        $this->pendingChildren = [];
+        $this->removedChildren = [];
+
+        return $sent;
+    }
+
+    /** @return array{type: string, value: string, is_primary: bool} */
+    private function contactEditValues(int $id): array
+    {
+        foreach ($this->pendingContacts as $contact) {
+            if ((int) $contact['id'] === $id) {
+                return [
+                    'type' => $contact['type'],
+                    'value' => $contact['value'],
+                    'is_primary' => (bool) $contact['is_primary'],
+                ];
+            }
+        }
+
+        $contact = $this->findContact($id);
+
+        return [
+            'type' => $contact->type->value,
+            'value' => $contact->value,
+            'is_primary' => (bool) $contact->is_primary,
+        ];
+    }
+
+    /** @return array<string, string> */
+    private function childEditValues(string $kind, int $id): array
+    {
+        foreach ($this->pendingChildren as $row) {
+            if ($row['kind'] === $kind && (int) $row['id'] === $id) {
+                return $this->childPayloadToForm($kind, $row['payload']);
+            }
+        }
+
+        $model = $this->findChild($kind, $id);
+
+        return match ($kind) {
+            'emergency' => [
+                'name' => $model->name,
+                'relationship' => $model->relationship,
+                'phone' => $model->phone,
+                'address' => (string) $model->address,
+            ],
+            'dependent' => [
+                'name' => $model->name,
+                'relationship' => $model->relationship,
+                'date_of_birth' => $model->date_of_birth?->format('Y-m-d') ?? '',
+            ],
+            'qualification' => [
+                'type' => $model->type,
+                'institute' => $model->institute,
+                'title' => $model->title,
+                'year' => $model->year !== null ? (string) $model->year : '',
+            ],
+            'experience' => [
+                'employer' => $model->employer,
+                'job_title' => $model->job_title,
+                'from_date' => $model->from_date->format('Y-m-d'),
+                'to_date' => $model->to_date?->format('Y-m-d') ?? '',
+            ],
+            default => [],
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, string>
+     */
+    private function childPayloadToForm(string $kind, array $payload): array
+    {
+        return match ($kind) {
+            'emergency' => [
+                'name' => (string) ($payload['name'] ?? ''),
+                'relationship' => (string) ($payload['relationship'] ?? ''),
+                'phone' => (string) ($payload['phone'] ?? ''),
+                'address' => (string) ($payload['address'] ?? ''),
+            ],
+            'dependent' => [
+                'name' => (string) ($payload['name'] ?? ''),
+                'relationship' => (string) ($payload['relationship'] ?? ''),
+                'date_of_birth' => (string) ($payload['date_of_birth'] ?? ''),
+            ],
+            'qualification' => [
+                'type' => (string) ($payload['type'] ?? ''),
+                'institute' => (string) ($payload['institute'] ?? ''),
+                'title' => (string) ($payload['title'] ?? ''),
+                'year' => isset($payload['year']) && $payload['year'] !== null ? (string) $payload['year'] : '',
+            ],
+            'experience' => [
+                'employer' => (string) ($payload['employer'] ?? ''),
+                'job_title' => (string) ($payload['job_title'] ?? ''),
+                'from_date' => (string) ($payload['from_date'] ?? ''),
+                'to_date' => (string) ($payload['to_date'] ?? ''),
+            ],
+            default => [],
+        };
+    }
+
+    /** @return list<object> */
+    private function displayContacts($person): array
+    {
+        $rows = [];
+        foreach ($person->contacts as $contact) {
+            if (in_array((int) $contact->id, $this->removedContactIds, true)) {
+                continue;
+            }
+            if ($this->pendingContactFor((int) $contact->id) !== null) {
+                continue;
+            }
+            $rows[] = (object) [
+                'id' => $contact->id,
+                'type' => $contact->type,
+                'value' => $contact->value,
+                'is_primary' => $contact->is_primary,
+                'pending' => false,
+            ];
+        }
+
+        foreach ($this->pendingContacts as $contact) {
+            $rows[] = (object) [
+                'id' => $contact['id'],
+                'type' => ContactType::from($contact['type']),
+                'value' => $contact['value'],
+                'is_primary' => $contact['is_primary'],
+                'pending' => true,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /** @return array{id: ?int, type: string, value: string, is_primary: bool}|null */
+    private function pendingContactFor(int $id): ?array
+    {
+        foreach ($this->pendingContacts as $contact) {
+            if ((int) $contact['id'] === $id) {
+                return $contact;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<object> */
+    private function displayChildren($person, string $kind): array
+    {
+        $collection = match ($kind) {
+            'emergency' => $person->emergencyContacts,
+            'dependent' => $person->dependents,
+            'qualification' => $person->qualifications,
+            'experience' => $person->experience,
+            default => collect(),
+        };
+
+        $rows = [];
+        foreach ($collection as $row) {
+            if ($this->childIsRemoved($kind, (int) $row->id)) {
+                continue;
+            }
+            if ($this->pendingChildFor($kind, (int) $row->id) !== null) {
+                continue;
+            }
+            $rows[] = $this->childDisplayFromModel($kind, $row, false);
+        }
+
+        foreach ($this->pendingChildren as $pending) {
+            if ($pending['kind'] !== $kind) {
+                continue;
+            }
+            $rows[] = $this->childDisplayFromPayload($kind, (int) $pending['id'], $pending['payload'], true);
+        }
+
+        return $rows;
+    }
+
+    private function childIsRemoved(string $kind, int $id): bool
+    {
+        foreach ($this->removedChildren as $row) {
+            if ($row['kind'] === $kind && (int) $row['id'] === $id) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return array{kind: string, id: ?int, payload: array<string, mixed>}|null */
+    private function pendingChildFor(string $kind, int $id): ?array
+    {
+        foreach ($this->pendingChildren as $row) {
+            if ($row['kind'] === $kind && (int) $row['id'] === $id) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    private function childDisplayFromModel(string $kind, Model $row, bool $pending): object
+    {
+        return match ($kind) {
+            'emergency' => (object) [
+                'id' => $row->id,
+                'name' => $row->name,
+                'relationship' => $row->relationship,
+                'phone' => $row->phone,
+                'address' => $row->address,
+                'pending' => $pending,
+            ],
+            'dependent' => (object) [
+                'id' => $row->id,
+                'name' => $row->name,
+                'relationship' => $row->relationship,
+                'date_of_birth' => $row->date_of_birth,
+                'pending' => $pending,
+            ],
+            'qualification' => (object) [
+                'id' => $row->id,
+                'title' => $row->title,
+                'type' => $row->type,
+                'institute' => $row->institute,
+                'year' => $row->year,
+                'pending' => $pending,
+            ],
+            'experience' => (object) [
+                'id' => $row->id,
+                'job_title' => $row->job_title,
+                'employer' => $row->employer,
+                'from_date' => $row->from_date,
+                'to_date' => $row->to_date,
+                'pending' => $pending,
+            ],
+            default => (object) ['id' => $row->id, 'pending' => $pending],
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function childDisplayFromPayload(string $kind, int $id, array $payload, bool $pending): object
+    {
+        return match ($kind) {
+            'emergency' => (object) [
+                'id' => $id,
+                'name' => (string) ($payload['name'] ?? ''),
+                'relationship' => (string) ($payload['relationship'] ?? ''),
+                'phone' => (string) ($payload['phone'] ?? ''),
+                'address' => $payload['address'] ?? null,
+                'pending' => $pending,
+            ],
+            'dependent' => (object) [
+                'id' => $id,
+                'name' => (string) ($payload['name'] ?? ''),
+                'relationship' => (string) ($payload['relationship'] ?? ''),
+                'date_of_birth' => isset($payload['date_of_birth']) && $payload['date_of_birth']
+                    ? \Carbon\CarbonImmutable::parse((string) $payload['date_of_birth'])
+                    : null,
+                'pending' => $pending,
+            ],
+            'qualification' => (object) [
+                'id' => $id,
+                'title' => (string) ($payload['title'] ?? ''),
+                'type' => (string) ($payload['type'] ?? ''),
+                'institute' => (string) ($payload['institute'] ?? ''),
+                'year' => $payload['year'] ?? null,
+                'pending' => $pending,
+            ],
+            'experience' => (object) [
+                'id' => $id,
+                'job_title' => (string) ($payload['job_title'] ?? ''),
+                'employer' => (string) ($payload['employer'] ?? ''),
+                'from_date' => \Carbon\CarbonImmutable::parse((string) ($payload['from_date'] ?? now()->toDateString())),
+                'to_date' => isset($payload['to_date']) && $payload['to_date']
+                    ? \Carbon\CarbonImmutable::parse((string) $payload['to_date'])
+                    : null,
+                'pending' => $pending,
+            ],
+            default => (object) ['id' => $id, 'pending' => $pending],
+        };
+    }
+
     private function fillFromPerson(): void
     {
         $person = $this->employment->person()->with('addresses')->firstOrFail();
@@ -627,6 +1128,11 @@ class Personal extends Component
 
         return view('corehr::livewire.tabs.personal', [
             'person' => $person,
+            'displayContacts' => $this->displayContacts($person),
+            'displayEmergencies' => $this->displayChildren($person, 'emergency'),
+            'displayDependents' => $this->displayChildren($person, 'dependent'),
+            'displayQualifications' => $this->displayChildren($person, 'qualification'),
+            'displayExperiences' => $this->displayChildren($person, 'experience'),
             'maritalStatuses' => MaritalStatus::cases(),
             'contactTypes' => ContactType::cases(),
             'provinces' => SriLankaGeo::provinces(),

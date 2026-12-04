@@ -127,7 +127,12 @@ final class PersonService
 
     public function removeContact(Person $person, int $contactId): void
     {
-        $person->contacts()->findOrFail($contactId)->delete();
+        $contact = $person->contacts()->find($contactId);
+        if ($contact === null) {
+            return;
+        }
+
+        $contact->delete();
     }
 
     /**
@@ -155,7 +160,12 @@ final class PersonService
 
     public function removeChild(Person $person, string $kind, int $id): void
     {
-        $person->{$this->childRelation($kind)}()->findOrFail($id)->delete();
+        $row = $person->{$this->childRelation($kind)}()->find($id);
+        if ($row === null) {
+            return;
+        }
+
+        $row->delete();
     }
 
     public function findByNic(string $raw): ?Person

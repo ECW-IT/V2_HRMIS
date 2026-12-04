@@ -180,14 +180,17 @@
                 @endif
             </div>
 
-            @if($person->contacts->isNotEmpty())
+            @if(count($displayContacts) > 0)
                 <ul class="mb-4 divide-y text-sm">
-                    @foreach($person->contacts as $contact)
+                    @foreach($displayContacts as $contact)
                         <li class="flex items-center gap-3 py-1.5">
                             <span class="w-28 shrink-0 text-xs text-gray-500">{{ ucfirst(strtolower(str_replace('_', ' ', $contact->type->value))) }}</span>
                             <span class="min-w-0 flex-1 text-gray-700">{{ $contact->value }}</span>
                             @if($contact->is_primary)
                                 <span class="rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">Primary</span>
+                            @endif
+                            @if(! empty($contact->pending))
+                                <span class="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Pending save</span>
                             @endif
                             @if($canEdit)
                                 <span class="ml-auto flex shrink-0 items-center gap-1">
@@ -225,7 +228,7 @@
                         </label>
                         <div class="flex flex-wrap gap-2 md:justify-end">
                             <button type="button" wire:click="closeContactForm" class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-white">Cancel</button>
-                            <button type="button" wire:click="saveContact" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">Save contact</button>
+                            <button type="button" wire:click="saveContact" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">{{ $editingContactId ? 'Update' : 'Add' }}</button>
                         </div>
                     </div>
                 </div>
@@ -251,9 +254,14 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($person->emergencyContacts as $contact)
+                @forelse($displayEmergencies as $contact)
                     <tr class="border-t">
-                        <td class="px-3 py-2 text-gray-700">{{ $contact->name }}</td>
+                        <td class="px-3 py-2 text-gray-700">
+                            {{ $contact->name }}
+                            @if(! empty($contact->pending))
+                                <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Pending save</span>
+                            @endif
+                        </td>
                         <td class="px-3 py-2 text-gray-700">{{ $contact->relationship }}</td>
                         <td class="px-3 py-2 text-gray-700">{{ $contact->phone }}</td>
                         <td class="px-3 py-2 text-gray-700">{{ $contact->address ?: '—' }}</td>
@@ -290,9 +298,14 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($person->dependents as $dependent)
+                @forelse($displayDependents as $dependent)
                     <tr class="border-t">
-                        <td class="px-3 py-2 text-gray-700">{{ $dependent->name }}</td>
+                        <td class="px-3 py-2 text-gray-700">
+                            {{ $dependent->name }}
+                            @if(! empty($dependent->pending))
+                                <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Pending save</span>
+                            @endif
+                        </td>
                         <td class="px-3 py-2 text-gray-700">{{ $dependent->relationship }}</td>
                         <td class="px-3 py-2 text-gray-700">{{ $dependent->date_of_birth?->format('Y-m-d') ?? '—' }}</td>
                         @if($canEdit)
@@ -329,9 +342,14 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($person->qualifications as $qualification)
+                @forelse($displayQualifications as $qualification)
                     <tr class="border-t">
-                        <td class="px-3 py-2 text-gray-700">{{ $qualification->title }}</td>
+                        <td class="px-3 py-2 text-gray-700">
+                            {{ $qualification->title }}
+                            @if(! empty($qualification->pending))
+                                <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Pending save</span>
+                            @endif
+                        </td>
                         <td class="px-3 py-2 text-gray-700">{{ $qualification->type }}</td>
                         <td class="px-3 py-2 text-gray-700">{{ $qualification->institute }}</td>
                         <td class="px-3 py-2 text-gray-700">{{ $qualification->year ?? '—' }}</td>
@@ -369,9 +387,14 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($person->experience as $experience)
+                @forelse($displayExperiences as $experience)
                     <tr class="border-t">
-                        <td class="px-3 py-2 text-gray-700">{{ $experience->job_title }}</td>
+                        <td class="px-3 py-2 text-gray-700">
+                            {{ $experience->job_title }}
+                            @if(! empty($experience->pending))
+                                <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Pending save</span>
+                            @endif
+                        </td>
                         <td class="px-3 py-2 text-gray-700">{{ $experience->employer }}</td>
                         <td class="px-3 py-2 text-gray-700">{{ $experience->from_date->format('Y-m-d') }}</td>
                         <td class="px-3 py-2 text-gray-700">{{ $experience->to_date?->format('Y-m-d') ?? 'present' }}</td>
@@ -502,7 +525,7 @@
                 <div class="mt-4 flex justify-end gap-2">
                     <button type="button" wire:click="closeChildForm" class="rounded border px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
                     <button type="button" wire:click="saveChild" wire:loading.attr="disabled" wire:target="saveChild"
-                        class="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">Save</button>
+                        class="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">{{ $editingChildId ? 'Update' : 'Add' }}</button>
                 </div>
             </div>
         </div>

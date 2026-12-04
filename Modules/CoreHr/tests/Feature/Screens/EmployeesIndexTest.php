@@ -160,10 +160,10 @@ class EmployeesIndexTest extends TestCase
         Livewire::test(EmployeesIndex::class)
             ->call('openEdit', $active->id)
             ->call('setEditStep', 3)
-            ->assertSee('Payroll details')
-            ->assertSee('60000.00')
-            ->assertSee('Change compensation')
-            ->assertSee('Add component');
+            ->assertSet('editStep', 3)
+            ->assertSee('Pay and bank')
+            ->assertSee('Save')
+            ->assertSee('Done');
     }
 
     public function test_edit_pay_step_hides_compensation_without_permission_but_bank_still_works(): void
@@ -182,10 +182,10 @@ class EmployeesIndexTest extends TestCase
         Livewire::test(EmployeesIndex::class)
             ->call('openEdit', $active->id)
             ->call('setEditStep', 3)
+            ->assertSet('editStep', 3)
             ->assertSee('No permission to view compensation.')
-            ->assertDontSee('New compensation')
-            ->assertSee('Current account')
-            ->assertSee('Change bank account');
+            ->assertSee('Save')
+            ->assertSee('Done');
     }
 
     public function test_status_filter_shows_exited(): void

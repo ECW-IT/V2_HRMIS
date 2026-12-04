@@ -81,6 +81,8 @@ class EmployeesIndex extends Component
 
     public string $editSaveMessage = '';
 
+    public string $editSaveError = '';
+
     public bool $showHireUpload = false;
 
     /** @var mixed */
@@ -126,6 +128,7 @@ class EmployeesIndex extends Component
         $this->editingEmploymentId = $employment->id;
         $this->editStep = 1;
         $this->editSaveMessage = '';
+        $this->editSaveError = '';
     }
 
     public function closeEdit(): void
@@ -133,6 +136,7 @@ class EmployeesIndex extends Component
         $this->editingEmploymentId = null;
         $this->editStep = 1;
         $this->editSaveMessage = '';
+        $this->editSaveError = '';
     }
 
     public function setEditStep(int $step): void
@@ -149,7 +153,18 @@ class EmployeesIndex extends Component
     {
         $this->authorize('employee.update');
         $this->editSaveMessage = '';
+        $this->editSaveError = '';
         $this->dispatch('save-edit-form');
+    }
+
+    #[On('edit-form-error')]
+    public function showEditError(string $message = ''): void
+    {
+        if ($message === '') {
+            return;
+        }
+
+        $this->editSaveError = $message;
     }
 
     #[On('employment-updated')]
@@ -159,9 +174,31 @@ class EmployeesIndex extends Component
             return;
         }
 
-        $this->editSaveMessage = $this->editSaveMessage === ''
-            ? $message
-            : $this->editSaveMessage.' '.$message;
+        if (! str_starts_with($message, 'Sent for approval') && $message !== 'Saved.') {
+            $this->editSaveMessage = $this->editSaveMessage === ''
+                ? $message
+                : $this->editSaveMessage.' '.$message;
+
+            return;
+        }
+
+        if ($this->editSaveMessage === '') {
+            $this->editSaveMessage = $message;
+
+            return;
+        }
+
+        if (str_starts_with($this->editSaveMessage, 'Sent for approval')
+            || $this->editSaveMessage === 'Saved.') {
+            $this->editSaveMessage = str_starts_with($message, 'Sent for approval')
+                || str_starts_with($this->editSaveMessage, 'Sent for approval')
+                ? 'Sent for approval.'
+                : 'Saved.';
+
+            return;
+        }
+
+        $this->editSaveMessage .= ' '.$message;
     }
 
     public function updated(string $name): void

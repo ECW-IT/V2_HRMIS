@@ -3,6 +3,7 @@
 namespace Modules\Workflow\Livewire;
 
 use App\Exceptions\Domain\DomainException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -55,9 +56,18 @@ class MyApprovals extends Component
     public function approve(ApprovalService $approvals): void
     {
         $this->authorize('approval.act');
-        $request = ApprovalRequest::query()->findOrFail($this->selectedId);
-        $approvals->approve($request, auth()->user(), $this->remarks !== '' ? $this->remarks : null);
-        $this->close();
+
+        try {
+            $request = ApprovalRequest::query()->findOrFail($this->selectedId);
+            $approvals->approve($request, auth()->user(), $this->remarks !== '' ? $this->remarks : null);
+            $this->notice = 'Approved.';
+            $this->close();
+        } catch (DomainException $e) {
+            $this->notice = $e->getMessage();
+        } catch (ModelNotFoundException) {
+            $this->notice = 'This change can no longer be applied. The record may already have been removed.';
+            $this->close();
+        }
     }
 
     public function reject(ApprovalService $approvals): void
@@ -67,9 +77,17 @@ class MyApprovals extends Component
             'remarks' => ['required', 'string', 'min:1'],
         ]);
 
-        $request = ApprovalRequest::query()->findOrFail($this->selectedId);
-        $approvals->reject($request, auth()->user(), $this->remarks);
-        $this->close();
+        try {
+            $request = ApprovalRequest::query()->findOrFail($this->selectedId);
+            $approvals->reject($request, auth()->user(), $this->remarks);
+            $this->notice = 'Rejected.';
+            $this->close();
+        } catch (DomainException $e) {
+            $this->notice = $e->getMessage();
+        } catch (ModelNotFoundException) {
+            $this->notice = 'This request is no longer available.';
+            $this->close();
+        }
     }
 
     public function cancel(int $requestId, ApprovalService $approvals): void

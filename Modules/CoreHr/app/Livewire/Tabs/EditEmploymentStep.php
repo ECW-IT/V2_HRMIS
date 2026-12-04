@@ -653,7 +653,21 @@ class EditEmploymentStep extends Component
     #[On('save-edit-form')]
     public function saveFromEditForm(TimeProfileService $profiles): void
     {
+        $wasFlashing = $this->flashOnParent;
+        $this->flashOnParent = false;
         $this->save($profiles);
+        $this->flashOnParent = $wasFlashing;
+
+        if ($this->errorMessage !== '' && $this->errorMessage !== 'Nothing was changed.') {
+            $this->dispatch('edit-form-error', message: $this->errorMessage);
+
+            return;
+        }
+
+        if ($this->message !== '') {
+            $this->dispatch('employment-updated', message: $this->message);
+            $this->message = '';
+        }
     }
 
     public function save(TimeProfileService $profiles): void
