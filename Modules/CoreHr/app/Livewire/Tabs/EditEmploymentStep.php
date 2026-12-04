@@ -173,6 +173,13 @@ class EditEmploymentStep extends Component
         }
     }
 
+    public function updatedShiftEffectiveFrom(string $value): void
+    {
+        $this->otEffectiveFrom = $value;
+        $this->lateEffectiveFrom = $value;
+        $this->breakEffectiveFrom = $value;
+    }
+
     public function updatedEffectiveFrom(string $value): void
     {
         if ($value === '') {

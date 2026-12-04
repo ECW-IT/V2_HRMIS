@@ -96,16 +96,14 @@
     </div>
 
     <div class="rounded border bg-white p-3">
-        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Shift</h3>
-        {{-- @if ($otProfile?->shift)
-            <p class="mb-3 text-xs text-gray-600">In force today: {{ $otProfile->shift->code }} — {{ $otProfile->shift->name }}</p>
-        @else
-            <p class="mb-3 text-xs text-gray-600">No time profile is in force.</p>
-        @endif --}}
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Time profile</h3>
+        @if ($categoryTimeStatus !== '')
+            <p class="mb-3 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
+        @endif
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-5">
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
-                <input type="date" wire:model="shiftEffectiveFrom" class="{{ $input }} @error('shiftEffectiveFrom') border-red-400 @enderror">
+                <input type="date" wire:model.live="shiftEffectiveFrom" class="{{ $input }} @error('shiftEffectiveFrom') border-red-400 @enderror">
                 @error('shiftEffectiveFrom')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>
@@ -118,25 +116,6 @@
                 </select>
                 @error('shiftId')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
-        </div>
-    </div>
-
-    <div class="rounded border bg-white p-3">
-        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">OT mode</h3>
-        {{-- @if ($otProfile)
-            <p class="mb-3 text-xs text-gray-600">In force today: {{ $otProfile->ot_mode?->value ?? 'Default' }}</p>
-        @else
-            <p class="mb-3 text-xs text-gray-600">No time profile is in force.</p>
-        @endif --}}
-        @if ($categoryTimeStatus !== '')
-            <p class="mb-3 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
-        @endif
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
-                <input type="date" wire:model="otEffectiveFrom" class="{{ $input }} @error('otEffectiveFrom') border-red-400 @enderror">
-                @error('otEffectiveFrom')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-            </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">OT mode <span class="text-red-500">*</span></label>
                 <select wire:model="otMode" class="{{ $input }} @error('otMode') border-red-400 @enderror">
@@ -147,25 +126,6 @@
                 </select>
                 @error('otMode')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
-        </div>
-    </div>
-
-    <div class="rounded border bg-white p-3">
-        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Late deduction</h3>
-        {{-- @if ($otProfile)
-            <p class="mb-3 text-xs text-gray-600">In force today: {{ $otProfile->late_deduction === null ? 'Default' : ($otProfile->late_deduction ? 'Yes' : 'No') }}</p>
-        @else
-            <p class="mb-3 text-xs text-gray-600">No time profile is in force.</p>
-        @endif --}}
-        @if ($categoryTimeStatus !== '')
-            <p class="mb-3 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
-        @endif
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
-                <input type="date" wire:model="lateEffectiveFrom" class="{{ $input }} @error('lateEffectiveFrom') border-red-400 @enderror">
-                @error('lateEffectiveFrom')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-            </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Late deduction <span class="text-red-500">*</span></label>
                 <select wire:model="lateDeduction" class="{{ $input }} @error('lateDeduction') border-red-400 @enderror">
@@ -174,25 +134,6 @@
                     <option value="NO">No</option>
                 </select>
                 @error('lateDeduction')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-            </div>
-        </div>
-    </div>
-
-    <div class="rounded border bg-white p-3">
-        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Break available</h3>
-        {{-- @if ($otProfile)
-            <p class="mb-3 text-xs text-gray-600">In force today: {{ $otProfile->break_available === null ? 'Default' : ($otProfile->break_available ? 'Yes' : 'No') }}</p>
-        @else
-            <p class="mb-3 text-xs text-gray-600">No time profile is in force.</p>
-        @endif --}}
-        @if ($categoryTimeStatus !== '')
-            <p class="mb-3 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
-        @endif
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
-                <input type="date" wire:model="breakEffectiveFrom" class="{{ $input }} @error('breakEffectiveFrom') border-red-400 @enderror">
-                @error('breakEffectiveFrom')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Break available <span class="text-red-500">*</span></label>
