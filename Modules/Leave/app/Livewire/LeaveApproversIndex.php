@@ -9,12 +9,12 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
-use Modules\Attendance\Support\AttendanceNav;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Employment;
 use Modules\Leave\Enums\LeaveApproverStatus;
 use Modules\Leave\Models\LeaveApprover;
 use Modules\Leave\Services\LeaveApproverService;
+use Modules\Leave\Support\LeaveNav;
 use Modules\Organisation\Enums\OrgUnitType;
 use Modules\Organisation\Models\OrgUnit;
 
@@ -158,9 +158,9 @@ class LeaveApproversIndex extends Component
             'approverOptions' => $employeeOptions,
             'canManage' => auth()->user()?->can('leave.manage') ?? false,
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Leave',
             'title' => 'Leave approvers',
-            'moduleNav' => AttendanceNav::items('leave-approvers'),
+            'moduleNav' => LeaveNav::items('leave-approvers'),
         ]);
     }
 

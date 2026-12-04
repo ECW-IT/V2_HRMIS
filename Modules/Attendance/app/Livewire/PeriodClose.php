@@ -107,7 +107,7 @@ class PeriodClose extends Component
             'closer' => $closer,
             'events' => $period === null ? collect() : PeriodEvent::query()->where('pay_period_id', $period->id)->orderBy('id')->get(),
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Time',
             'title' => 'Period close',
             'moduleNav' => AttendanceNav::items('period-close'),
         ]);

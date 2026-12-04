@@ -8,11 +8,11 @@ use Carbon\Carbon;
 use Illuminate\View\View;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
-use Modules\Attendance\Support\AttendanceNav;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Employment;
 use Modules\Leave\Exports\LeaveRosterExport;
 use Modules\Leave\Services\LeaveRosterService;
+use Modules\Leave\Support\LeaveNav;
 use Modules\Organisation\Enums\OrgUnitType;
 use Modules\Organisation\Models\OrgUnit;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -78,9 +78,9 @@ class LeaveRoster extends Component
             'employeeOptions' => $this->employeeOptions(),
             'monthLabel' => Carbon::createFromFormat('Y-m', $this->month)->format('F Y'),
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Leave',
             'title' => 'Leave roster',
-            'moduleNav' => AttendanceNav::items('leave-roster'),
+            'moduleNav' => LeaveNav::items('leave-roster'),
         ]);
     }
 

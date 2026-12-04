@@ -5,12 +5,12 @@ namespace Modules\Leave\Livewire;
 use Carbon\Carbon;
 use Illuminate\View\View;
 use Livewire\Component;
-use Modules\Attendance\Support\AttendanceNav;
 use Modules\CoreHr\Enums\EmploymentType;
 use Modules\CoreHr\Models\Employment;
 use Modules\Leave\Models\LeavePolicy;
 use Modules\Leave\Models\LeaveType;
 use Modules\Leave\Services\LeavePolicyService;
+use Modules\Leave\Support\LeaveNav;
 use Modules\Organisation\Models\Company;
 use Modules\Organisation\Models\EmployeeCategory;
 
@@ -168,9 +168,9 @@ class LeavePoliciesIndex extends Component
             'employments' => Employment::query()->with('person')->orderBy('employee_no')->limit(500)->get(),
             'canManage' => auth()->user()?->can('leave.manage') ?? false,
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Leave',
             'title' => 'Leave policies',
-            'moduleNav' => AttendanceNav::items('leave-policies'),
+            'moduleNav' => LeaveNav::items('leave-policies'),
         ]);
     }
 }

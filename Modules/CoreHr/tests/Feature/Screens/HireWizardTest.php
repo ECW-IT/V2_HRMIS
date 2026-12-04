@@ -152,7 +152,7 @@ class HireWizardTest extends TestCase
             ->assertSeeHtml('searchableSelect')
             ->assertSeeHtml('Search GN division')
             ->call('next')
-            ->assertSee('ECW412')
+            ->assertSee('ECW 412')
             ->assertDontSee('Address line 2')
             ->assertDontSee('Postal code')
             ->assertDontSee('EPF liable')
@@ -172,7 +172,7 @@ class HireWizardTest extends TestCase
             ->assertHasNoErrors()->assertRedirect();
 
         $e = Employment::sole();
-        $this->assertSame('ECW412', $e->employee_no);
+        $this->assertSame('ECW 412', $e->employee_no);
         $this->assertTrue($e->epf_liable);
         $this->assertSame('900', $e->epf_no);
         $this->assertSame(901, $c->fresh()->next_epf_seq);
@@ -208,8 +208,8 @@ class HireWizardTest extends TestCase
 
         $this->walkToReview((string) $c->id)->call('hire');
 
-        $this->assertSame('ECW412', Employment::sole()->employee_no);
-        $this->assertSame('Hired as ECW412.', session('success'));
+        $this->assertSame('ECW 412', Employment::sole()->employee_no);
+        $this->assertSame('Hired as ECW 412.', session('success'));
     }
 
     public function test_hire_saves_multiple_emergency_contacts(): void

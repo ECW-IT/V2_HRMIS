@@ -185,8 +185,10 @@
                     @error('email')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
             </div>
-
-            <h4 class="mb-2 mt-6 text-xs font-semibold uppercase tracking-wide text-gray-500">Permanent address</h4>
+            <br>
+            <hr class="my-2">
+<br>
+            {{-- <h4 class="mb-2 mt-6 text-xs font-semibold uppercase tracking-wide text-gray-500">Permanent address</h4> --}}
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div class="md:col-span-2">
                     <label class="mb-1 block text-xs font-medium text-gray-600">Address <span class="text-red-500">*</span></label>
@@ -199,8 +201,10 @@
                     @error('city')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
             </div>
-
-            <h4 class="mb-2 mt-6 text-xs font-semibold uppercase tracking-wide text-gray-500">Electorate information</h4>
+<br>
+<hr class="my-2">
+<br>
+            {{-- <h4 class="mb-2 mt-6 text-xs font-semibold uppercase tracking-wide text-gray-500">Electorate information</h4> --}}
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Province <span class="text-red-500">*</span></label>
@@ -241,10 +245,12 @@
                     @error('distanceKm')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
             </div>
+<br>
+<hr class="my-2">
 
             <div class="mb-2 mt-6 flex items-center justify-between">
                 <h4 class="text-xs font-semibold uppercase tracking-wide text-gray-500">Emergency contacts <span class="text-red-500">*</span></h4>
-                <button type="button" wire:click="addEmergencyContact" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Add emergency contact</button>
+                <x-action-icon-button variant="add" label="Add emergency contact" wire:click="addEmergencyContact" />
             </div>
             @error('emergencyContacts')<p class="mb-2 text-xs text-red-500">{{ $message }}</p>@enderror
             <div class="space-y-3">
@@ -273,7 +279,7 @@
                             </div>
                             @if(count($emergencyContacts) > 1)
                                 <div class="flex items-end pb-0.5">
-                                    <button type="button" wire:click="removeEmergencyContact({{ $index }})" class="rounded border px-2 py-1.5 text-xs text-red-600 hover:bg-red-50" title="Remove">Remove</button>
+                                    <x-action-icon-button variant="remove" label="Remove emergency contact" wire:click="removeEmergencyContact({{ $index }})" />
                                 </div>
                             @endif
                         </div>
@@ -290,7 +296,7 @@
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Employee no.</label>
                     <input type="text" value="{{ $employeeNoPreview }}" readonly class="{{ $input }} bg-gray-100 font-mono" />
-                    <p class="mt-1 text-xs text-gray-500">Issued when you save.</p>
+                    {{-- <p class="mt-1 text-xs text-gray-500">Issued when you save.</p> --}}
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Type <span class="text-red-500">*</span></label>
@@ -317,9 +323,9 @@
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">EPF no.</label>
                     <input type="text" value="{{ $epfNoPreview }}" readonly class="{{ $input }} bg-gray-100 font-mono" />
-                    <p class="mt-1 text-xs text-gray-500">
+                    {{-- <p class="mt-1 text-xs text-gray-500">
                         {{ $isInternForEpf ? 'Not issued for intern.' : 'Issued when you save.' }}
-                    </p>
+                    </p> --}}
                 </div>
                 <div class="md:col-span-3 flex flex-wrap gap-4">
                     <label class="flex items-center gap-2 text-sm text-gray-700">
@@ -482,7 +488,7 @@
                 @endif
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Attendance tier</label>
-                    <select wire:model="attendanceTierCode" class="{{ $input }} @error('attendanceTierCode') border-red-400 @enderror">
+                    <select wire:model.live="attendanceTierCode" class="{{ $input }} @error('attendanceTierCode') border-red-400 @enderror">
                         <option value="">None</option>
                         @foreach($attendanceTiers as $tier)
                             <option value="{{ $tier['code'] }}">{{ $tier['label'] }}</option>
@@ -494,7 +500,7 @@
 
             <div class="mb-2 mt-2 flex items-center justify-between">
                 <h4 class="text-xs font-semibold uppercase tracking-wide text-gray-500">Earnings</h4>
-                <button type="button" wire:click="addEarningComponent" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Add earning</button>
+                <x-action-icon-button variant="add" label="Add earning" wire:click="addEarningComponent" />
             </div>
             <div class="mb-6 space-y-3">
                 @foreach($earningComponents as $index => $row)
@@ -523,7 +529,7 @@
                             </div>
                             @if(count($earningComponents) > 1)
                                 <div class="flex items-end pb-0.5">
-                                    <button type="button" wire:click="removeEarningComponent({{ $index }})" class="rounded border px-2 py-1.5 text-xs text-red-600 hover:bg-red-50" title="Remove">Remove</button>
+                                    <x-action-icon-button variant="remove" label="Remove earning" wire:click="removeEarningComponent({{ $index }})" />
                                 </div>
                             @endif
                         </div>
@@ -531,9 +537,15 @@
                 @endforeach
             </div>
 
+            <div class="mb-6 max-w-xs">
+                <label class="mb-1 block text-xs font-medium text-gray-600">Total salary</label>
+                <input type="text" value="{{ $totalSalaryPreview }}" readonly class="{{ $input }} bg-gray-100 font-mono" />
+                {{-- <p class="mt-1 text-xs text-gray-500">Basic salary plus earnings and attendance amount.</p> --}}
+            </div>
+
             <div class="mb-2 mt-2 flex items-center justify-between">
                 <h4 class="text-xs font-semibold uppercase tracking-wide text-gray-500">Deductions</h4>
-                <button type="button" wire:click="addDeductionComponent" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">Add deduction</button>
+                <x-action-icon-button variant="add" label="Add deduction" wire:click="addDeductionComponent" />
             </div>
             <div class="mb-6 space-y-3">
                 @foreach($deductionComponents as $index => $row)
@@ -562,7 +574,7 @@
                             </div>
                             @if(count($deductionComponents) > 1)
                                 <div class="flex items-end pb-0.5">
-                                    <button type="button" wire:click="removeDeductionComponent({{ $index }})" class="rounded border px-2 py-1.5 text-xs text-red-600 hover:bg-red-50" title="Remove">Remove</button>
+                                    <x-action-icon-button variant="remove" label="Remove deduction" wire:click="removeDeductionComponent({{ $index }})" />
                                 </div>
                             @endif
                         </div>
@@ -570,29 +582,47 @@
                 @endforeach
             </div>
 
-            <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Hostel and meals</h4>
-            <div class="mb-6 space-y-3">
+            {{-- <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Hostel and meals</h4> --}}
+            <div class="mb-6 flex flex-wrap items-center gap-6">
+
                 <label class="flex items-center gap-2 text-sm text-gray-700">
-                    <input wire:model.live="hostelAvailable" type="checkbox" class="rounded border" /> Hostel available
+                    <input wire:model.live="hostelAvailable" type="checkbox" class="rounded border" />
+                    Hostel available
                 </label>
+            
                 @if($hostelAvailable)
-                    <div class="max-w-xs">
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Hostel paid amount <span class="text-red-500">*</span></label>
-                        <input wire:model.live="hostelPaidAmount" type="text" maxlength="25" inputmode="decimal" class="{{ $input }} @error('hostelPaidAmount') border-red-400 @enderror" />
-                        @error('hostelPaidAmount')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                    <div class="flex items-center gap-2">
+                        <label class="text-xs font-medium text-gray-600">
+                            Hostel paid amount <span class="text-red-500">*</span>
+                        </label>
+                        <div>
+                            <input wire:model.live="hostelPaidAmount"
+                                   type="text"
+                                   maxlength="25"
+                                   inputmode="decimal"
+                                   class="{{ $input }} @error('hostelPaidAmount') border-red-400 @enderror" />
+                            @error('hostelPaidAmount')
+                                <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
+                            @enderror
+                        </div>
                     </div>
                 @endif
-                <div class="flex flex-wrap gap-4 text-sm text-gray-700">
-                    <label class="flex items-center gap-2">
-                        <input wire:model="foodBreakfast" type="checkbox" class="rounded border" /> Breakfast
-                    </label>
-                    <label class="flex items-center gap-2">
-                        <input wire:model="foodLunch" type="checkbox" class="rounded border" /> Lunch
-                    </label>
-                    <label class="flex items-center gap-2">
-                        <input wire:model="foodDinner" type="checkbox" class="rounded border" /> Dinner
-                    </label>
-                </div>
+            
+                <label class="flex items-center gap-2 text-sm text-gray-700">
+                    <input wire:model="foodBreakfast" type="checkbox" class="rounded border" />
+                    Breakfast
+                </label>
+            
+                <label class="flex items-center gap-2 text-sm text-gray-700">
+                    <input wire:model="foodLunch" type="checkbox" class="rounded border" />
+                    Lunch
+                </label>
+            
+                <label class="flex items-center gap-2 text-sm text-gray-700">
+                    <input wire:model="foodDinner" type="checkbox" class="rounded border" />
+                    Dinner
+                </label>
+            
             </div>
 
             <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Bank details</h4>

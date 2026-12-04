@@ -115,7 +115,7 @@ class DailyBoard extends Component
             'shifts' => Shift::query()->where('is_active', true)->orderBy('code')->get(),
             'statuses' => ['In', 'Present', 'Absent', 'On leave', 'Missing punch', 'Too little presence', 'No time profile', 'Half', 'Short'],
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Time',
             'title' => 'Daily board',
             'moduleNav' => AttendanceNav::items('board'),
         ]);

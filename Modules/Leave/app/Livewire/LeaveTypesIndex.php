@@ -5,8 +5,8 @@ namespace Modules\Leave\Livewire;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
-use Modules\Attendance\Support\AttendanceNav;
 use Modules\Leave\Models\LeaveType;
+use Modules\Leave\Support\LeaveNav;
 
 class LeaveTypesIndex extends Component
 {
@@ -125,9 +125,9 @@ class LeaveTypesIndex extends Component
             'types' => LeaveType::query()->orderBy('code')->get(),
             'canManage' => auth()->user()?->can('leave.manage') ?? false,
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Leave',
             'title' => 'Leave types',
-            'moduleNav' => AttendanceNav::items('leave-types'),
+            'moduleNav' => LeaveNav::items('leave-types'),
         ]);
     }
 }

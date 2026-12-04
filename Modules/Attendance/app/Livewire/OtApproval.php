@@ -236,7 +236,7 @@ class OtApproval extends Component
             'otHours' => number_format($approvedMinutes / 60, 2),
             'allSelected' => $this->allVisibleSelected($visibleIds),
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Time',
             'title' => 'OT approval',
             'moduleNav' => AttendanceNav::items('ot'),
         ]);

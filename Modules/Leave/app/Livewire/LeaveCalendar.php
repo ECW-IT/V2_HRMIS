@@ -5,13 +5,13 @@ namespace Modules\Leave\Livewire;
 use Carbon\Carbon;
 use Illuminate\View\View;
 use Livewire\Component;
-use Modules\Attendance\Support\AttendanceNav;
 use Modules\Calendar\Services\HolidayService;
 use Modules\CoreHr\Support\OrgUnitOptions;
 use Modules\Leave\Enums\LeavePortion;
 use Modules\Leave\Enums\LeaveStatus;
 use Modules\Leave\Models\LeaveRequest;
 use Modules\Leave\Services\LeaveService;
+use Modules\Leave\Support\LeaveNav;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Services\OrgUnitService;
 
@@ -48,9 +48,9 @@ class LeaveCalendar extends Component
             'weeks' => $this->weeks(),
             'monthLabel' => $label,
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Leave',
             'title' => 'Leave calendar',
-            'moduleNav' => AttendanceNav::items('leave-calendar'),
+            'moduleNav' => LeaveNav::items('leave-calendar'),
         ]);
     }
 

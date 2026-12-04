@@ -38,7 +38,7 @@ class LeavePoliciesScreenTest extends TestCase
 
         $this->get(route('leave.policies.index'))
             ->assertOk()
-            ->assertSee('Time & Leave')
+            ->assertSee('Leave')
             ->assertSee('Leave policies')
             ->assertSee('Leave types');
     }

@@ -42,7 +42,7 @@ class EmploymentServiceTest extends TestCase
         $c = $this->company(['employee_no_prefix' => 'ECW', 'employee_no_padding' => 3, 'next_employee_seq' => 1]);
         $e = $this->svc->hire($this->person(), $c, $this->emp(['hire_date' => '2026-12-01', 'type' => 'PROBATION']), $this->asg($c));
 
-        $this->assertSame('ECW001', $e->employee_no);
+        $this->assertSame('ECW 001', $e->employee_no);
         $this->assertSame(EmploymentStatus::ACTIVE, $e->status);
         $this->assertSame('2027-06-01', $e->confirmation_due_date->toDateString());
         $this->assertSame(1, $e->assignments()->count());
@@ -72,14 +72,14 @@ class EmploymentServiceTest extends TestCase
     {
         $c = $this->company(['employee_no_prefix' => 'ECW', 'next_employee_seq' => 1]);
         $this->hired(c: $c);
-        $this->assertSame('ECW002', $this->hired(c: $c)->employee_no);
+        $this->assertSame('ECW 002', $this->hired(c: $c)->employee_no);
     }
 
     public function test_generator_skips_a_number_already_used_by_an_imported_employee(): void
     {
         $c = $this->company(['employee_no_prefix' => 'ECW', 'next_employee_seq' => 1]);
-        $this->svc->hire($this->person(), $c, $this->emp(['employee_no' => 'ECW001']), $this->asg($c));
-        $this->assertSame('ECW002', $this->hired(c: $c)->employee_no);
+        $this->svc->hire($this->person(), $c, $this->emp(['employee_no' => 'ECW 001']), $this->asg($c));
+        $this->assertSame('ECW 002', $this->hired(c: $c)->employee_no);
     }
 
     public function test_person_cannot_hold_two_active_employments_even_across_companies(): void

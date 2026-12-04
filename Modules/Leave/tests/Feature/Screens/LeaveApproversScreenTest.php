@@ -33,7 +33,7 @@ class LeaveApproversScreenTest extends TestCase
 
         $this->get(route('leave.approvers.index'))
             ->assertOk()
-            ->assertSee('Time & Leave')
+            ->assertSee('Leave')
             ->assertSee('Leave approvers');
     }
 

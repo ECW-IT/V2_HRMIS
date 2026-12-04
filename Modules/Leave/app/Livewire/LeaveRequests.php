@@ -12,7 +12,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
-use Modules\Attendance\Support\AttendanceNav;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Assignment;
@@ -25,6 +24,7 @@ use Modules\Leave\Models\LeaveType;
 use Modules\Leave\Services\LeaveApproverService;
 use Modules\Leave\Services\LeaveBalanceService;
 use Modules\Leave\Services\LeaveService;
+use Modules\Leave\Support\LeaveNav;
 use Modules\Organisation\Enums\OrgUnitType;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Workflow\Enums\Decision;
@@ -429,9 +429,9 @@ class LeaveRequests extends Component
             'hrEligibleCount' => $hrEligible,
             'isEditing' => $this->editingRequestId !== null,
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Leave',
             'title' => 'Leave requests',
-            'moduleNav' => AttendanceNav::items('leave-requests'),
+            'moduleNav' => LeaveNav::items('leave-requests'),
         ]);
     }
 

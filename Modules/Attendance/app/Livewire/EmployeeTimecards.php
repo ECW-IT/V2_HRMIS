@@ -259,7 +259,7 @@ class EmployeeTimecards extends Component
         }
 
         return $view->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Time',
             'title' => 'Timecard',
             'moduleNav' => AttendanceNav::items('timecards'),
         ]);

@@ -138,7 +138,7 @@ class LeaveRequestsScreenTest extends TestCase
 
         $this->get(route('leave.requests.index'))
             ->assertOk()
-            ->assertSee('Time & Leave')
+            ->assertSee('Leave')
             ->assertSee('Leave requests');
     }
 

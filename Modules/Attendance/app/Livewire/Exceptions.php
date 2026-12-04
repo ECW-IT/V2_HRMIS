@@ -107,7 +107,7 @@ class Exceptions extends Component
             'counts' => $counts,
             'rows' => $period === null ? collect() : $this->rows($period),
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Time',
             'title' => 'Exceptions',
             'moduleNav' => AttendanceNav::items('exceptions'),
         ]);

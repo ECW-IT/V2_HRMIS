@@ -72,7 +72,7 @@ class LateReview extends Component
             'periods' => PayPeriod::query()->orderByDesc('year')->orderByDesc('month')->get(),
             'groups' => $period === null ? [] : $this->groups($period),
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Time',
             'title' => 'Late review',
             'moduleNav' => AttendanceNav::items('late'),
         ]);

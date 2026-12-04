@@ -79,7 +79,7 @@ class LeaveCalendarTest extends TestCase
 
         $this->get(route('leave.calendar'))
             ->assertOk()
-            ->assertSee('Time & Leave')
+            ->assertSee('Leave')
             ->assertSee('Choose an org unit to view the leave calendar.');
 
         Livewire::test(LeaveCalendar::class)

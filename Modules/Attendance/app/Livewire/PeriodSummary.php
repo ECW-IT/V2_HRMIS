@@ -116,7 +116,7 @@ class PeriodSummary extends Component
             'versions' => $table['versions'],
             'banner' => $period !== null && $period->status === PeriodStatus::OPEN ? self::OPEN_BANNER : null,
         ])->layout('components.layouts.module', [
-            'moduleName' => 'Time & Leave',
+            'moduleName' => 'Time',
             'title' => 'Period summary',
             'moduleNav' => AttendanceNav::items('period-summary'),
         ]);

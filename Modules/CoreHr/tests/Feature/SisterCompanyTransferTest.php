@@ -44,7 +44,7 @@ class SisterCompanyTransferTest extends TestCase
         $this->assertSame($old->person_id, $new->person_id);
         $this->assertSame($old->id, $new->previous_employment_id);
         $this->assertSame('2026-12-01', $new->hire_date->toDateString());
-        $this->assertSame('ECN040', $new->employee_no);
+        $this->assertSame('ECN 040', $new->employee_no);
         $this->assertSame('77', $new->epf_no);
         $this->assertSame(EmploymentType::PERMANENT, $new->type);
 

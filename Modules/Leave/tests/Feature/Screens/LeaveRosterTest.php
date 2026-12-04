@@ -183,7 +183,7 @@ class LeaveRosterTest extends TestCase
         $this->get(route('leave.roster'))
             ->assertOk()
             ->assertSee('Leave roster')
-            ->assertSee('Time & Leave');
+            ->assertSee('Leave');
 
         Livewire::test(LeaveRoster::class)
             ->set('month', '2026-12')

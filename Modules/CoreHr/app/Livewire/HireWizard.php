@@ -54,6 +54,7 @@ use Modules\Payroll\Enums\OtRateMode;
 use Modules\Payroll\Models\AttendanceAllowanceTier;
 use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Services\CompensationService;
+use Modules\Payroll\Services\PayRuleService;
 
 class HireWizard extends Component
 {
@@ -1383,6 +1384,7 @@ class HireWizard extends Component
                 ->all(),
             'employeeNoPreview' => $this->employeeNoPreview(),
             'epfNoPreview' => $this->epfNoPreview(),
+            'totalSalaryPreview' => $this->totalSalaryPreview(),
             'isInternForEpf' => $this->isInternForEpf(),
             'plannedResignDate' => $this->plannedResignDate(),
             'review' => $this->step === 5 ? $this->reviewData() : [],
@@ -1405,6 +1407,35 @@ class HireWizard extends Component
         }
 
         return app(EmployeeNumberGenerator::class)->peek($company);
+    }
+
+    /** Basic salary plus earnings and attendance tier base amount. */
+    public function totalSalaryPreview(): string
+    {
+        $total = '0.00';
+        $basic = $this->plainMoney($this->basicSalary);
+        if ($basic !== '' && is_numeric($basic)) {
+            $total = bcadd('0.00', $basic, 2);
+        }
+
+        foreach ($this->earningComponents as $row) {
+            $amount = $this->plainMoney((string) ($row['amount'] ?? ''));
+            if ($amount === '' || ! is_numeric($amount)) {
+                continue;
+            }
+            $total = bcadd($total, $amount, 2);
+        }
+
+        $tierCode = trim($this->attendanceTierCode);
+        if ($tierCode !== '') {
+            $on = $this->hireDate !== '' ? $this->hireDate : CarbonImmutable::now(config('app.timezone'))->toDateString();
+            $tier = app(PayRuleService::class)->tier($tierCode, $on);
+            if ($tier !== null && is_numeric((string) $tier->base_amount)) {
+                $total = bcadd($total, (string) $tier->base_amount, 2);
+            }
+        }
+
+        return $this->formatMoneyDisplay($total);
     }
 
     public function epfNoPreview(): string
@@ -1528,6 +1559,7 @@ class HireWizard extends Component
             'Section / subsection' => $name(OrgUnit::class, $this->orgUnitId),
             'Designation' => $name(Designation::class, $this->designationId),
             'Basic salary' => $this->basicSalary !== '' ? $this->formatMoneyDisplay($this->basicSalary) : '—',
+            'Total salary' => $this->totalSalaryPreview(),
             'OT rate mode' => $this->otRateMode,
             'Fixed OT rate' => $this->otRateMode === OtRateMode::FIXED->value && $this->otRate !== ''
                 ? $this->formatMoneyDisplay($this->otRate)
