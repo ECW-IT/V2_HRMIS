@@ -79,6 +79,8 @@ class EmployeesIndex extends Component
 
     public int $editStep = 1;
 
+    public string $editSaveMessage = '';
+
     public bool $showHireUpload = false;
 
     /** @var mixed */
@@ -123,12 +125,14 @@ class EmployeesIndex extends Component
 
         $this->editingEmploymentId = $employment->id;
         $this->editStep = 1;
+        $this->editSaveMessage = '';
     }
 
     public function closeEdit(): void
     {
         $this->editingEmploymentId = null;
         $this->editStep = 1;
+        $this->editSaveMessage = '';
     }
 
     public function setEditStep(int $step): void
@@ -140,8 +144,25 @@ class EmployeesIndex extends Component
         $this->editStep = $step;
     }
 
+    /** Ask every mounted edit step to save its changes for approval. */
+    public function saveEditForm(): void
+    {
+        $this->authorize('employee.update');
+        $this->editSaveMessage = '';
+        $this->dispatch('save-edit-form');
+    }
+
     #[On('employment-updated')]
-    public function refreshList(string $message = ''): void {}
+    public function refreshList(string $message = ''): void
+    {
+        if ($message === '') {
+            return;
+        }
+
+        $this->editSaveMessage = $this->editSaveMessage === ''
+            ? $message
+            : $this->editSaveMessage.' '.$message;
+    }
 
     public function updated(string $name): void
     {

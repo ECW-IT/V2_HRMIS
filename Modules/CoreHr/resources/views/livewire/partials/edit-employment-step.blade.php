@@ -313,18 +313,10 @@
         @endif
     </div>
 
-    <div class="sticky bottom-0 rounded border bg-white p-3 shadow">
-        @if ($message !== '')
-            <p class="mb-2 text-xs text-emerald-600">{{ $message }}</p>
-        @endif
-        @if ($errorMessage !== '')
-            <p class="mb-2 text-xs text-red-600">{{ $errorMessage }}</p>
-        @endif
-        <div class="flex justify-end">
-            <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save"
-                class="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-                Save
-            </button>
-        </div>
-    </div>
+    @if ($message !== '')
+        <p class="text-xs text-emerald-600">{{ $message }}</p>
+    @endif
+    @if ($errorMessage !== '')
+        <p class="text-xs text-red-600">{{ $errorMessage }}</p>
+    @endif
 </div>

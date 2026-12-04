@@ -4,6 +4,7 @@ namespace Modules\CoreHr\Livewire\Tabs;
 
 use Carbon\CarbonImmutable;
 use Illuminate\View\View;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Modules\Attendance\Enums\OtMode;
 use Modules\Attendance\Models\DeviceGroup;
@@ -120,7 +121,7 @@ class EditEmploymentStep extends Component
     public function mount(Employment $employment, TimeProfileService $profiles): void
     {
         $this->authorize('employee.update');
-        $this->flashOnParent = false;
+        $this->flashOnParent = true;
         $this->employment = $employment;
         $this->type = $employment->type->value;
         $this->appointmentDate = ($employment->appointment_date ?? $employment->hire_date)->toDateString();
@@ -647,6 +648,12 @@ class EditEmploymentStep extends Component
         } elseif ($this->errorMessage !== '') {
             $this->breakAvailableError = $this->errorMessage;
         }
+    }
+
+    #[On('save-edit-form')]
+    public function saveFromEditForm(TimeProfileService $profiles): void
+    {
+        $this->save($profiles);
     }
 
     public function save(TimeProfileService $profiles): void

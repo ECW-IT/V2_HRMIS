@@ -6,6 +6,7 @@ use App\Exceptions\Domain\DomainException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Modules\CoreHr\Enums\ArriveWorkFrom;
@@ -116,15 +117,24 @@ class Personal extends Component
     public function mount(Employment $employment): void
     {
         $this->employment = $employment;
-        $this->flashOnParent = false;
+        $this->flashOnParent = true;
         $this->fillFromPerson();
+    }
+
+    #[On('save-edit-form')]
+    public function saveFromEditForm(): void
+    {
+        if (! auth()->user()?->can('employee.update')) {
+            return;
+        }
+
+        $this->save();
     }
 
     public function save(): void
     {
         $this->authorize('employee.update');
         $this->ensureNotResigned();
-        $this->flashOnParent = false;
 
         $this->validate([
             'fullName' => ['required', 'string', 'max:150'],

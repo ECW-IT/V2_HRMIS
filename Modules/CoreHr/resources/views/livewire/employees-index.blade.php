@@ -413,11 +413,18 @@
                 </div>
 
                 <div class="max-h-[70vh] overflow-y-auto p-3">
-                    @if($editStep === 1)
+                    @if($editSaveMessage !== '')
+                        <div class="mb-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{{ $editSaveMessage }}</div>
+                    @endif
+
+                    {{-- Keep all steps mounted so edits survive Next / Back, then one Save updates them. --}}
+                    <div @class(['hidden' => $editStep !== 1])>
                         <livewire:corehr.tabs.personal :employment="$editing" :key="'edit-personal-'.$editing->id" />
-                    @elseif($editStep === 2)
+                    </div>
+                    <div @class(['hidden' => $editStep !== 2])>
                         <livewire:corehr.tabs.edit-employment-step :employment="$editing" :key="'edit-employment-'.$editing->id" />
-                    @else
+                    </div>
+                    <div @class(['hidden' => $editStep !== 3])>
                         @can('compensation.view')
                             <livewire:payroll.employee-compensation-panel :employment="$editing" :key="'edit-pay-'.$editing->id" />
                         @else
@@ -433,7 +440,7 @@
                                 You do not have permission to view bank details.
                             </p>
                         @endcan
-                    @endif
+                    </div>
                 </div>
 
                 <div class="flex items-center justify-between border-t px-3 py-2">
@@ -441,17 +448,23 @@
                         class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 {{ $editStep === 1 ? 'invisible' : '' }}">
                         Back
                     </button>
-                    @if($editStep < 3)
-                        <button type="button" wire:click="setEditStep({{ $editStep + 1 }})"
-                            class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                            Next
+                    <div class="flex items-center gap-2">
+                        <button type="button" wire:click="saveEditForm" wire:loading.attr="disabled" wire:target="saveEditForm"
+                            class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                            Save
                         </button>
-                    @else
-                        <button type="button" wire:click="closeEdit"
-                            class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                            Done
-                        </button>
-                    @endif
+                        @if($editStep < 3)
+                            <button type="button" wire:click="setEditStep({{ $editStep + 1 }})"
+                                class="rounded border border-blue-600 px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50">
+                                Next
+                            </button>
+                        @else
+                            <button type="button" wire:click="closeEdit"
+                                class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">
+                                Done
+                            </button>
+                        @endif
+                    </div>
                 </div>
             </div>
         </div>

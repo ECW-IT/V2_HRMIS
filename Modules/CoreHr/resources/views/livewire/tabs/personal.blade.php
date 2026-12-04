@@ -37,7 +37,7 @@
     </div>
 
     <div class="rounded bg-white p-3 shadow">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div class="rounded border bg-gray-50 px-3 py-2 text-sm text-gray-700">
                 <span class="mb-1 block text-xs text-gray-500">NIC</span>
                 <span class="font-mono text-xs">{{ $person->nic ?: '—' }}</span>
@@ -157,8 +157,8 @@
             </div>
         </div>
 
-        <div class="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
-            <h4 class="text-xs font-semibold uppercase tracking-wide text-gray-500 md:col-span-2">Permanent address</h4>
+        <div class="mt-6 grid grid-cols-1 gap-3 md:grid-cols-3">
+            <h4 class="text-xs font-semibold uppercase tracking-wide text-gray-500 md:col-span-3">Permanent address</h4>
             <div>
                 <input wire:model="addresses.PERMANENT.line1" type="text" maxlength="150" placeholder="Address line 1" @disabled(! $canEdit)
                     class="w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 @error('addresses.PERMANENT.line1') border-red-400 @enderror" />
@@ -232,13 +232,6 @@
             @endif
         </div>
     </div>
-
-    @if($canEdit)
-        <div class="flex justify-end">
-            <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save"
-                class="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">Save</button>
-        </div>
-    @endif
 
     <div class="overflow-x-auto rounded bg-white shadow">
         <div class="flex items-center justify-between border-b px-3 py-2">

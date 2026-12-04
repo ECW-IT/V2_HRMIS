@@ -42,7 +42,7 @@ class EditEmploymentStepTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
-            ->assertSee('Save')
+            ->assertSee('Employment')
             ->set('type', EmploymentType::PERMANENT->value)
             ->set('employeeCategoryId', $category->id)
             ->call('save')
@@ -223,7 +223,7 @@ class EditEmploymentStepTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
-            ->assertSee('Save')
+            ->assertSee('OT mode')
             ->set('otMode', OtMode::EVENING->value)
             ->set('otEffectiveFrom', '2026-06-01')
             ->call('save')
@@ -256,7 +256,7 @@ class EditEmploymentStepTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
-            ->assertSee('Save')
+            ->assertSee('Late deduction')
             ->set('lateDeduction', 'YES')
             ->set('lateEffectiveFrom', '2026-06-01')
             ->call('save')
@@ -305,7 +305,7 @@ class EditEmploymentStepTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment->fresh()])
-            ->assertSee('Save')
+            ->assertSee('Shift')
             ->set('shiftId', $next->id)
             ->set('shiftEffectiveFrom', '2026-06-01')
             ->call('save')
