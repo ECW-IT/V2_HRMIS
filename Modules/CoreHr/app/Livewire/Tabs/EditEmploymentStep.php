@@ -2,12 +2,11 @@
 
 namespace Modules\CoreHr\Livewire\Tabs;
 
-use App\Exceptions\Domain\DomainException;
 use Carbon\CarbonImmutable;
 use Illuminate\View\View;
 use Livewire\Component;
-use Modules\Attendance\Enums\AttendanceMode;
 use Modules\Attendance\Enums\OtMode;
+use Modules\Attendance\Models\DeviceGroup;
 use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Services\TimeProfileService;
 use Modules\CoreHr\Enums\EmploymentStatus;
@@ -16,7 +15,6 @@ use Modules\CoreHr\Livewire\Concerns\LoadsAssignmentOptions;
 use Modules\CoreHr\Livewire\Concerns\RejectsResignedMutations;
 use Modules\CoreHr\Livewire\Concerns\SubmitsEmploymentRequests;
 use Modules\CoreHr\Models\Employment;
-use Modules\CoreHr\Services\EmploymentService;
 use Modules\CoreHr\Support\AssignmentLookup;
 use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Models\StaffWorkCategory;
@@ -34,6 +32,30 @@ class EditEmploymentStep extends Component
     public string $appointmentDate = '';
 
     public string $appointmentMessage = '';
+
+    public bool $epfLiable = true;
+
+    public string $epfNo = '';
+
+    public string $confirmationDueDate = '';
+
+    public bool $hostelAvailable = false;
+
+    public bool $foodBreakfast = false;
+
+    public bool $foodLunch = false;
+
+    public bool $foodDinner = false;
+
+    public string $employmentDetailsMessage = '';
+
+    public string $deviceGroup = '';
+
+    public string|int|null $deviceUserId = null;
+
+    public string $enrolFrom = '';
+
+    public string $enrolMessage = '';
 
     public string|int|null $employeeCategoryId = null;
 
@@ -102,6 +124,13 @@ class EditEmploymentStep extends Component
         $this->employment = $employment;
         $this->type = $employment->type->value;
         $this->appointmentDate = ($employment->appointment_date ?? $employment->hire_date)->toDateString();
+        $this->epfLiable = (bool) $employment->epf_liable;
+        $this->epfNo = (string) ($employment->epf_no ?? '');
+        $this->confirmationDueDate = $employment->confirmation_due_date?->toDateString() ?? '';
+        $this->hostelAvailable = (bool) $employment->hostel_available;
+        $this->foodBreakfast = (bool) $employment->food_breakfast;
+        $this->foodLunch = (bool) $employment->food_lunch;
+        $this->foodDinner = (bool) $employment->food_dinner;
         $this->employeeCategoryId = $employment->employee_category_id;
         $this->staffWorkCategoryId = $employment->staff_work_category_id;
         $this->hrmisActive = (bool) $employment->hrmis_active;
@@ -117,6 +146,7 @@ class EditEmploymentStep extends Component
         $this->otEffectiveFrom = $this->effectiveFrom;
         $this->lateEffectiveFrom = $this->effectiveFrom;
         $this->breakEffectiveFrom = $this->effectiveFrom;
+        $this->enrolFrom = $this->effectiveFrom;
 
         $profile = $profiles->on($employment, $today);
         $this->shiftId = $profile?->shift_id;
@@ -149,7 +179,7 @@ class EditEmploymentStep extends Component
         $this->locationId = $assignment?->location_id;
     }
 
-    public function saveAppointmentDate(EmploymentService $employments): void
+    public function saveAppointmentDate(): void
     {
         $this->authorize('employee.update');
         $this->ensureNotResigned();
@@ -159,12 +189,69 @@ class EditEmploymentStep extends Component
             'appointmentDate' => ['required', 'date_format:Y-m-d'],
         ]);
 
-        try {
-            $this->employment = $employments->updateAppointmentDate($this->employment, $this->appointmentDate);
-            $this->appointmentDate = $this->employment->appointment_date->toDateString();
-            $this->appointmentMessage = 'Date of appointment updated.';
-        } catch (DomainException $e) {
-            $this->appointmentMessage = $e->getMessage();
+        if ($this->submitRequest('UPDATE_APPOINTMENT', [
+            'appointment_date' => $this->appointmentDate,
+        ])) {
+            $this->appointmentMessage = $this->message;
+        }
+    }
+
+    public function saveEmploymentDetails(): void
+    {
+        $this->authorize('employee.update');
+        $this->ensureNotResigned();
+        $this->employmentDetailsMessage = '';
+
+        $isIntern = $this->type === EmploymentType::INTERN->value
+            || $this->employment->type === EmploymentType::INTERN;
+
+        $this->validate([
+            'epfLiable' => ['boolean'],
+            'epfNo' => [$isIntern || ! $this->epfLiable ? 'nullable' : 'required', 'string', 'max:20'],
+            'confirmationDueDate' => ['nullable', 'date_format:Y-m-d'],
+            'hostelAvailable' => ['boolean'],
+            'foodBreakfast' => ['boolean'],
+            'foodLunch' => ['boolean'],
+            'foodDinner' => ['boolean'],
+        ], [
+            'epfNo.required' => 'Enter the EPF number.',
+        ]);
+
+        if ($this->submitRequest('UPDATE_EMPLOYMENT_DETAILS', [
+            'details' => [
+                'epf_liable' => $isIntern ? false : $this->epfLiable,
+                'epf_no' => $isIntern || ! $this->epfLiable ? null : trim($this->epfNo),
+                'confirmation_due_date' => $this->confirmationDueDate !== '' ? $this->confirmationDueDate : null,
+                'hostel_available' => $this->hostelAvailable,
+                'food_breakfast' => $this->foodBreakfast,
+                'food_lunch' => $this->foodLunch,
+                'food_dinner' => $this->foodDinner,
+            ],
+        ])) {
+            $this->employmentDetailsMessage = $this->message;
+        }
+    }
+
+    public function saveEnrolment(): void
+    {
+        $this->authorize('attendance.device.manage');
+        $this->ensureNotResigned();
+        $this->enrolMessage = '';
+
+        $this->validate([
+            'deviceGroup' => ['required', 'string', 'max:20'],
+            'deviceUserId' => ['required', 'integer', 'min:1'],
+            'enrolFrom' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->employment->hire_date->toDateString()],
+        ], [
+            'enrolFrom.after_or_equal' => 'The date cannot be before the hire date.',
+        ]);
+
+        if ($this->submitRequest('ENROL_BIOMETRIC', [
+            'device_group' => trim($this->deviceGroup),
+            'device_user_id' => (int) $this->deviceUserId,
+            'from' => $this->enrolFrom,
+        ])) {
+            $this->enrolMessage = $this->message;
         }
     }
 
@@ -408,20 +495,21 @@ class EditEmploymentStep extends Component
             return;
         }
 
-        try {
-            $saved = $profiles->set($this->employment, [
+        if ($this->submitRequest('SET_TIME_PROFILE', [
+            'profile' => [
                 'effective_from' => $this->shiftEffectiveFrom,
                 'shift_id' => (int) $this->shiftId,
                 'times' => null,
-            ]);
-        } catch (DomainException $e) {
-            $this->shiftError = $e->getMessage();
-
-            return;
+            ],
+        ])) {
+            $this->shiftMessage = $this->message;
+            if ($this->errorMessage !== '') {
+                $this->shiftError = $this->errorMessage;
+                $this->shiftMessage = '';
+            }
+        } elseif ($this->errorMessage !== '') {
+            $this->shiftError = $this->errorMessage;
         }
-
-        $this->shiftId = $saved->shift_id;
-        $this->shiftMessage = 'Shift updated.';
     }
 
     public function saveOtMode(TimeProfileService $profiles): void
@@ -454,34 +542,21 @@ class EditEmploymentStep extends Component
             return;
         }
 
-        $requested = $this->otMode;
-
-        try {
-            $saved = $profiles->set($this->employment, [
+        if ($this->submitRequest('SET_TIME_PROFILE', [
+            'profile' => [
                 'effective_from' => $this->otEffectiveFrom,
                 'shift_id' => $current->shift_id,
-                'ot_mode' => $requested,
-            ]);
-        } catch (DomainException $e) {
-            $this->otModeError = $e->getMessage();
-
-            return;
+                'ot_mode' => $this->otMode,
+            ],
+        ])) {
+            $this->otModeMessage = $this->message;
+            if ($this->errorMessage !== '') {
+                $this->otModeError = $this->errorMessage;
+                $this->otModeMessage = '';
+            }
+        } elseif ($this->errorMessage !== '') {
+            $this->otModeError = $this->errorMessage;
         }
-
-        $savedMode = $saved->ot_mode instanceof OtMode ? $saved->ot_mode->value : 'DEFAULT';
-        $this->otMode = $savedMode;
-
-        $attendance = $current->attendance_mode instanceof AttendanceMode
-            ? $current->attendance_mode
-            : AttendanceMode::from((string) $current->attendance_mode);
-
-        if ($attendance === AttendanceMode::NO_PUNCH && $requested !== OtMode::NONE->value && $savedMode === OtMode::NONE->value) {
-            $this->otModeMessage = 'No-punch attendance keeps OT mode at none.';
-
-            return;
-        }
-
-        $this->otModeMessage = 'OT mode updated.';
     }
 
     public function saveLateDeduction(TimeProfileService $profiles): void
@@ -512,33 +587,21 @@ class EditEmploymentStep extends Component
             return;
         }
 
-        $requested = $this->lateDeduction;
-
-        try {
-            $saved = $profiles->set($this->employment, [
+        if ($this->submitRequest('SET_TIME_PROFILE', [
+            'profile' => [
                 'effective_from' => $this->lateEffectiveFrom,
                 'shift_id' => $current->shift_id,
-                'late_deduction' => $requested,
-            ]);
-        } catch (DomainException $e) {
-            $this->lateDeductionError = $e->getMessage();
-
-            return;
+                'late_deduction' => $this->lateDeduction,
+            ],
+        ])) {
+            $this->lateDeductionMessage = $this->message;
+            if ($this->errorMessage !== '') {
+                $this->lateDeductionError = $this->errorMessage;
+                $this->lateDeductionMessage = '';
+            }
+        } elseif ($this->errorMessage !== '') {
+            $this->lateDeductionError = $this->errorMessage;
         }
-
-        $this->lateDeduction = $this->yesNo($saved->late_deduction);
-
-        $attendance = $current->attendance_mode instanceof AttendanceMode
-            ? $current->attendance_mode
-            : AttendanceMode::from((string) $current->attendance_mode);
-
-        if ($attendance === AttendanceMode::NO_PUNCH && $requested !== 'NO' && $saved->late_deduction === false) {
-            $this->lateDeductionMessage = 'No-punch attendance keeps late deduction off.';
-
-            return;
-        }
-
-        $this->lateDeductionMessage = 'Late deduction updated.';
     }
 
     public function saveBreakAvailable(TimeProfileService $profiles): void
@@ -569,20 +632,21 @@ class EditEmploymentStep extends Component
             return;
         }
 
-        try {
-            $saved = $profiles->set($this->employment, [
+        if ($this->submitRequest('SET_TIME_PROFILE', [
+            'profile' => [
                 'effective_from' => $this->breakEffectiveFrom,
                 'shift_id' => $current->shift_id,
                 'break_available' => $this->breakAvailable,
-            ]);
-        } catch (DomainException $e) {
-            $this->breakAvailableError = $e->getMessage();
-
-            return;
+            ],
+        ])) {
+            $this->breakAvailableMessage = $this->message;
+            if ($this->errorMessage !== '') {
+                $this->breakAvailableError = $this->errorMessage;
+                $this->breakAvailableMessage = '';
+            }
+        } elseif ($this->errorMessage !== '') {
+            $this->breakAvailableError = $this->errorMessage;
         }
-
-        $this->breakAvailable = $this->yesNo($saved->break_available);
-        $this->breakAvailableMessage = 'Break available updated.';
     }
 
     public function render(): View
@@ -628,6 +692,16 @@ class EditEmploymentStep extends Component
                 })
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
+            'deviceGroups' => DeviceGroup::query()
+                ->where('is_active', true)
+                ->orderBy('code')
+                ->get(['code', 'name'])
+                ->map(fn (DeviceGroup $group) => [
+                    'id' => $group->code,
+                    'label' => $group->code.' — '.$group->name,
+                ])
+                ->values()
+                ->all(),
             ...$this->assignmentOptions((int) $employment->company_id),
         ]);
     }

@@ -26,8 +26,8 @@ class Employment extends Model
     protected static function booted(): void
     {
         static::updating(function (self $employment): void {
-            if ($employment->isDirty(['employee_no', 'epf_no'])) {
-                throw new InvalidEmploymentData('Employee number and EPF number cannot be changed.');
+            if ($employment->isDirty('employee_no')) {
+                throw new InvalidEmploymentData('Employee number cannot be changed.');
             }
         });
     }

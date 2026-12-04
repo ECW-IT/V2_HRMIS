@@ -2,16 +2,17 @@
 
 namespace Modules\CoreHr\Livewire\Actions;
 
-use App\Exceptions\Domain\DomainException;
 use Carbon\CarbonImmutable;
 use Illuminate\View\View;
 use Livewire\Component;
 use Modules\Attendance\Models\Device;
-use Modules\Attendance\Services\EnrolmentService;
+use Modules\CoreHr\Livewire\Concerns\SubmitsEmploymentRequests;
 use Modules\CoreHr\Models\Employment;
 
 class Enrol extends Component
 {
+    use SubmitsEmploymentRequests;
+
     public Employment $employment;
 
     public string $deviceGroup = '';
@@ -19,10 +20,6 @@ class Enrol extends Component
     public string|int|null $deviceUserId = null;
 
     public string $from = '';
-
-    public string $message = '';
-
-    public string $errorMessage = '';
 
     public function mount(Employment $employment): void
     {
@@ -33,12 +30,9 @@ class Enrol extends Component
         );
     }
 
-    public function save(EnrolmentService $enrolments): void
+    public function save(): void
     {
         $this->authorize('attendance.device.manage');
-
-        $this->message = '';
-        $this->errorMessage = '';
 
         $this->validate([
             'deviceGroup' => ['required', 'string', 'max:20'],
@@ -46,16 +40,11 @@ class Enrol extends Component
             'from' => ['required', 'date_format:Y-m-d'],
         ]);
 
-        try {
-            $enrolments->enrol($this->employment, $this->deviceGroup, (int) $this->deviceUserId, $this->from);
-        } catch (DomainException|\InvalidArgumentException $e) {
-            $this->errorMessage = $e->getMessage();
-
-            return;
-        }
-
-        $this->message = 'Saved.';
-        $this->dispatch('employment-updated', message: $this->message);
+        $this->submitRequest('ENROL_BIOMETRIC', [
+            'device_group' => trim($this->deviceGroup),
+            'device_user_id' => (int) $this->deviceUserId,
+            'from' => $this->from,
+        ]);
     }
 
     public function render(): View

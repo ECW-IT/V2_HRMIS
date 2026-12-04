@@ -4,6 +4,8 @@ namespace Modules\CoreHr\Services;
 
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Modules\Attendance\Services\EnrolmentService;
+use Modules\Attendance\Services\TimeProfileService;
 use Modules\CoreHr\Enums\ExitReason;
 use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Models\Company;
@@ -22,15 +24,18 @@ final class EmploymentRequestService
         private readonly BankAccountService $banks,
         private readonly StaffWorkCategoryService $staffCategories,
         private readonly ApprovalService $approvals,
+        private readonly TimeProfileService $timeProfiles,
+        private readonly EnrolmentService $enrolments,
     ) {}
 
-    /** $operation: 'CONFIRM' | 'CHANGE_ASSIGNMENT' | 'UPDATE_PERSON' | 'UPSERT_CONTACT' | 'REMOVE_CONTACT' | 'UPSERT_CHILD' | 'REMOVE_CHILD' | 'UPDATE_CLASSIFICATION' | 'UPDATE_STAFF_CATEGORY' | 'UPDATE_MODULE_FLAGS' | 'SET_BANK' | 'SUSPEND' | 'REINSTATE' | 'EXIT' | 'SISTER_TRANSFER'.
+    /** $operation: 'CONFIRM' | 'CHANGE_ASSIGNMENT' | 'UPDATE_PERSON' | 'UPSERT_CONTACT' | 'REMOVE_CONTACT' | 'UPSERT_CHILD' | 'REMOVE_CHILD' | 'UPDATE_CLASSIFICATION' | 'UPDATE_STAFF_CATEGORY' | 'UPDATE_MODULE_FLAGS' | 'UPDATE_APPOINTMENT' | 'UPDATE_EMPLOYMENT_DETAILS' | 'SET_TIME_PROFILE' | 'ENROL_BIOMETRIC' | 'SET_BANK' | 'SUSPEND' | 'REINSTATE' | 'EXIT' | 'SISTER_TRANSFER'.
      *  Always returns the pending ApprovalRequest. */
     public function request(User $by, string $operation, Employment $e, array $data): ApprovalRequest
     {
         $permission = match (true) {
             in_array($operation, ['EXIT', 'SISTER_TRANSFER', 'SUSPEND', 'REINSTATE'], true) => 'employee.exit',
             $operation === 'SET_BANK' => 'employee.bank.manage',
+            $operation === 'ENROL_BIOMETRIC' => 'attendance.device.manage',
             default => 'employee.update',
         };
 
@@ -81,6 +86,15 @@ final class EmploymentRequestService
                     : null,
             ),
             'UPDATE_MODULE_FLAGS' => $this->employments->updateModuleFlags($e, $data['flags'], $data['on'] ?? null),
+            'UPDATE_APPOINTMENT' => $this->employments->updateAppointmentDate($e, $data['appointment_date']),
+            'UPDATE_EMPLOYMENT_DETAILS' => $this->employments->updateEmploymentDetails($e, $data['details'] ?? []),
+            'SET_TIME_PROFILE' => $this->timeProfiles->set($e, $data['profile'] ?? []),
+            'ENROL_BIOMETRIC' => $this->enrolments->enrol(
+                $e,
+                (string) $data['device_group'],
+                (int) $data['device_user_id'],
+                $data['from'],
+            ),
             'SET_BANK' => $this->banks->set($e, $data['account']),
             'SUSPEND' => $this->employments->suspend($e, $data['on'], $data['remarks']),
             'REINSTATE' => $this->employments->reinstate($e, $data['on']),

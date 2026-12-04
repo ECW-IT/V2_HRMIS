@@ -220,6 +220,68 @@ final class EmploymentService
         });
     }
 
+    /**
+     * $data keys: epf_liable?, epf_no?, confirmation_due_date?, hostel_available?,
+     * food_breakfast?, food_lunch?, food_dinner?.
+     */
+    public function updateEmploymentDetails(Employment $e, array $data): Employment
+    {
+        return DB::transaction(function () use ($e, $data) {
+            $type = $e->type;
+            $epfLiable = array_key_exists('epf_liable', $data) ? (bool) $data['epf_liable'] : (bool) $e->epf_liable;
+            $epfNo = array_key_exists('epf_no', $data) ? $data['epf_no'] : $e->epf_no;
+            if ($epfNo === '') {
+                $epfNo = null;
+            }
+
+            if ($type === EmploymentType::INTERN) {
+                $epfLiable = false;
+                $epfNo = null;
+            }
+
+            if ($epfLiable && $epfNo === null) {
+                throw new InvalidEmploymentData('EPF number is required.');
+            }
+
+            if ($epfNo !== null) {
+                $taken = Employment::query()
+                    ->where('company_id', $e->company_id)
+                    ->where('epf_no', $epfNo)
+                    ->where('id', '!=', $e->id)
+                    ->exists();
+                if ($taken) {
+                    throw new InvalidEmploymentData('EPF number is already in use in this company.');
+                }
+            }
+
+            $confirmationDue = array_key_exists('confirmation_due_date', $data)
+                ? ($data['confirmation_due_date'] !== null && $data['confirmation_due_date'] !== ''
+                    ? $this->dateString($data['confirmation_due_date'])
+                    : null)
+                : $e->confirmation_due_date?->toDateString();
+
+            $e->update([
+                'epf_liable' => $epfLiable,
+                'epf_no' => $epfLiable ? $epfNo : null,
+                'confirmation_due_date' => $confirmationDue,
+                'hostel_available' => array_key_exists('hostel_available', $data)
+                    ? (bool) $data['hostel_available']
+                    : (bool) $e->hostel_available,
+                'food_breakfast' => array_key_exists('food_breakfast', $data)
+                    ? (bool) $data['food_breakfast']
+                    : (bool) $e->food_breakfast,
+                'food_lunch' => array_key_exists('food_lunch', $data)
+                    ? (bool) $data['food_lunch']
+                    : (bool) $e->food_lunch,
+                'food_dinner' => array_key_exists('food_dinner', $data)
+                    ? (bool) $data['food_dinner']
+                    : (bool) $e->food_dinner,
+            ]);
+
+            return $e->fresh();
+        });
+    }
+
     /** @param  array{hrmis_active?: bool, attendance_active?: bool, payroll_active?: bool}  $flags */
     public function updateModuleFlags(Employment $e, array $flags, \DateTimeInterface|string|null $on = null): Employment
     {

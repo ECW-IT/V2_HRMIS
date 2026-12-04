@@ -7,6 +7,8 @@ use Database\Seeders\ApprovalDefinitionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Modules\Attendance\Enums\OtMode;
+use Modules\Attendance\Models\BiometricEnrolment;
+use Modules\Attendance\Models\DeviceGroup;
 use Modules\Attendance\Services\TimeProfileService;
 use Modules\CoreHr\Enums\EmploymentType;
 use Modules\CoreHr\Livewire\Tabs\EditEmploymentStep;
@@ -116,7 +118,7 @@ class EditEmploymentStepTest extends TestCase
             ->assertSet('orgUnitId', $laterOrgUnit->id);
     }
 
-    public function test_employee_no_epf_and_hire_date_stay_read_only_labels(): void
+    public function test_employee_no_and_hire_date_stay_read_only_labels(): void
     {
         $company = $this->company();
         $employment = $this->hired('2026-01-01', $company);
@@ -124,13 +126,15 @@ class EditEmploymentStepTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
-            ->assertSee('Employee number, EPF number and hire date cannot be edited here.')
+            ->assertSee('Employee number and hire date cannot be edited here.')
             ->assertDontSee('use Change assignment')
             ->assertSee($employment->employee_no)
-            ->assertSee('2026-01-01');
+            ->assertSee('2026-01-01')
+            ->assertSee('Save employment details')
+            ->assertSee('Save fingerprint');
     }
 
-    public function test_date_of_appointment_can_be_edited_without_changing_hire_date(): void
+    public function test_date_of_appointment_sends_for_approval_without_changing_hire_date(): void
     {
         $company = $this->company();
         $employment = $this->hired('2026-01-01', $company);
@@ -142,14 +146,76 @@ class EditEmploymentStepTest extends TestCase
             ->set('appointmentDate', '2026-02-15')
             ->call('saveAppointmentDate')
             ->assertHasNoErrors()
-            ->assertSee('Date of appointment updated.');
+            ->assertSee('Sent for approval');
+
+        $employment->refresh();
+        $this->assertSame('2026-01-01', $employment->hire_date->toDateString());
+        $this->assertSame('2026-01-01', $employment->appointment_date->toDateString());
+
+        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
 
         $employment->refresh();
         $this->assertSame('2026-01-01', $employment->hire_date->toDateString());
         $this->assertSame('2026-02-15', $employment->appointment_date->toDateString());
     }
 
-    public function test_ot_mode_can_be_updated_without_changing_shift(): void
+    public function test_employment_details_sends_for_approval(): void
+    {
+        $company = $this->company();
+        $employment = $this->hired('2026-01-01', $company, [
+            'type' => EmploymentType::PROBATION->value,
+            'epf_liable' => true,
+            'epf_no' => '100',
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
+            ->set('epfNo', '200')
+            ->set('confirmationDueDate', '2026-08-01')
+            ->set('hostelAvailable', true)
+            ->set('foodBreakfast', true)
+            ->call('saveEmploymentDetails')
+            ->assertHasNoErrors()
+            ->assertSee('Sent for approval');
+
+        $employment->refresh();
+        $this->assertSame('100', $employment->epf_no);
+        $this->assertFalse($employment->hostel_available);
+
+        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+
+        $employment->refresh();
+        $this->assertSame('200', $employment->epf_no);
+        $this->assertSame('2026-08-01', $employment->confirmation_due_date->toDateString());
+        $this->assertTrue($employment->hostel_available);
+        $this->assertTrue($employment->food_breakfast);
+    }
+
+    public function test_fingerprint_enrolment_sends_for_approval(): void
+    {
+        $company = $this->company();
+        $employment = $this->hired('2026-01-01', $company);
+        DeviceGroup::factory()->create(['code' => 'NIT', 'name' => 'Nittambuwa', 'is_active' => true]);
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
+            ->set('deviceGroup', 'NIT')
+            ->set('deviceUserId', 55)
+            ->set('enrolFrom', '2026-01-01')
+            ->call('saveEnrolment')
+            ->assertHasNoErrors()
+            ->assertSee('Sent for approval');
+
+        $this->assertSame(0, BiometricEnrolment::query()->count());
+
+        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+
+        $this->assertSame(1, BiometricEnrolment::query()->where('employment_id', $employment->id)->where('device_user_id', 55)->count());
+    }
+
+    public function test_ot_mode_sends_for_approval_without_changing_shift(): void
     {
         $company = $this->company();
         $employment = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::NONE]);
@@ -163,9 +229,13 @@ class EditEmploymentStepTest extends TestCase
             ->set('otEffectiveFrom', '2026-06-01')
             ->call('saveOtMode')
             ->assertHasNoErrors()
-            ->assertSee('OT mode updated.');
+            ->assertSee('Sent for approval');
 
         $profiles = app(TimeProfileService::class);
+        $this->assertSame(OtMode::NONE, $profiles->on($employment, '2026-06-01')->ot_mode);
+
+        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+
         $before = $profiles->on($employment, '2026-05-31');
         $after = $profiles->on($employment, '2026-06-01');
 
@@ -177,7 +247,7 @@ class EditEmploymentStepTest extends TestCase
         $this->assertSame($before->late_deduction, $after->late_deduction);
     }
 
-    public function test_late_deduction_can_be_updated_without_changing_shift(): void
+    public function test_late_deduction_sends_for_approval_without_changing_shift(): void
     {
         $company = $this->company();
         $employment = $this->profiled('2026-01-01', $company, ['late_deduction' => false]);
@@ -192,7 +262,9 @@ class EditEmploymentStepTest extends TestCase
             ->set('lateEffectiveFrom', '2026-06-01')
             ->call('saveLateDeduction')
             ->assertHasNoErrors()
-            ->assertSee('Late deduction updated.');
+            ->assertSee('Sent for approval');
+
+        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
 
         $profiles = app(TimeProfileService::class);
         $before = $profiles->on($employment, '2026-05-31');
@@ -206,7 +278,7 @@ class EditEmploymentStepTest extends TestCase
         $this->assertSame($before->attendance_mode, $after->attendance_mode);
     }
 
-    public function test_shift_can_be_updated_from_a_date_without_changing_ot_or_late(): void
+    public function test_shift_sends_for_approval_from_a_date_without_changing_ot_or_late(): void
     {
         $company = $this->company();
         $employment = $this->profiled('2026-01-01', $company, [
@@ -239,7 +311,9 @@ class EditEmploymentStepTest extends TestCase
             ->set('shiftEffectiveFrom', '2026-06-01')
             ->call('saveShift')
             ->assertHasNoErrors()
-            ->assertSee('Shift updated.');
+            ->assertSee('Sent for approval');
+
+        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
 
         $profiles = app(TimeProfileService::class);
         $before = $profiles->on($employment, '2026-05-31');

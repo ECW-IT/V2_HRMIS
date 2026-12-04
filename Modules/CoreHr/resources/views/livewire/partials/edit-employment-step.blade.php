@@ -4,7 +4,7 @@
 
 <div class="space-y-3">
     <p class="rounded bg-blue-50 px-3 py-2 text-xs text-blue-800">
-        Employee number, EPF number and hire date cannot be edited here. Date of appointment can be updated below.
+        Employee number and hire date cannot be edited here. Other changes are sent for approval.
     </p>
 
     <div class="rounded border bg-white p-3">
@@ -13,10 +13,6 @@
             <div class="rounded border bg-gray-50 px-3 py-2 text-sm text-gray-700">
                 <span class="mb-1 block text-xs text-gray-500">Employee no.</span>
                 <span class="font-mono text-xs">{{ $employment->employee_no }}</span>
-            </div>
-            <div class="rounded border bg-gray-50 px-3 py-2 text-sm text-gray-700">
-                <span class="mb-1 block text-xs text-gray-500">EPF no.</span>
-                <span class="font-mono text-xs">{{ $employment->epf_liable ? ($employment->epf_no ?: '—') : 'Not liable' }}</span>
             </div>
             <div class="rounded border bg-gray-50 px-3 py-2 text-sm text-gray-700">
                 <span class="mb-1 block text-xs text-gray-500">Hire date / join date</span>
@@ -282,6 +278,93 @@
             </div>
         </div>
     </div>
+
+    <div class="rounded border bg-white p-3">
+        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">EPF, confirmation, hostel and meals</h3>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div class="flex items-end">
+                <label class="flex items-center gap-2 text-sm text-gray-700">
+                    <input type="checkbox" wire:model.live="epfLiable" class="rounded border"
+                        @disabled($employment->type->value === 'INTERN') /> EPF liable
+                </label>
+            </div>
+            <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">EPF no. @if($epfLiable && $employment->type->value !== 'INTERN')<span class="text-red-500">*</span>@endif</label>
+                <input type="text" wire:model="epfNo" maxlength="20" @readonly(! $epfLiable || $employment->type->value === 'INTERN')
+                    class="{{ $input }} {{ ! $epfLiable || $employment->type->value === 'INTERN' ? 'bg-gray-100' : '' }} @error('epfNo') border-red-400 @enderror">
+                @error('epfNo')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Confirmation due</label>
+                <input type="date" wire:model="confirmationDueDate" class="{{ $input }} @error('confirmationDueDate') border-red-400 @enderror">
+                @error('confirmationDueDate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+            </div>
+            <div class="md:col-span-3 flex flex-wrap gap-4 text-sm text-gray-700">
+                <label class="flex items-center gap-2">
+                    <input type="checkbox" wire:model="hostelAvailable" class="rounded border" /> Hostel available
+                </label>
+                <label class="flex items-center gap-2">
+                    <input type="checkbox" wire:model="foodBreakfast" class="rounded border" /> Breakfast
+                </label>
+                <label class="flex items-center gap-2">
+                    <input type="checkbox" wire:model="foodLunch" class="rounded border" /> Lunch
+                </label>
+                <label class="flex items-center gap-2">
+                    <input type="checkbox" wire:model="foodDinner" class="rounded border" /> Dinner
+                </label>
+            </div>
+            <div class="md:col-span-3">
+                <button type="button" wire:click="saveEmploymentDetails" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
+                    Save employment details
+                </button>
+                @if ($employmentDetailsMessage !== '')
+                    <p class="mt-2 text-xs text-emerald-600">{{ $employmentDetailsMessage }}</p>
+                @endif
+                @if ($errorMessage !== '' && $employmentDetailsMessage === '')
+                    <p class="mt-2 text-xs text-red-600">{{ $errorMessage }}</p>
+                @endif
+            </div>
+        </div>
+    </div>
+
+    @can('attendance.device.manage')
+        <div class="rounded border bg-white p-3">
+            <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Fingerprint</h3>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Device group <span class="text-red-500">*</span></label>
+                    <x-searchable-select
+                        model="deviceGroup"
+                        :value="$deviceGroup"
+                        :options="$deviceGroups"
+                        empty-label="Select"
+                        aria-label="Device group"
+                        search-placeholder="Search device group"
+                        :input-class="$input.($errors->has('deviceGroup') ? ' border-red-400' : '')"
+                    />
+                    @error('deviceGroup')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Device user ID <span class="text-red-500">*</span></label>
+                    <input type="number" wire:model="deviceUserId" min="1" class="{{ $input }} @error('deviceUserId') border-red-400 @enderror">
+                    @error('deviceUserId')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">From <span class="text-red-500">*</span></label>
+                    <input type="date" wire:model="enrolFrom" class="{{ $input }} @error('enrolFrom') border-red-400 @enderror">
+                    @error('enrolFrom')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                </div>
+                <div class="md:col-span-3">
+                    <button type="button" wire:click="saveEnrolment" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
+                        Save fingerprint
+                    </button>
+                    @if ($enrolMessage !== '')
+                        <p class="mt-2 text-xs text-emerald-600">{{ $enrolMessage }}</p>
+                    @endif
+                </div>
+            </div>
+        </div>
+    @endcan
 
     <div class="rounded border bg-white p-3">
         <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Office / shop category</h3>
