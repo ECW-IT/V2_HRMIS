@@ -8,9 +8,19 @@
 
     <div class="mb-4 flex flex-wrap items-end gap-3 rounded bg-white p-3 shadow">
         <div>
-            <label class="mb-1 block text-xs font-medium text-gray-600" for="search">Search</label>
-            <input id="search" type="text" wire:model.live.debounce.400ms="search" placeholder="Number, name or NIC"
-                class="w-56 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
+            <label class="mb-1 block text-xs font-medium text-gray-600" for="filterEmployeeNo">Emp no</label>
+            <input id="filterEmployeeNo" type="text" wire:model.live.debounce.400ms="filterEmployeeNo" placeholder="Employee no."
+                class="w-36 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
+        </div>
+        <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600" for="filterEmployeeName">Emp name</label>
+            <input id="filterEmployeeName" type="text" wire:model.live.debounce.400ms="filterEmployeeName" placeholder="Name"
+                class="w-44 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
+        </div>
+        <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600" for="filterCallingName">Calling name</label>
+            <input id="filterCallingName" type="text" wire:model.live.debounce.400ms="filterCallingName" placeholder="Calling name"
+                class="w-40 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
         </div>
         <div>
             <label class="mb-1 block text-xs font-medium text-gray-600">Department / section</label>

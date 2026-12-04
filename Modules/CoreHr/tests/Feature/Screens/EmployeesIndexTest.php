@@ -211,6 +211,7 @@ class EmployeesIndexTest extends TestCase
             'first_name' => 'Nimal',
             'last_name' => 'Perera',
             'name_with_initials' => 'N. Perera',
+            'calling_name' => 'Nimal',
         ]);
         $target = $this->hired('2026-01-01', $a, p: $person);
         $other = $this->hired('2026-01-01', $a);
@@ -221,7 +222,13 @@ class EmployeesIndexTest extends TestCase
             ->set('search', '198534000937')->assertSee($target->employee_no)->assertDontSee($other->employee_no)
             ->set('search', '853400937v')->assertSee($target->employee_no)->assertDontSee($other->employee_no)
             ->set('search', $target->employee_no)->assertSee($target->employee_no)->assertDontSee($other->employee_no)
-            ->set('search', 'N. Perera')->assertSee($target->employee_no)->assertDontSee($other->employee_no);
+            ->set('search', 'N. Perera')->assertSee($target->employee_no)->assertDontSee($other->employee_no)
+            ->set('search', '')
+            ->set('filterEmployeeNo', $target->employee_no)->assertSee($target->employee_no)->assertDontSee($other->employee_no)
+            ->set('filterEmployeeNo', '')
+            ->set('filterEmployeeName', 'N. Perera')->assertSee($target->employee_no)->assertDontSee($other->employee_no)
+            ->set('filterEmployeeName', '')
+            ->set('filterCallingName', 'Nimal')->assertSee($target->employee_no)->assertDontSee($other->employee_no);
     }
 
     public function test_org_unit_filter_includes_units_beneath_it(): void

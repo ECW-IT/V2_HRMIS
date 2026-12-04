@@ -48,7 +48,14 @@ class EmployeesIndex extends Component
         'appointment_date' => 'employments.appointment_date',
     ];
 
+    /** Combined search kept for NIC / legacy callers. */
     public string $search = '';
+
+    public string $filterEmployeeNo = '';
+
+    public string $filterEmployeeName = '';
+
+    public string $filterCallingName = '';
 
     public string|int|null $orgUnitId = null;
 
@@ -585,12 +592,33 @@ class EmployeesIndex extends Component
 
     private function applySearch(Builder $query): void
     {
+        $employeeNo = trim($this->filterEmployeeNo);
+        if ($employeeNo !== '') {
+            $query->where('employments.employee_no', 'like', $this->like($employeeNo));
+        }
+
+        $employeeName = trim($this->filterEmployeeName);
+        if ($employeeName !== '') {
+            $like = $this->like($employeeName);
+            $query->where(function (Builder $inner) use ($like) {
+                $inner->where('p.name_with_initials', 'like', $like)
+                    ->orWhere('p.first_name', 'like', $like)
+                    ->orWhere('p.last_name', 'like', $like)
+                    ->orWhere('p.full_name', 'like', $like);
+            });
+        }
+
+        $callingName = trim($this->filterCallingName);
+        if ($callingName !== '') {
+            $query->where('p.calling_name', 'like', $this->like($callingName));
+        }
+
         $term = trim($this->search);
         if ($term === '') {
             return;
         }
 
-        $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
+        $like = $this->like($term);
 
         try {
             $nic = Nic::normalise($term);
@@ -609,5 +637,10 @@ class EmployeesIndex extends Component
                 $inner->orWhere('p.nic', 'like', $like);
             }
         });
+    }
+
+    private function like(string $term): string
+    {
+        return '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
     }
 }
