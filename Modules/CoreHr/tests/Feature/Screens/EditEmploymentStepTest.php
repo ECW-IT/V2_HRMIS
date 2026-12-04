@@ -42,11 +42,10 @@ class EditEmploymentStepTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
-            ->assertSee('Save classification')
-            ->assertSee('Save assignment')
+            ->assertSee('Save')
             ->set('type', EmploymentType::PERMANENT->value)
             ->set('employeeCategoryId', $category->id)
-            ->call('saveClassification')
+            ->call('save')
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
 
@@ -77,7 +76,7 @@ class EditEmploymentStepTest extends TestCase
             ->set('orgUnitId', $orgUnit->id)
             ->set('designationId', $designation->id)
             ->set('reason', 'Promotion')
-            ->call('saveAssignment')
+            ->call('save')
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
 
@@ -130,8 +129,8 @@ class EditEmploymentStepTest extends TestCase
             ->assertDontSee('use Change assignment')
             ->assertSee($employment->employee_no)
             ->assertSee('2026-01-01')
-            ->assertSee('Save employment details')
-            ->assertSee('Save fingerprint');
+            ->assertSee('EPF, confirmation, hostel and meals')
+            ->assertSee('Fingerprint');
     }
 
     public function test_date_of_appointment_sends_for_approval_without_changing_hire_date(): void
@@ -144,7 +143,7 @@ class EditEmploymentStepTest extends TestCase
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
             ->assertSet('appointmentDate', '2026-01-01')
             ->set('appointmentDate', '2026-02-15')
-            ->call('saveAppointmentDate')
+            ->call('save')
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
 
@@ -175,7 +174,7 @@ class EditEmploymentStepTest extends TestCase
             ->set('confirmationDueDate', '2026-08-01')
             ->set('hostelAvailable', true)
             ->set('foodBreakfast', true)
-            ->call('saveEmploymentDetails')
+            ->call('save')
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
 
@@ -204,7 +203,7 @@ class EditEmploymentStepTest extends TestCase
             ->set('deviceGroup', 'NIT')
             ->set('deviceUserId', 55)
             ->set('enrolFrom', '2026-01-01')
-            ->call('saveEnrolment')
+            ->call('save')
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
 
@@ -224,10 +223,10 @@ class EditEmploymentStepTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
-            ->assertSee('Save OT mode')
+            ->assertSee('Save')
             ->set('otMode', OtMode::EVENING->value)
             ->set('otEffectiveFrom', '2026-06-01')
-            ->call('saveOtMode')
+            ->call('save')
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
 
@@ -257,10 +256,10 @@ class EditEmploymentStepTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
-            ->assertSee('Save late deduction')
+            ->assertSee('Save')
             ->set('lateDeduction', 'YES')
             ->set('lateEffectiveFrom', '2026-06-01')
-            ->call('saveLateDeduction')
+            ->call('save')
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
 
@@ -306,10 +305,10 @@ class EditEmploymentStepTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment->fresh()])
-            ->assertSee('Save shift')
+            ->assertSee('Save')
             ->set('shiftId', $next->id)
             ->set('shiftEffectiveFrom', '2026-06-01')
-            ->call('saveShift')
+            ->call('save')
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
 
@@ -340,8 +339,8 @@ class EditEmploymentStepTest extends TestCase
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
             ->set('otEffectiveFrom', '2026-06-01')
             ->set('otMode', OtMode::EVENING->value)
-            ->call('saveOtMode')
-            ->assertSee('No time profile is in force');
+            ->call('save')
+            ->assertSee('Nothing was changed.');
 
         $this->assertSame(0, $employment->timeProfiles()->count());
     }

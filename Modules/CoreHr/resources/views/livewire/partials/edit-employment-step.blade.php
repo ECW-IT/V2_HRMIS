@@ -23,16 +23,6 @@
                 <input type="date" wire:model="appointmentDate" class="{{ $input }} @error('appointmentDate') border-red-400 @enderror">
                 @error('appointmentDate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
-            <div class="flex items-end">
-                <button type="button" wire:click="saveAppointmentDate" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                    Save appointment date
-                </button>
-            </div>
-            @if ($appointmentMessage !== '')
-                <div class="md:col-span-3">
-                    <p class="text-xs text-emerald-600">{{ $appointmentMessage }}</p>
-                </div>
-            @endif
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Type</label>
                 <select wire:model="type" class="{{ $input }} @error('type') border-red-400 @enderror">
@@ -55,25 +45,11 @@
                     <p class="mt-1 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
                 @endif
             </div>
-            <div class="flex items-end">
-                <button type="button" wire:click="saveClassification" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                    Save classification
-                </button>
-            </div>
         </div>
-        @if ($classificationMessage !== '')
-            <p class="mt-2 text-xs text-emerald-600">{{ $classificationMessage }}</p>
-        @endif
     </div>
 
     <div class="rounded border bg-white p-3">
         <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Assignment</h3>
-        @if ($message !== '')
-            <p class="mb-3 text-xs text-emerald-600">{{ $message }}</p>
-        @endif
-        @if ($errorMessage !== '')
-            <p class="mb-3 text-xs text-red-600">{{ $errorMessage }}</p>
-        @endif
         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
@@ -116,22 +92,11 @@
                 <input type="text" wire:model="reason" maxlength="255" class="{{ $input }} @error('reason') border-red-400 @enderror">
                 @error('reason')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
-            <div class="flex items-end">
-                <button type="button" wire:click="saveAssignment" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                    Save assignment
-                </button>
-            </div>
         </div>
     </div>
 
     <div class="rounded border bg-white p-3">
         <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Shift</h3>
-        @if ($shiftMessage !== '')
-            <p class="mb-3 text-xs text-emerald-600">{{ $shiftMessage }}</p>
-        @endif
-        @if ($shiftError !== '')
-            <p class="mb-3 text-xs text-red-600">{{ $shiftError }}</p>
-        @endif
         @if ($otProfile?->shift)
             <p class="mb-3 text-xs text-gray-600">In force today: {{ $otProfile->shift->code }} — {{ $otProfile->shift->name }}</p>
         @else
@@ -153,22 +118,11 @@
                 </select>
                 @error('shiftId')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
-            <div class="flex items-end">
-                <button type="button" wire:click="saveShift" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                    Save shift
-                </button>
-            </div>
         </div>
     </div>
 
     <div class="rounded border bg-white p-3">
         <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">OT mode</h3>
-        @if ($otModeMessage !== '')
-            <p class="mb-3 text-xs text-emerald-600">{{ $otModeMessage }}</p>
-        @endif
-        @if ($otModeError !== '')
-            <p class="mb-3 text-xs text-red-600">{{ $otModeError }}</p>
-        @endif
         @if ($otProfile)
             <p class="mb-3 text-xs text-gray-600">In force today: {{ $otProfile->ot_mode?->value ?? 'Default' }}</p>
         @else
@@ -193,22 +147,11 @@
                 </select>
                 @error('otMode')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
-            <div class="flex items-end">
-                <button type="button" wire:click="saveOtMode" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                    Save OT mode
-                </button>
-            </div>
         </div>
     </div>
 
     <div class="rounded border bg-white p-3">
         <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Late deduction</h3>
-        @if ($lateDeductionMessage !== '')
-            <p class="mb-3 text-xs text-emerald-600">{{ $lateDeductionMessage }}</p>
-        @endif
-        @if ($lateDeductionError !== '')
-            <p class="mb-3 text-xs text-red-600">{{ $lateDeductionError }}</p>
-        @endif
         @if ($otProfile)
             <p class="mb-3 text-xs text-gray-600">In force today: {{ $otProfile->late_deduction === null ? 'Default' : ($otProfile->late_deduction ? 'Yes' : 'No') }}</p>
         @else
@@ -232,22 +175,11 @@
                 </select>
                 @error('lateDeduction')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
-            <div class="flex items-end">
-                <button type="button" wire:click="saveLateDeduction" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                    Save late deduction
-                </button>
-            </div>
         </div>
     </div>
 
     <div class="rounded border bg-white p-3">
         <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Break available</h3>
-        @if ($breakAvailableMessage !== '')
-            <p class="mb-3 text-xs text-emerald-600">{{ $breakAvailableMessage }}</p>
-        @endif
-        @if ($breakAvailableError !== '')
-            <p class="mb-3 text-xs text-red-600">{{ $breakAvailableError }}</p>
-        @endif
         @if ($otProfile)
             <p class="mb-3 text-xs text-gray-600">In force today: {{ $otProfile->break_available === null ? 'Default' : ($otProfile->break_available ? 'Yes' : 'No') }}</p>
         @else
@@ -270,11 +202,6 @@
                     <option value="NO">No</option>
                 </select>
                 @error('breakAvailable')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-            </div>
-            <div class="flex items-end">
-                <button type="button" wire:click="saveBreakAvailable" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                    Save break available
-                </button>
             </div>
         </div>
     </div>
@@ -313,17 +240,6 @@
                     <input type="checkbox" wire:model="foodDinner" class="rounded border" /> Dinner
                 </label>
             </div>
-            <div class="md:col-span-3">
-                <button type="button" wire:click="saveEmploymentDetails" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                    Save employment details
-                </button>
-                @if ($employmentDetailsMessage !== '')
-                    <p class="mt-2 text-xs text-emerald-600">{{ $employmentDetailsMessage }}</p>
-                @endif
-                @if ($errorMessage !== '' && $employmentDetailsMessage === '')
-                    <p class="mt-2 text-xs text-red-600">{{ $errorMessage }}</p>
-                @endif
-            </div>
         </div>
     </div>
 
@@ -354,37 +270,21 @@
                     <input type="date" wire:model="enrolFrom" class="{{ $input }} @error('enrolFrom') border-red-400 @enderror">
                     @error('enrolFrom')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div class="md:col-span-3">
-                    <button type="button" wire:click="saveEnrolment" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                        Save fingerprint
-                    </button>
-                    @if ($enrolMessage !== '')
-                        <p class="mt-2 text-xs text-emerald-600">{{ $enrolMessage }}</p>
-                    @endif
-                </div>
             </div>
         </div>
     @endcan
 
     <div class="rounded border bg-white p-3">
         <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Office / shop category</h3>
-        <div class="flex flex-wrap items-end gap-3">
-            <div class="min-w-[14rem] flex-1">
-                <label class="mb-1 block text-xs font-medium text-gray-600">Category</label>
-                <select wire:model="staffWorkCategoryId" class="{{ $input }}">
-                    <option value="">None</option>
-                    @foreach ($staffWorkCategories as $category)
-                        <option value="{{ $category->id }}">{{ $category->name }} ({{ $category->code }})</option>
-                    @endforeach
-                </select>
-            </div>
-            <button type="button" wire:click="saveStaffWorkCategory" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                Save category
-            </button>
+        <div class="min-w-[14rem] max-w-md">
+            <label class="mb-1 block text-xs font-medium text-gray-600">Category</label>
+            <select wire:model="staffWorkCategoryId" class="{{ $input }}">
+                <option value="">None</option>
+                @foreach ($staffWorkCategories as $category)
+                    <option value="{{ $category->id }}">{{ $category->name }} ({{ $category->code }})</option>
+                @endforeach
+            </select>
         </div>
-        @if ($staffWorkMessage !== '')
-            <p class="mt-2 text-xs text-emerald-600">{{ $staffWorkMessage }}</p>
-        @endif
     </div>
 
     <div class="rounded border bg-white p-3">
@@ -399,9 +299,6 @@
             <label class="flex items-center gap-1.5 text-sm">
                 <input type="checkbox" wire:model="payrollActive" class="rounded border" /> Payroll active
             </label>
-            <button type="button" wire:click="saveModuleFlags" class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-                Save flags
-            </button>
         </div>
         @if (! $attendanceActive && ! $employment->isResigned())
             <div class="mt-3 grid grid-cols-1 gap-2 md:grid-cols-3">
@@ -414,8 +311,20 @@
         @elseif (! $employment->attendance_active && $employment->attendance_inactive_from)
             <p class="mt-2 text-xs text-gray-600">Attendance off from {{ $employment->attendance_inactive_from->format('Y-m-d') }}</p>
         @endif
-        @if ($moduleFlagsMessage !== '')
-            <p class="mt-2 text-xs text-emerald-600">{{ $moduleFlagsMessage }}</p>
+    </div>
+
+    <div class="sticky bottom-0 rounded border bg-white p-3 shadow">
+        @if ($message !== '')
+            <p class="mb-2 text-xs text-emerald-600">{{ $message }}</p>
         @endif
+        @if ($errorMessage !== '')
+            <p class="mb-2 text-xs text-red-600">{{ $errorMessage }}</p>
+        @endif
+        <div class="flex justify-end">
+            <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save"
+                class="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                Save
+            </button>
+        </div>
     </div>
 </div>

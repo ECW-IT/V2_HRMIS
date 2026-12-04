@@ -649,6 +649,179 @@ class EditEmploymentStep extends Component
         }
     }
 
+    public function save(TimeProfileService $profiles): void
+    {
+        $this->authorize('employee.update');
+        $this->ensureNotResigned();
+
+        $this->message = '';
+        $this->errorMessage = '';
+        $this->appointmentMessage = '';
+        $this->classificationMessage = '';
+        $this->employmentDetailsMessage = '';
+        $this->enrolMessage = '';
+        $this->staffWorkMessage = '';
+        $this->moduleFlagsMessage = '';
+        $this->shiftMessage = '';
+        $this->shiftError = '';
+        $this->otModeMessage = '';
+        $this->otModeError = '';
+        $this->lateDeductionMessage = '';
+        $this->lateDeductionError = '';
+        $this->breakAvailableMessage = '';
+        $this->breakAvailableError = '';
+
+        $sent = 0;
+        $employment = $this->employment;
+
+        $currentAppointment = ($employment->appointment_date ?? $employment->hire_date)->toDateString();
+        if ($this->appointmentDate !== $currentAppointment) {
+            $this->saveAppointmentDate();
+            if ($this->errorMessage !== '') {
+                return;
+            }
+            $sent++;
+        }
+
+        $categoryId = $this->employeeCategoryId === null || $this->employeeCategoryId === ''
+            ? null
+            : (int) $this->employeeCategoryId;
+        if ($this->type !== $employment->type->value || $categoryId !== $employment->employee_category_id) {
+            $this->saveClassification();
+            if ($this->errorMessage !== '') {
+                return;
+            }
+            $sent++;
+        }
+
+        $assignment = $this->effectiveFrom !== ''
+            ? $employment->assignmentOn($this->effectiveFrom)
+            : null;
+        $assignmentChanged = $assignment === null
+            || (int) $assignment->org_unit_id !== (int) $this->orgUnitId
+            || (int) $assignment->designation_id !== (int) $this->designationId
+            || (int) $assignment->location_id !== (int) $this->locationId;
+        if ($assignmentChanged) {
+            $this->saveAssignment();
+            if ($this->errorMessage !== '' && ! str_starts_with($this->message, 'Sent for approval')) {
+                return;
+            }
+            if (str_starts_with($this->message, 'Sent for approval') || $this->appliedAtOnce) {
+                $sent++;
+            }
+        }
+
+        $shiftProfile = $this->shiftEffectiveFrom !== ''
+            ? $profiles->on($employment, $this->shiftEffectiveFrom)
+            : null;
+        if ($this->shiftId !== null && $this->shiftId !== ''
+            && ($shiftProfile === null || (int) $shiftProfile->shift_id !== (int) $this->shiftId)) {
+            $this->saveShift($profiles);
+            if ($this->shiftError !== '') {
+                $this->errorMessage = $this->shiftError;
+
+                return;
+            }
+            $sent++;
+        }
+
+        $otProfile = $this->otEffectiveFrom !== ''
+            ? $profiles->on($employment, $this->otEffectiveFrom)
+            : null;
+        $currentOt = $otProfile?->ot_mode instanceof OtMode ? $otProfile->ot_mode->value : 'DEFAULT';
+        if ($otProfile !== null && $this->otMode !== $currentOt) {
+            $this->saveOtMode($profiles);
+            if ($this->otModeError !== '') {
+                $this->errorMessage = $this->otModeError;
+
+                return;
+            }
+            $sent++;
+        }
+
+        $lateProfile = $this->lateEffectiveFrom !== ''
+            ? $profiles->on($employment, $this->lateEffectiveFrom)
+            : null;
+        if ($lateProfile !== null && $this->lateDeduction !== $this->yesNo($lateProfile->late_deduction)) {
+            $this->saveLateDeduction($profiles);
+            if ($this->lateDeductionError !== '') {
+                $this->errorMessage = $this->lateDeductionError;
+
+                return;
+            }
+            $sent++;
+        }
+
+        $breakProfile = $this->breakEffectiveFrom !== ''
+            ? $profiles->on($employment, $this->breakEffectiveFrom)
+            : null;
+        if ($breakProfile !== null && $this->breakAvailable !== $this->yesNo($breakProfile->break_available)) {
+            $this->saveBreakAvailable($profiles);
+            if ($this->breakAvailableError !== '') {
+                $this->errorMessage = $this->breakAvailableError;
+
+                return;
+            }
+            $sent++;
+        }
+
+        $detailsChanged = ((bool) $employment->epf_liable) !== $this->epfLiable
+            || (string) ($employment->epf_no ?? '') !== trim($this->epfNo)
+            || ($employment->confirmation_due_date?->toDateString() ?? '') !== $this->confirmationDueDate
+            || (bool) $employment->hostel_available !== $this->hostelAvailable
+            || (bool) $employment->food_breakfast !== $this->foodBreakfast
+            || (bool) $employment->food_lunch !== $this->foodLunch
+            || (bool) $employment->food_dinner !== $this->foodDinner;
+        if ($detailsChanged) {
+            $this->saveEmploymentDetails();
+            if ($this->errorMessage !== '' && $this->employmentDetailsMessage === '') {
+                return;
+            }
+            $sent++;
+        }
+
+        if (trim($this->deviceGroup) !== '' && $this->deviceUserId !== null && $this->deviceUserId !== ''
+            && auth()->user()?->can('attendance.device.manage')) {
+            $this->saveEnrolment();
+            if ($this->errorMessage !== '' && $this->enrolMessage === '') {
+                return;
+            }
+            $sent++;
+        }
+
+        $staffId = $this->staffWorkCategoryId === null || $this->staffWorkCategoryId === ''
+            ? null
+            : (int) $this->staffWorkCategoryId;
+        if ($staffId !== $employment->staff_work_category_id) {
+            $this->saveStaffWorkCategory();
+            if ($this->errorMessage !== '' && $this->staffWorkMessage === '') {
+                return;
+            }
+            $sent++;
+        }
+
+        $flagsChanged = (bool) $employment->hrmis_active !== $this->hrmisActive
+            || (bool) $employment->attendance_active !== $this->attendanceActive
+            || (bool) $employment->payroll_active !== $this->payrollActive;
+        if ($flagsChanged) {
+            $this->saveModuleFlags();
+            if ($this->errorMessage !== '' && $this->moduleFlagsMessage === '') {
+                return;
+            }
+            $sent++;
+        }
+
+        if ($sent === 0) {
+            $this->errorMessage = 'Nothing was changed.';
+
+            return;
+        }
+
+        $this->message = $sent === 1
+            ? 'Sent for approval.'
+            : "Sent for approval ({$sent} changes).";
+    }
+
     public function render(): View
     {
         $this->authorize('employee.update');
