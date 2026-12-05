@@ -20,6 +20,7 @@ use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Models\Location;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Models\StaffWorkCategory;
+use Modules\Payroll\Models\EmployeeComponent;
 use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Models\PayRunLine;
 use Modules\Workflow\Models\ApprovalRequest;
@@ -46,6 +47,10 @@ final class ApprovalReviewPresenter
         'UPDATE_EMPLOYMENT_DETAILS' => 'Employment details',
         'UPDATE_APPOINTMENT' => 'Date of appointment',
         'ENROL_BIOMETRIC' => 'Fingerprint enrolment',
+        'SET_COMPENSATION' => 'Compensation',
+        'ADD_COMPONENT' => 'Add component',
+        'CHANGE_COMPONENT' => 'Change component',
+        'END_COMPONENT' => 'End component',
     ];
 
     private const FIELD_LABELS = [
@@ -124,6 +129,15 @@ final class ApprovalReviewPresenter
         'instalments' => 'Instalments',
         'first_month' => 'First month',
         'pay_period_id' => 'Pay period',
+        'component_code' => 'Component',
+        'employee_component_id' => 'Component',
+        'basic_salary' => 'Basic salary',
+        'ot_rate_mode' => 'OT rate mode',
+        'ot_rate' => 'OT rate',
+        'attendance_tier_code' => 'Attendance tier',
+        'change_reason' => 'Change reason',
+        'to' => 'Effective to',
+        'note' => 'Note',
     ];
 
     /**
@@ -271,6 +285,28 @@ final class ApprovalReviewPresenter
                     continue;
                 }
                 $rows[] = self::row('New employment', '—', count($value).' fields', true);
+
+                continue;
+            }
+
+            if ($key === 'component_code') {
+                $rows[] = self::row(
+                    'Component',
+                    '—',
+                    self::componentNameFromCode(is_string($value) ? $value : null),
+                    true,
+                );
+
+                continue;
+            }
+
+            if ($key === 'employee_component_id') {
+                $rows[] = self::row(
+                    'Component',
+                    '—',
+                    self::componentNameFromEmployeeComponentId((int) $value),
+                    true,
+                );
 
                 continue;
             }
@@ -436,15 +472,9 @@ final class ApprovalReviewPresenter
     private static function payRunOverrideRows(array $payload): array
     {
         $code = is_string($payload['component_code'] ?? null) ? $payload['component_code'] : null;
-        $component = (string) ($payload['component_name'] ?? $code ?? 'Component');
-        if ($component === ($code ?? '') || $component === 'Component') {
-            $named = $code !== null
-                ? PayComponent::query()->where('code', $code)->value('name')
-                : null;
-            if (is_string($named) && $named !== '') {
-                $component = $named;
-            }
-        }
+        $component = is_string($payload['component_name'] ?? null) && $payload['component_name'] !== ''
+            ? (string) $payload['component_name']
+            : self::componentNameFromCode($code);
 
         $oldAmount = $payload['old_amount'] ?? null;
         if ($oldAmount === null || $oldAmount === '') {
@@ -455,6 +485,34 @@ final class ApprovalReviewPresenter
             self::row($component, self::display($oldAmount), self::display($payload['amount'] ?? null), true),
             self::row('Reason', '—', self::display($payload['reason'] ?? null), true),
         ];
+    }
+
+    private static function componentNameFromCode(?string $code): string
+    {
+        if ($code === null || $code === '') {
+            return '—';
+        }
+
+        $named = PayComponent::query()->where('code', $code)->value('name');
+
+        return is_string($named) && $named !== '' ? $named : $code;
+    }
+
+    private static function componentNameFromEmployeeComponentId(int $id): string
+    {
+        if ($id < 1) {
+            return '—';
+        }
+
+        $component = EmployeeComponent::query()->with('payComponent')->find($id);
+        $name = $component?->payComponent?->name;
+        if (is_string($name) && $name !== '') {
+            return $name;
+        }
+
+        $code = $component?->payComponent?->code;
+
+        return is_string($code) && $code !== '' ? $code : '—';
     }
 
     /** @param  array<string, mixed>  $payload */

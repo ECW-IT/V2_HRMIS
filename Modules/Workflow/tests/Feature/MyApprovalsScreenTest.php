@@ -10,6 +10,10 @@ use Livewire\Livewire;
 use Modules\Attendance\Enums\OtMode;
 use Modules\CoreHr\Services\EmploymentRequestService;
 use Modules\Organisation\Models\Company;
+use Modules\Payroll\Enums\CalcMethod;
+use Modules\Payroll\Enums\ComponentKind;
+use Modules\Payroll\Models\PayComponent;
+use Modules\Payroll\Services\CompensationRequestService;
 use Modules\Workflow\Enums\ApprovalActionType;
 use Modules\Workflow\Enums\ApprovalStatus;
 use Modules\Workflow\Enums\ApproverType;
@@ -200,6 +204,45 @@ class MyApprovalsScreenTest extends TestCase
             ->assertSee('Sunil')
             ->assertSee('Reason')
             ->assertDontSee('"calling_name"');
+    }
+
+    public function test_compensation_component_approval_shows_component_name(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(ApprovalDefinitionSeeder::class);
+
+        $employment = $this->hired();
+        PayComponent::factory()->create([
+            'code' => 'PERF',
+            'name' => 'Performance allowance',
+            'kind' => ComponentKind::EARNING,
+            'method' => CalcMethod::FIXED,
+        ]);
+
+        $officer = User::factory()
+            ->forCompanies([$employment->company])
+            ->withRole('payroll-officer')
+            ->create(['must_change_password' => false]);
+        $manager = User::factory()
+            ->forCompanies([$employment->company])
+            ->withRole('hr-manager')
+            ->create(['must_change_password' => false]);
+
+        $req = app(CompensationRequestService::class)->request($officer, 'ADD_COMPONENT', $employment, [
+            'component_code' => 'PERF',
+            'amount' => '2500.00',
+            'from' => $employment->hire_date->toDateString(),
+        ]);
+
+        Livewire::actingAs($manager)
+            ->test(MyApprovals::class)
+            ->assertSee('Performance allowance')
+            ->assertDontSee('Component code')
+            ->call('open', $req->id)
+            ->assertSee('Component')
+            ->assertSee('Performance allowance')
+            ->assertDontSee('Component code')
+            ->assertDontSee('"component_code"');
     }
 
     public function test_bank_account_number_is_hidden_without_bank_view(): void
