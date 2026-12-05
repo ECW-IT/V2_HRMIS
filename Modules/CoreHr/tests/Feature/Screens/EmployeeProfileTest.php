@@ -258,6 +258,62 @@ class EmployeeProfileTest extends TestCase
         $this->assertSame('Sunil', $e->person->fresh()->calling_name);
     }
 
+    public function test_personal_save_sends_only_the_edited_field(): void
+    {
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $person = $this->person([
+            'first_name' => 'Kamal',
+            'middle_name' => 'Nimal',
+            'last_name' => 'Perera',
+            'name_with_initials' => 'K. N. Perera',
+        ]);
+        $e = $this->hired(p: $person);
+        $this->loginAs('hr-manager', $e->company);
+
+        Livewire::test(Personal::class, ['employment' => $e])
+            ->set('callingName', 'Sunil')
+            ->call('save')
+            ->assertSee('Sent for approval');
+
+        $request = ApprovalRequest::sole();
+        $this->assertSame(['calling_name' => 'Sunil'], $request->payload['person']);
+
+        $approver = User::factory()
+            ->forCompanies([$e->company])
+            ->withRole('super-admin')
+            ->create(['must_change_password' => false]);
+        app(ApprovalService::class)->approve($request, $approver);
+
+        $fresh = $e->person->fresh();
+        $this->assertSame('Sunil', $fresh->calling_name);
+        $this->assertSame('Kamal', $fresh->first_name);
+        $this->assertSame('Nimal', $fresh->middle_name);
+        $this->assertSame('Perera', $fresh->last_name);
+        $this->assertSame('K. N. Perera', $fresh->name_with_initials);
+    }
+
+    public function test_personal_save_with_no_edits_does_not_change_the_name(): void
+    {
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $person = $this->person([
+            'first_name' => 'Kamal',
+            'middle_name' => 'Nimal',
+            'last_name' => 'Perera',
+            'name_with_initials' => 'K. N. Perera',
+        ]);
+        $e = $this->hired(p: $person);
+        $this->loginAs('hr-manager', $e->company);
+
+        Livewire::test(Personal::class, ['employment' => $e])
+            ->call('save')
+            ->assertSee('Nothing was changed.');
+
+        $this->assertSame(0, ApprovalRequest::query()->count());
+        $fresh = $e->person->fresh();
+        $this->assertSame('Nimal', $fresh->middle_name);
+        $this->assertSame('Perera', $fresh->last_name);
+    }
+
     public function test_personal_tab_saves_region_and_arrive_work_from(): void
     {
         $this->seed(ApprovalDefinitionSeeder::class);

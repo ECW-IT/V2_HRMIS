@@ -34,6 +34,10 @@ class EditEmploymentStep extends Component
 
     public string $appointmentMessage = '';
 
+    public string $employmentSectionMessage = '';
+
+    public string $employmentSectionError = '';
+
     public bool $epfLiable = true;
 
     public string $epfNo = '';
@@ -50,6 +54,8 @@ class EditEmploymentStep extends Component
 
     public string $employmentDetailsMessage = '';
 
+    public string $employmentDetailsError = '';
+
     public string $deviceGroup = '';
 
     public string|int|null $deviceUserId = null;
@@ -57,6 +63,8 @@ class EditEmploymentStep extends Component
     public string $enrolFrom = '';
 
     public string $enrolMessage = '';
+
+    public string $enrolError = '';
 
     public string|int|null $employeeCategoryId = null;
 
@@ -72,6 +80,10 @@ class EditEmploymentStep extends Component
 
     public string $reason = '';
 
+    public string $assignmentMessage = '';
+
+    public string $assignmentError = '';
+
     public string|int|null $staffWorkCategoryId = null;
 
     public string $staffWorkMessage = '';
@@ -85,6 +97,8 @@ class EditEmploymentStep extends Component
     public bool $payrollActive = true;
 
     public string $moduleFlagsMessage = '';
+
+    public string $moduleFlagsError = '';
 
     public string|int|null $shiftId = null;
 
@@ -118,10 +132,14 @@ class EditEmploymentStep extends Component
 
     public string $breakAvailableError = '';
 
+    public string $timeProfileMessage = '';
+
+    public string $timeProfileError = '';
+
     public function mount(Employment $employment, TimeProfileService $profiles): void
     {
         $this->authorize('employee.update');
-        $this->flashOnParent = true;
+        $this->flashOnParent = false;
         $this->employment = $employment;
         $this->type = $employment->type->value;
         $this->appointmentDate = ($employment->appointment_date ?? $employment->hire_date)->toDateString();
@@ -239,16 +257,45 @@ class EditEmploymentStep extends Component
             'epfNo.required' => 'Enter the EPF number when EPF liable is selected.',
         ]);
 
+        $details = [
+            'epf_liable' => $isIntern ? false : $this->epfLiable,
+            'epf_no' => $isIntern || ! $this->epfLiable ? null : trim($this->epfNo),
+            'confirmation_due_date' => $this->confirmationDueDate !== '' ? $this->confirmationDueDate : null,
+            'hostel_available' => $this->hostelAvailable,
+            'food_breakfast' => $this->foodBreakfast,
+            'food_lunch' => $this->foodLunch,
+            'food_dinner' => $this->foodDinner,
+        ];
+        $current = [
+            'epf_liable' => (bool) $this->employment->epf_liable,
+            'epf_no' => $this->employment->epf_no !== null && $this->employment->epf_no !== ''
+                ? trim((string) $this->employment->epf_no)
+                : null,
+            'confirmation_due_date' => $this->employment->confirmation_due_date?->toDateString(),
+            'hostel_available' => (bool) $this->employment->hostel_available,
+            'food_breakfast' => (bool) $this->employment->food_breakfast,
+            'food_lunch' => (bool) $this->employment->food_lunch,
+            'food_dinner' => (bool) $this->employment->food_dinner,
+        ];
+        $changed = [];
+        foreach ($details as $field => $value) {
+            $next = is_string($value) ? trim($value) : $value;
+            if ($next === '') {
+                $next = null;
+            }
+            if ($current[$field] !== $next) {
+                $changed[$field] = $next;
+            }
+        }
+
+        if ($changed === []) {
+            $this->employmentDetailsMessage = 'Nothing was changed.';
+
+            return;
+        }
+
         if ($this->submitRequest('UPDATE_EMPLOYMENT_DETAILS', [
-            'details' => [
-                'epf_liable' => $isIntern ? false : $this->epfLiable,
-                'epf_no' => $isIntern || ! $this->epfLiable ? null : trim($this->epfNo),
-                'confirmation_due_date' => $this->confirmationDueDate !== '' ? $this->confirmationDueDate : null,
-                'hostel_available' => $this->hostelAvailable,
-                'food_breakfast' => $this->foodBreakfast,
-                'food_lunch' => $this->foodLunch,
-                'food_dinner' => $this->foodDinner,
-            ],
+            'details' => $changed,
         ])) {
             $this->employmentDetailsMessage = $this->message;
         }
@@ -298,11 +345,13 @@ class EditEmploymentStep extends Component
             return;
         }
 
+        $classification = ['type' => $this->type];
+        if ($categoryId !== $this->employment->employee_category_id) {
+            $classification['employee_category_id'] = $categoryId;
+        }
+
         if ($this->submitRequest('UPDATE_CLASSIFICATION', [
-            'classification' => [
-                'type' => $this->type,
-                'employee_category_id' => $categoryId,
-            ],
+            'classification' => $classification,
         ])) {
             $this->classificationMessage = $this->message;
         }
@@ -312,6 +361,8 @@ class EditEmploymentStep extends Component
     {
         $this->authorize('employee.update');
         $this->ensureNotResigned();
+        $this->assignmentMessage = '';
+        $this->assignmentError = '';
 
         $isIntern = $this->type === EmploymentType::INTERN->value;
         $this->validate([
@@ -352,19 +403,19 @@ class EditEmploymentStep extends Component
         if ($changes === []) {
             $this->message = '';
             $this->errorMessage = 'Nothing was changed.';
+            $this->assignmentError = 'Nothing was changed.';
 
             return;
         }
 
-        $this->submitRequest('CHANGE_ASSIGNMENT', [
+        if ($this->submitRequest('CHANGE_ASSIGNMENT', [
             'from' => $this->effectiveFrom,
             'changes' => $changes,
             'reason' => $this->reason,
-        ]);
-
-        if ($this->appliedAtOnce) {
-            $this->employment = $this->employment->fresh();
-            $this->loadAssignmentFields($this->effectiveFrom);
+        ])) {
+            $this->assignmentMessage = $this->message;
+        } elseif ($this->errorMessage !== '') {
+            $this->assignmentError = $this->errorMessage;
         }
     }
 
@@ -679,13 +730,235 @@ class EditEmploymentStep extends Component
         }
     }
 
+    public function saveEmploymentSection(): void
+    {
+        $this->authorize('employee.update');
+        $this->ensureNotResigned();
+        $this->employmentSectionMessage = '';
+        $this->employmentSectionError = '';
+        $this->appointmentMessage = '';
+        $this->classificationMessage = '';
+
+        $sent = 0;
+        $currentAppointment = ($this->employment->appointment_date ?? $this->employment->hire_date)->toDateString();
+        if ($this->appointmentDate !== $currentAppointment) {
+            $this->saveAppointmentDate();
+            if ($this->errorMessage !== '') {
+                $this->employmentSectionError = $this->errorMessage;
+                $this->notifySectionFailure($this->errorMessage);
+
+                return;
+            }
+            $sent++;
+        }
+
+        $categoryId = $this->employeeCategoryId === null || $this->employeeCategoryId === ''
+            ? null
+            : (int) $this->employeeCategoryId;
+        if ($this->type !== $this->employment->type->value || $categoryId !== $this->employment->employee_category_id) {
+            $this->saveClassification();
+            if ($this->errorMessage !== '') {
+                $this->employmentSectionError = $this->errorMessage;
+                $this->notifySectionFailure($this->errorMessage);
+
+                return;
+            }
+            if ($this->classificationMessage === 'Nothing was changed.') {
+                // no-op
+            } else {
+                $sent++;
+            }
+        }
+
+        if ($sent === 0) {
+            $this->employmentSectionError = 'Nothing was changed.';
+
+            return;
+        }
+
+        $this->employmentSectionMessage = $sent === 1
+            ? 'Sent for approval.'
+            : "Sent for approval ({$sent} changes).";
+        $this->notifySectionSuccess($this->employmentSectionMessage);
+    }
+
+    public function saveAssignmentSection(): void
+    {
+        $this->saveAssignment();
+        if ($this->assignmentError !== '') {
+            if ($this->assignmentError !== 'Nothing was changed.') {
+                $this->notifySectionFailure($this->assignmentError);
+            }
+
+            return;
+        }
+        if ($this->assignmentMessage !== '') {
+            $this->notifySectionSuccess($this->assignmentMessage);
+        }
+    }
+
+    public function saveTimeProfileSection(TimeProfileService $profiles): void
+    {
+        $this->authorize('employee.update');
+        $this->ensureNotResigned();
+        $this->timeProfileMessage = '';
+        $this->timeProfileError = '';
+
+        $this->validate([
+            'shiftEffectiveFrom' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->employment->hire_date->toDateString()],
+            'shiftId' => ['required', 'integer', 'exists:shifts,id'],
+            'otMode' => ['required', 'string', 'in:DEFAULT,'.implode(',', array_column(OtMode::cases(), 'value'))],
+            'lateDeduction' => ['required', 'string', 'in:DEFAULT,YES,NO'],
+            'breakAvailable' => ['required', 'string', 'in:DEFAULT,YES,NO'],
+        ], [
+            'shiftEffectiveFrom.after_or_equal' => 'The date cannot be before the hire date.',
+        ]);
+
+        $current = $profiles->on($this->employment, $this->shiftEffectiveFrom);
+        $currentOt = $current?->ot_mode instanceof OtMode ? $current->ot_mode->value : 'DEFAULT';
+        $shiftChanged = $current === null || (int) $current->shift_id !== (int) $this->shiftId;
+        $otChanged = $current !== null && $this->otMode !== $currentOt;
+        $lateChanged = $current !== null && $this->lateDeduction !== $this->yesNo($current->late_deduction);
+        $breakChanged = $current !== null && $this->breakAvailable !== $this->yesNo($current->break_available);
+
+        if (! $shiftChanged && ! $otChanged && ! $lateChanged && ! $breakChanged) {
+            $this->timeProfileError = 'Nothing was changed.';
+
+            return;
+        }
+
+        if ($current === null && ! $shiftChanged) {
+            $this->timeProfileError = 'No time profile is in force. Set a shift before changing OT, late deduction or break.';
+
+            return;
+        }
+
+        $profile = [
+            'effective_from' => $this->shiftEffectiveFrom,
+            'shift_id' => (int) $this->shiftId,
+        ];
+
+        if ($shiftChanged) {
+            $profile['times'] = null;
+        }
+        if ($otChanged) {
+            $profile['ot_mode'] = $this->otMode;
+        }
+        if ($lateChanged) {
+            $profile['late_deduction'] = $this->lateDeduction;
+        }
+        if ($breakChanged) {
+            $profile['break_available'] = $this->breakAvailable;
+        }
+
+        if ($this->submitRequest('SET_TIME_PROFILE', ['profile' => $profile])) {
+            $this->timeProfileMessage = $this->message;
+            $this->notifySectionSuccess($this->message);
+        } elseif ($this->errorMessage !== '') {
+            $this->timeProfileError = $this->errorMessage;
+            $this->notifySectionFailure($this->errorMessage);
+        }
+    }
+
+    public function saveEmploymentDetailsSection(): void
+    {
+        $this->employmentDetailsError = '';
+        $employment = $this->employment;
+        $detailsChanged = ((bool) $employment->epf_liable) !== $this->epfLiable
+            || (string) ($employment->epf_no ?? '') !== trim($this->epfNo)
+            || ($employment->confirmation_due_date?->toDateString() ?? '') !== $this->confirmationDueDate
+            || (bool) $employment->hostel_available !== $this->hostelAvailable
+            || (bool) $employment->food_breakfast !== $this->foodBreakfast
+            || (bool) $employment->food_lunch !== $this->foodLunch
+            || (bool) $employment->food_dinner !== $this->foodDinner;
+
+        if (! $detailsChanged) {
+            $this->employmentDetailsMessage = '';
+            $this->employmentDetailsError = 'Nothing was changed.';
+
+            return;
+        }
+
+        $this->saveEmploymentDetails();
+        if ($this->errorMessage !== '' && $this->employmentDetailsMessage === '') {
+            $this->employmentDetailsError = $this->errorMessage;
+            $this->notifySectionFailure($this->errorMessage);
+
+            return;
+        }
+        if ($this->employmentDetailsMessage !== '') {
+            $this->notifySectionSuccess($this->employmentDetailsMessage);
+        }
+    }
+
+    public function saveEnrolmentSection(): void
+    {
+        $this->enrolError = '';
+        $this->saveEnrolment();
+        if ($this->errorMessage !== '' && $this->enrolMessage === '') {
+            $this->enrolError = $this->errorMessage;
+            $this->notifySectionFailure($this->errorMessage);
+
+            return;
+        }
+        if ($this->enrolMessage !== '') {
+            $this->notifySectionSuccess($this->enrolMessage);
+        }
+    }
+
+    public function saveStaffWorkCategorySection(): void
+    {
+        $this->saveStaffWorkCategory();
+        if ($this->staffWorkMessage === 'Nothing was changed.') {
+            return;
+        }
+        if ($this->errorMessage !== '' && $this->staffWorkMessage === '') {
+            $this->notifySectionFailure($this->errorMessage);
+
+            return;
+        }
+        if ($this->staffWorkMessage !== '') {
+            $this->notifySectionSuccess($this->staffWorkMessage);
+        }
+    }
+
+    public function saveModuleFlagsSection(): void
+    {
+        $this->moduleFlagsError = '';
+        $this->saveModuleFlags();
+        if ($this->errorMessage !== '' && $this->moduleFlagsMessage === '') {
+            $this->moduleFlagsError = $this->errorMessage;
+            $this->notifySectionFailure($this->errorMessage);
+
+            return;
+        }
+        if ($this->moduleFlagsMessage !== '' && $this->moduleFlagsMessage !== 'Nothing was changed.') {
+            $this->notifySectionSuccess($this->moduleFlagsMessage);
+        }
+    }
+
+    private function notifySectionSuccess(string $message): void
+    {
+        if ($message === '') {
+            return;
+        }
+
+        $this->dispatch('employment-updated', message: $message);
+    }
+
+    private function notifySectionFailure(string $message): void
+    {
+        if ($message === '' || $message === 'Nothing was changed.') {
+            return;
+        }
+
+        $this->dispatch('edit-form-error', message: $message);
+    }
+
     #[On('save-edit-form')]
     public function saveFromEditForm(TimeProfileService $profiles): void
     {
-        $wasFlashing = $this->flashOnParent;
-        $this->flashOnParent = false;
         $this->save($profiles);
-        $this->flashOnParent = $wasFlashing;
 
         if ($this->errorMessage !== '' && $this->errorMessage !== 'Nothing was changed.') {
             $this->dispatch('edit-form-error', message: $this->errorMessage);
@@ -759,7 +1032,7 @@ class EditEmploymentStep extends Component
             if ($this->errorMessage !== '' && ! str_starts_with($this->message, 'Sent for approval')) {
                 return;
             }
-            if (str_starts_with($this->message, 'Sent for approval') || $this->appliedAtOnce) {
+            if (str_starts_with($this->message, 'Sent for approval')) {
                 $sent++;
             }
         }

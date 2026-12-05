@@ -1,14 +1,19 @@
 @php
     $input = 'w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500';
+    $sectionSave = 'text-xs text-[var(--color-erp-accent)] hover:underline disabled:opacity-50';
 @endphp
 
 <div class="space-y-3">
     <p class="rounded bg-blue-50 px-3 py-2 text-xs text-blue-800">
-        Employee number and hire date cannot be edited here. Other changes are sent for approval.
+        Employee number and hire date cannot be edited here. Save each section separately — only that section is sent for approval.
     </p>
 
     <div class="rounded border bg-white p-3">
-        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Employment</h3>
+        <div class="mb-2 flex items-center justify-between border-b pb-1.5">
+            <h3 class="text-sm font-semibold text-gray-700">Employment</h3>
+            <button type="button" wire:click="saveEmploymentSection" wire:loading.attr="disabled" wire:target="saveEmploymentSection"
+                class="{{ $sectionSave }}">Save</button>
+        </div>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div class="rounded border bg-gray-50 px-3 py-2 text-sm text-gray-700">
                 <span class="mb-1 block text-xs text-gray-500">Employee no.</span>
@@ -46,10 +51,20 @@
                 @endif
             </div>
         </div>
+        @if ($employmentSectionMessage !== '')
+            <p class="mt-2 text-xs text-emerald-600">{{ $employmentSectionMessage }}</p>
+        @endif
+        @if ($employmentSectionError !== '')
+            <p class="mt-2 text-xs text-red-600">{{ $employmentSectionError }}</p>
+        @endif
     </div>
 
     <div class="rounded border bg-white p-3">
-        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Assignment</h3>
+        <div class="mb-2 flex items-center justify-between border-b pb-1.5">
+            <h3 class="text-sm font-semibold text-gray-700">Assignment</h3>
+            <button type="button" wire:click="saveAssignmentSection" wire:loading.attr="disabled" wire:target="saveAssignmentSection"
+                class="{{ $sectionSave }}">Save</button>
+        </div>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Effective from <span class="text-red-500">*</span></label>
@@ -93,10 +108,20 @@
                 @error('reason')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
         </div>
+        @if ($assignmentMessage !== '')
+            <p class="mt-2 text-xs text-emerald-600">{{ $assignmentMessage }}</p>
+        @endif
+        @if ($assignmentError !== '')
+            <p class="mt-2 text-xs text-red-600">{{ $assignmentError }}</p>
+        @endif
     </div>
 
     <div class="rounded border bg-white p-3">
-        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Time profile</h3>
+        <div class="mb-2 flex items-center justify-between border-b pb-1.5">
+            <h3 class="text-sm font-semibold text-gray-700">Time profile</h3>
+            <button type="button" wire:click="saveTimeProfileSection" wire:loading.attr="disabled" wire:target="saveTimeProfileSection"
+                class="{{ $sectionSave }}">Save</button>
+        </div>
         @if ($categoryTimeStatus !== '')
             <p class="mb-3 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
         @endif
@@ -145,10 +170,20 @@
                 @error('breakAvailable')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
         </div>
+        @if ($timeProfileMessage !== '')
+            <p class="mt-2 text-xs text-emerald-600">{{ $timeProfileMessage }}</p>
+        @endif
+        @if ($timeProfileError !== '')
+            <p class="mt-2 text-xs text-red-600">{{ $timeProfileError }}</p>
+        @endif
     </div>
 
     <div class="rounded border bg-white p-3">
-        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">EPF, confirmation, hostel and meals</h3>
+        <div class="mb-2 flex items-center justify-between border-b pb-1.5">
+            <h3 class="text-sm font-semibold text-gray-700">EPF, confirmation, hostel and meals</h3>
+            <button type="button" wire:click="saveEmploymentDetailsSection" wire:loading.attr="disabled" wire:target="saveEmploymentDetailsSection"
+                class="{{ $sectionSave }}">Save</button>
+        </div>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div class="flex items-end">
                 <label class="flex items-center gap-2 text-sm text-gray-700">
@@ -182,11 +217,21 @@
                 </label>
             </div>
         </div>
+        @if ($employmentDetailsMessage !== '')
+            <p class="mt-2 text-xs text-emerald-600">{{ $employmentDetailsMessage }}</p>
+        @endif
+        @if ($employmentDetailsError !== '')
+            <p class="mt-2 text-xs text-red-600">{{ $employmentDetailsError }}</p>
+        @endif
     </div>
 
     @can('attendance.device.manage')
         <div class="rounded border bg-white p-3">
-            <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Fingerprint</h3>
+            <div class="mb-2 flex items-center justify-between border-b pb-1.5">
+                <h3 class="text-sm font-semibold text-gray-700">Fingerprint</h3>
+                <button type="button" wire:click="saveEnrolmentSection" wire:loading.attr="disabled" wire:target="saveEnrolmentSection"
+                    class="{{ $sectionSave }}">Save</button>
+            </div>
             <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Device group <span class="text-red-500">*</span></label>
@@ -212,11 +257,21 @@
                     @error('enrolFrom')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
             </div>
+            @if ($enrolMessage !== '')
+                <p class="mt-2 text-xs text-emerald-600">{{ $enrolMessage }}</p>
+            @endif
+            @if ($enrolError !== '')
+                <p class="mt-2 text-xs text-red-600">{{ $enrolError }}</p>
+            @endif
         </div>
     @endcan
 
     <div class="rounded border bg-white p-3">
-        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Office / shop category</h3>
+        <div class="mb-2 flex items-center justify-between border-b pb-1.5">
+            <h3 class="text-sm font-semibold text-gray-700">Office / shop category</h3>
+            <button type="button" wire:click="saveStaffWorkCategorySection" wire:loading.attr="disabled" wire:target="saveStaffWorkCategorySection"
+                class="{{ $sectionSave }}">Save</button>
+        </div>
         <div class="min-w-[14rem] max-w-md">
             <label class="mb-1 block text-xs font-medium text-gray-600">Category</label>
             <select wire:model="staffWorkCategoryId" class="{{ $input }}">
@@ -226,10 +281,17 @@
                 @endforeach
             </select>
         </div>
+        @if ($staffWorkMessage !== '')
+            <p class="mt-2 text-xs text-emerald-600">{{ $staffWorkMessage }}</p>
+        @endif
     </div>
 
     <div class="rounded border bg-white p-3">
-        <h3 class="mb-2 border-b pb-1.5 text-sm font-semibold text-gray-700">Module flags</h3>
+        <div class="mb-2 flex items-center justify-between border-b pb-1.5">
+            <h3 class="text-sm font-semibold text-gray-700">Module flags</h3>
+            <button type="button" wire:click="saveModuleFlagsSection" wire:loading.attr="disabled" wire:target="saveModuleFlagsSection"
+                class="{{ $sectionSave }}">Save</button>
+        </div>
         <div class="flex flex-wrap items-center gap-3">
             <label class="flex items-center gap-1.5 text-sm">
                 <input type="checkbox" wire:model.live="hrmisActive" class="rounded border" @disabled($employment->isResigned()) /> HRMIS active
@@ -251,6 +313,12 @@
             </div>
         @elseif (! $employment->attendance_active && $employment->attendance_inactive_from)
             <p class="mt-2 text-xs text-gray-600">Attendance off from {{ $employment->attendance_inactive_from->format('Y-m-d') }}</p>
+        @endif
+        @if ($moduleFlagsMessage !== '')
+            <p class="mt-2 text-xs text-emerald-600">{{ $moduleFlagsMessage }}</p>
+        @endif
+        @if ($moduleFlagsError !== '')
+            <p class="mt-2 text-xs text-red-600">{{ $moduleFlagsError }}</p>
         @endif
     </div>
 

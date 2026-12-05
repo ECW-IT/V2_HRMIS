@@ -280,7 +280,11 @@ class EmployeeActionsTest extends TestCase
         Livewire::test(Enrol::class, ['employment' => $e])
             ->set('deviceGroup', 'NIT')->set('deviceUserId', 116)->set('from', '2026-11-01')
             ->call('save')
-            ->assertHasNoErrors()->assertSee('Saved');
+            ->assertHasNoErrors()->assertSee('Sent for approval');
+
+        $this->assertNull(app(EnrolmentService::class)->resolve('NIT', 116, '2026-11-02 08:00:00'));
+
+        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
 
         $this->assertSame($e->id, app(EnrolmentService::class)->resolve('NIT', 116, '2026-11-02 08:00:00'));
     }

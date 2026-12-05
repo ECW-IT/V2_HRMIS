@@ -174,7 +174,7 @@ class EmployeesIndex extends Component
             return;
         }
 
-        if (! str_starts_with($message, 'Sent for approval') && $message !== 'Saved.') {
+        if (! str_starts_with($message, 'Sent for approval')) {
             $this->editSaveMessage = $this->editSaveMessage === ''
                 ? $message
                 : $this->editSaveMessage.' '.$message;
@@ -182,18 +182,8 @@ class EmployeesIndex extends Component
             return;
         }
 
-        if ($this->editSaveMessage === '') {
-            $this->editSaveMessage = $message;
-
-            return;
-        }
-
-        if (str_starts_with($this->editSaveMessage, 'Sent for approval')
-            || $this->editSaveMessage === 'Saved.') {
-            $this->editSaveMessage = str_starts_with($message, 'Sent for approval')
-                || str_starts_with($this->editSaveMessage, 'Sent for approval')
-                ? 'Sent for approval.'
-                : 'Saved.';
+        if ($this->editSaveMessage === '' || str_starts_with($this->editSaveMessage, 'Sent for approval')) {
+            $this->editSaveMessage = 'Sent for approval.';
 
             return;
         }

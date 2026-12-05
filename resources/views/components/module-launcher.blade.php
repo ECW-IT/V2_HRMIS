@@ -7,7 +7,7 @@
         ['icon' => '🔐', 'label' => 'Access control', 'route' => 'access-control.users.index'],
         ['icon' => '🏢', 'label' => 'Organisation', 'route' => 'org.locations.index'],
         ['icon' => '👥', 'label' => 'Employees', 'route' => 'employees.index'],
-        ['icon' => '⏱️', 'label' => 'Time', 'route' => 'attendance.board'],
+        ['icon' => '⏱️', 'label' => 'Attendance', 'route' => 'attendance.board'],
         ['icon' => '🏖️', 'label' => 'Leave', 'route' => 'leave.requests.index'],
         ['icon' => '🗓️', 'label' => 'Calendar', 'route' => 'calendar.holidays.index'],
         ['icon' => '💰', 'label' => 'Payroll', 'route' => 'payroll.components'],

@@ -7,6 +7,7 @@ use Database\Seeders\ApprovalDefinitionSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Modules\Attendance\Enums\OtMode;
 use Modules\CoreHr\Services\EmploymentRequestService;
 use Modules\Organisation\Models\Company;
 use Modules\Workflow\Enums\ApprovalActionType;
@@ -234,5 +235,67 @@ class MyApprovalsScreenTest extends TestCase
             ->assertSee('Bank account')
             ->assertSee('Hidden')
             ->assertDontSee('0099887766');
+    }
+
+    public function test_time_profile_approval_lists_only_changed_fields(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(ApprovalDefinitionSeeder::class);
+
+        $oldShift = $this->shift(['code' => 'D0800', 'name' => 'Day 08:00']);
+        $newShift = $this->shift(['code' => 'D0730', 'name' => 'Day 07:30']);
+        $employment = $this->profiled('2026-01-01', null, [
+            'shift_id' => $oldShift->id,
+            'ot_mode' => OtMode::NONE,
+        ]);
+
+        $officer = User::factory()
+            ->forCompanies([$employment->company])
+            ->withRole('hr-officer')
+            ->withPermissions('approval.act', 'employee.update')
+            ->create(['must_change_password' => false]);
+        $manager = User::factory()
+            ->forCompanies([$employment->company])
+            ->withRole('hr-manager')
+            ->create(['must_change_password' => false]);
+
+        $otRequest = app(EmploymentRequestService::class)->request($officer, 'SET_TIME_PROFILE', $employment, [
+            'profile' => [
+                'effective_from' => '2026-05-12',
+                'shift_id' => $oldShift->id,
+                'ot_mode' => OtMode::EVENING->value,
+            ],
+        ]);
+
+        Livewire::actingAs($manager)
+            ->test(MyApprovals::class)
+            ->assertSee('OT mode')
+            ->assertSee('NONE')
+            ->assertSee('EVENING')
+            ->assertDontSee('3 fields')
+            ->call('open', $otRequest->id)
+            ->assertSee('Time profile')
+            ->assertSee('OT mode')
+            ->assertSee('NONE')
+            ->assertSee('EVENING')
+            ->assertDontSeeHtml('>Profile</');
+
+        $shiftRequest = app(EmploymentRequestService::class)->request($officer, 'SET_TIME_PROFILE', $employment, [
+            'profile' => [
+                'effective_from' => '2026-05-12',
+                'shift_id' => $newShift->id,
+                'times' => null,
+            ],
+        ]);
+
+        Livewire::actingAs($manager)
+            ->test(MyApprovals::class)
+            ->assertSee('Shift')
+            ->assertSee('D0730 — Day 07:30')
+            ->assertDontSee('3 fields')
+            ->call('open', $shiftRequest->id)
+            ->assertSee('Shift')
+            ->assertSee('D0800 — Day 08:00')
+            ->assertSee('D0730 — Day 07:30');
     }
 }

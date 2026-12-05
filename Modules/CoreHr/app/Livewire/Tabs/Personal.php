@@ -3,6 +3,7 @@
 namespace Modules\CoreHr\Livewire\Tabs;
 
 use App\Exceptions\Domain\DomainException;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -18,6 +19,7 @@ use Modules\CoreHr\Livewire\Concerns\RejectsResignedMutations;
 use Modules\CoreHr\Livewire\Concerns\SubmitsEmploymentRequests;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Models\GnDivision;
+use Modules\CoreHr\Models\Person;
 use Modules\CoreHr\Models\PersonContact;
 use Modules\CoreHr\Models\PersonDependent;
 use Modules\CoreHr\Models\PersonEmergencyContact;
@@ -157,6 +159,10 @@ class Personal extends Component
 
         $this->save();
 
+        if ($this->errorMessage === 'Nothing was changed.') {
+            $this->errorMessage = '';
+        }
+
         if ($this->errorMessage !== '') {
             $this->dispatch('edit-form-error', message: $this->errorMessage);
 
@@ -212,71 +218,20 @@ class Personal extends Component
             return;
         }
 
-        [$firstName, $lastName] = $this->splitFullName($this->fullName);
+        $current = $this->employment->person()->with('addresses')->firstOrFail();
+        $person = $this->changedPersonFields($current);
 
-        $person = [
-            'title' => null,
-            'nic' => trim($this->nic),
-            'date_of_birth' => $this->dateOfBirth,
-            'gender' => $this->gender,
-            'full_name' => trim($this->fullName),
-            'first_name' => $firstName,
-            'middle_name' => null,
-            'last_name' => $lastName,
-            'name_with_initials' => $this->nameWithInitials,
-            'calling_name' => $this->callingName !== '' ? $this->callingName : null,
-        ];
-
-        if ($this->maritalStatus !== '') {
-            $person['marital_status'] = $this->maritalStatus;
-        }
-        if ($this->nationality !== '') {
-            $person['nationality'] = $this->nationality;
-        }
-        $person['driving_licence_no'] = $this->drivingLicenceNo !== '' ? $this->drivingLicenceNo : null;
-        $person['landline_no'] = $this->landlineNo !== '' ? $this->landlineNo : null;
-        $person['office_no'] = $this->officeNo !== '' ? $this->officeNo : null;
-        $person['region'] = $this->region !== '' ? $this->region : null;
-        $person['arrive_work_from'] = $this->arriveWorkFrom !== '' ? $this->arriveWorkFrom : null;
-        $person['province'] = $this->province !== '' ? $this->province : null;
-        $person['electorate_district'] = $this->electorateDistrict !== '' ? $this->electorateDistrict : null;
-        $person['gn_division'] = $this->gnDivision !== '' ? $this->gnDivision : null;
-        $person['distance_km'] = $this->distanceKm !== '' ? $this->distanceKm : null;
-
-        $addresses = [];
-        foreach (self::ADDRESS_TYPES as $type) {
-            $row = $this->addresses[$type] ?? [];
-            $line1 = trim((string) ($row['line1'] ?? ''));
-            $city = trim((string) ($row['city'] ?? ''));
-
-            if ($line1 === '' && $city === '') {
-                continue;
-            }
-
-            if ($line1 === '' || $city === '') {
-                $this->addError("addresses.{$type}.".($line1 === '' ? 'line1' : 'city'), 'Enter both the first address line and the city.');
-
-                return;
-            }
-
-            $addresses[] = [
-                'type' => $type,
-                'line1' => $line1,
-                'line2' => null,
-                'city' => $city,
-                'district' => null,
-                'postal_code' => null,
-            ];
-        }
-        if ($addresses !== []) {
-            $person['addresses'] = $addresses;
+        if ($person === null) {
+            return;
         }
 
-        if ($this->submitRequest('UPDATE_PERSON', ['person' => $person, 'reason' => 'Personal details update'])) {
-            if ($this->appliedAtOnce) {
-                $this->fillFromPerson();
-            }
+        if ($person === []) {
+            $this->errorMessage = 'Nothing was changed.';
+
+            return;
         }
+
+        $this->submitRequest('UPDATE_PERSON', ['person' => $person, 'reason' => 'Personal details update']);
     }
 
     public function openAddContact(): void
@@ -1079,7 +1034,7 @@ class Personal extends Component
                 'name' => (string) ($payload['name'] ?? ''),
                 'relationship' => (string) ($payload['relationship'] ?? ''),
                 'date_of_birth' => isset($payload['date_of_birth']) && $payload['date_of_birth']
-                    ? \Carbon\CarbonImmutable::parse((string) $payload['date_of_birth'])
+                    ? CarbonImmutable::parse((string) $payload['date_of_birth'])
                     : null,
                 'pending' => $pending,
             ],
@@ -1095,14 +1050,140 @@ class Personal extends Component
                 'id' => $id,
                 'job_title' => (string) ($payload['job_title'] ?? ''),
                 'employer' => (string) ($payload['employer'] ?? ''),
-                'from_date' => \Carbon\CarbonImmutable::parse((string) ($payload['from_date'] ?? now()->toDateString())),
+                'from_date' => CarbonImmutable::parse((string) ($payload['from_date'] ?? now()->toDateString())),
                 'to_date' => isset($payload['to_date']) && $payload['to_date']
-                    ? \Carbon\CarbonImmutable::parse((string) $payload['to_date'])
+                    ? CarbonImmutable::parse((string) $payload['to_date'])
                     : null,
                 'pending' => $pending,
             ],
             default => (object) ['id' => $id, 'pending' => $pending],
         };
+    }
+
+    /**
+     * Fields the form actually changed. Null when an address row is incomplete.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function changedPersonFields(Person $person): ?array
+    {
+        $storedName = trim((string) ($person->full_name ?: implode(' ', array_filter([
+            $person->first_name,
+            $person->middle_name,
+            $person->last_name,
+        ]))));
+
+        $proposed = [
+            'nic' => trim($this->nic),
+            'date_of_birth' => $this->dateOfBirth,
+            'gender' => $this->gender,
+            'name_with_initials' => $this->nameWithInitials,
+            'calling_name' => $this->callingName !== '' ? $this->callingName : null,
+            'marital_status' => $this->maritalStatus !== '' ? $this->maritalStatus : null,
+            'nationality' => $this->nationality !== '' ? $this->nationality : null,
+            'driving_licence_no' => $this->drivingLicenceNo !== '' ? $this->drivingLicenceNo : null,
+            'landline_no' => $this->landlineNo !== '' ? $this->landlineNo : null,
+            'office_no' => $this->officeNo !== '' ? $this->officeNo : null,
+            'region' => $this->region !== '' ? $this->region : null,
+            'arrive_work_from' => $this->arriveWorkFrom !== '' ? $this->arriveWorkFrom : null,
+            'province' => $this->province !== '' ? $this->province : null,
+            'electorate_district' => $this->electorateDistrict !== '' ? $this->electorateDistrict : null,
+            'gn_division' => $this->gnDivision !== '' ? $this->gnDivision : null,
+            'distance_km' => $this->distanceKm !== '' ? $this->distanceKm : null,
+        ];
+
+        if ($this->sameText($this->fullName, $storedName)) {
+            unset($proposed['full_name'], $proposed['first_name'], $proposed['middle_name'], $proposed['last_name']);
+        } else {
+            [$firstName, $lastName] = $this->splitFullName($this->fullName);
+            $proposed['full_name'] = trim($this->fullName);
+            $proposed['first_name'] = $firstName;
+            $proposed['middle_name'] = null;
+            $proposed['last_name'] = $lastName;
+        }
+
+        $changed = [];
+        foreach ($proposed as $field => $value) {
+            $current = $field === 'nic'
+                ? (string) ($person->nic_as_entered ?: $person->nic)
+                : $person->getAttribute($field);
+
+            if (! $this->samePersonValue($current, $value)) {
+                $changed[$field] = $value;
+            }
+        }
+
+        $addresses = [];
+        foreach (self::ADDRESS_TYPES as $type) {
+            $row = $this->addresses[$type] ?? [];
+            $line1 = trim((string) ($row['line1'] ?? ''));
+            $city = trim((string) ($row['city'] ?? ''));
+
+            if ($line1 === '' && $city === '') {
+                continue;
+            }
+
+            if ($line1 === '' || $city === '') {
+                $this->addError("addresses.{$type}.".($line1 === '' ? 'line1' : 'city'), 'Enter both the first address line and the city.');
+
+                return null;
+            }
+
+            $current = $person->addresses->first(fn ($address) => $address->type->value === $type);
+            $line2 = trim((string) ($row['line2'] ?? ''));
+            $district = trim((string) ($row['district'] ?? ''));
+            $postal = trim((string) ($row['postal_code'] ?? ''));
+            $next = [
+                'type' => $type,
+                'line1' => $line1,
+                'line2' => $line2 !== '' ? $line2 : null,
+                'city' => $city,
+                'district' => $district !== '' ? $district : null,
+                'postal_code' => $postal !== '' ? $postal : null,
+            ];
+
+            $same = $current !== null
+                && $this->sameText($current->line1, $line1)
+                && $this->sameText($current->line2, $line2)
+                && $this->sameText($current->city, $city)
+                && $this->sameText($current->district, $district)
+                && $this->sameText($current->postal_code, $postal);
+
+            if (! $same) {
+                $addresses[] = $next;
+            }
+        }
+
+        if ($addresses !== []) {
+            $changed['addresses'] = $addresses;
+        }
+
+        return $changed;
+    }
+
+    private function samePersonValue(mixed $current, mixed $proposed): bool
+    {
+        if ($current instanceof \BackedEnum) {
+            $current = $current->value;
+        }
+
+        if ($current instanceof \DateTimeInterface) {
+            $current = $current->format('Y-m-d');
+        }
+
+        if (is_numeric($current) && is_numeric($proposed)) {
+            return abs((float) $current - (float) $proposed) < 0.00001;
+        }
+
+        return $this->sameText($current, $proposed);
+    }
+
+    private function sameText(mixed $left, mixed $right): bool
+    {
+        $left = $left === null ? '' : trim((string) $left);
+        $right = $right === null ? '' : trim((string) $right);
+
+        return $left === $right;
     }
 
     private function fillFromPerson(): void

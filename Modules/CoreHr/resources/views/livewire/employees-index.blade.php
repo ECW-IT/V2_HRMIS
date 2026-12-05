@@ -452,10 +452,12 @@
                             Back
                         </button>
                         <div class="flex items-center gap-2">
-                            <button type="button" wire:click="saveEditForm" wire:loading.attr="disabled" wire:target="saveEditForm"
-                                class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-                                Save
-                            </button>
+                            @if ($editStep !== 2)
+                                <button type="button" wire:click="saveEditForm" wire:loading.attr="disabled" wire:target="saveEditForm"
+                                    class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                                    Save
+                                </button>
+                            @endif
                             @if($editStep < 3)
                                 <button type="button" wire:click="setEditStep({{ $editStep + 1 }})"
                                     class="rounded border border-blue-600 px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50">

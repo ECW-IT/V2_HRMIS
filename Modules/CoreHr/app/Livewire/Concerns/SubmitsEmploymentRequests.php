@@ -15,9 +15,6 @@ trait SubmitsEmploymentRequests
 
     public string $errorMessage = '';
 
-    /** True when the last request was applied at once (not sent for approval). Valid within one request only. */
-    protected bool $appliedAtOnce = false;
-
     /** Dialogs show their result on the profile; tabs show it themselves. */
     protected bool $flashOnParent = true;
 
@@ -26,7 +23,6 @@ trait SubmitsEmploymentRequests
     {
         $this->message = '';
         $this->errorMessage = '';
-        $this->appliedAtOnce = false;
 
         try {
             $request = app(EmploymentRequestService::class)->request(auth()->user(), $operation, $this->employment, $data);
@@ -36,10 +32,7 @@ trait SubmitsEmploymentRequests
             return false;
         }
 
-        $this->appliedAtOnce = $request === null;
-        $this->message = $request === null
-            ? 'Saved.'
-            : "Sent for approval (request #{$request->id}).";
+        $this->message = "Sent for approval (request #{$request->id}).";
 
         $this->dispatch('employment-updated', message: $this->flashOnParent ? $this->message : '');
 

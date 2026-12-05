@@ -16,6 +16,7 @@ use Modules\CoreHr\Services\EmploymentService;
 use Modules\Organisation\Models\Designation;
 use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Models\OrgUnit;
+use Modules\Workflow\Enums\ApprovalStatus;
 use Modules\Workflow\Models\ApprovalRequest;
 use Modules\Workflow\Services\ApprovalService;
 use Tests\Support\HrFixtures;
@@ -126,6 +127,10 @@ class EditEmploymentStepTest extends TestCase
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
             ->assertSee('Employee number and hire date cannot be edited here.')
+            ->assertSee('Save each section separately')
+            ->assertSeeHtml('wire:click="saveEmploymentSection"')
+            ->assertSeeHtml('wire:click="saveTimeProfileSection"')
+            ->assertSeeHtml('wire:click="saveEmploymentDetailsSection"')
             ->assertDontSee('use Change assignment')
             ->assertSee($employment->employee_no)
             ->assertSee('2026-01-01')
@@ -182,7 +187,11 @@ class EditEmploymentStepTest extends TestCase
         $this->assertSame('100', $employment->epf_no);
         $this->assertFalse($employment->hostel_available);
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+        $request = ApprovalRequest::sole();
+        $this->assertSame(ApprovalStatus::PENDING, $request->status);
+        $this->assertSame('UPDATE_EMPLOYMENT_DETAILS', $request->payload['operation']);
+
+        app(ApprovalService::class)->approve($request, auth()->user());
 
         $employment->refresh();
         $this->assertSame('200', $employment->epf_no);
@@ -369,5 +378,63 @@ class EditEmploymentStepTest extends TestCase
             ->assertSee('evening OT off')
             ->assertSee('late on')
             ->assertSee('Lunch');
+    }
+
+    public function test_time_profile_section_save_sends_only_changed_ot_for_approval(): void
+    {
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::NONE]);
+        $shiftId = $employment->timeProfiles()->sole()->shift_id;
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
+            ->set('shiftEffectiveFrom', '2026-06-01')
+            ->set('otMode', OtMode::EVENING->value)
+            ->call('saveTimeProfileSection')
+            ->assertHasNoErrors()
+            ->assertSee('Sent for approval')
+            ->assertDispatched('employment-updated');
+
+        $request = ApprovalRequest::sole();
+        $this->assertSame('SET_TIME_PROFILE', $request->payload['operation']);
+        $this->assertSame('2026-06-01', $request->payload['profile']['effective_from']);
+        $this->assertSame(OtMode::EVENING->value, $request->payload['profile']['ot_mode']);
+        $this->assertSame($shiftId, (int) $request->payload['profile']['shift_id']);
+        $this->assertArrayNotHasKey('late_deduction', $request->payload['profile']);
+        $this->assertArrayNotHasKey('break_available', $request->payload['profile']);
+
+        $profiles = app(TimeProfileService::class);
+        $this->assertSame(OtMode::NONE, $profiles->on($employment, '2026-06-01')?->ot_mode);
+        $this->assertSame($shiftId, (int) $profiles->on($employment, '2026-06-01')?->shift_id);
+
+        app(ApprovalService::class)->approve($request, auth()->user());
+
+        $this->assertSame(OtMode::EVENING, $profiles->on($employment->fresh(), '2026-06-01')?->ot_mode);
+        $this->assertSame($shiftId, (int) $profiles->on($employment->fresh(), '2026-06-01')?->shift_id);
+    }
+
+    public function test_employment_details_section_save_does_not_create_other_requests(): void
+    {
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::NONE]);
+        $shiftId = $employment->timeProfiles()->sole()->shift_id;
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
+            ->set('hostelAvailable', true)
+            ->set('otMode', OtMode::EVENING->value)
+            ->call('saveEmploymentDetailsSection')
+            ->assertHasNoErrors()
+            ->assertSee('Sent for approval');
+
+        $request = ApprovalRequest::sole();
+        $this->assertSame('UPDATE_EMPLOYMENT_DETAILS', $request->payload['operation']);
+        $this->assertTrue($request->payload['details']['hostel_available']);
+
+        $this->assertFalse($employment->fresh()->hostel_available);
+        $this->assertSame(OtMode::NONE, app(TimeProfileService::class)->on($employment->fresh(), '2026-06-01')?->ot_mode);
+        $this->assertSame($shiftId, (int) app(TimeProfileService::class)->on($employment->fresh(), '2026-06-01')?->shift_id);
     }
 }

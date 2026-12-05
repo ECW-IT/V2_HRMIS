@@ -4,6 +4,8 @@ namespace Modules\Workflow\Support;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Attendance\Models\Shift;
+use Modules\Attendance\Services\TimeProfileService;
 use Modules\CoreHr\Models\Bank;
 use Modules\CoreHr\Models\BankBranch;
 use Modules\CoreHr\Models\Employment;
@@ -40,6 +42,10 @@ final class ApprovalReviewPresenter
         'REINSTATE' => 'Reinstate',
         'EXIT' => 'Exit',
         'SISTER_TRANSFER' => 'Sister company transfer',
+        'SET_TIME_PROFILE' => 'Time profile',
+        'UPDATE_EMPLOYMENT_DETAILS' => 'Employment details',
+        'UPDATE_APPOINTMENT' => 'Date of appointment',
+        'ENROL_BIOMETRIC' => 'Fingerprint enrolment',
     ];
 
     private const FIELD_LABELS = [
@@ -88,6 +94,21 @@ final class ApprovalReviewPresenter
         'account_no' => 'Account no.',
         'account_name' => 'Account name',
         'effective_from' => 'Effective from',
+        'shift_id' => 'Shift',
+        'ot_mode' => 'OT mode',
+        'late_deduction' => 'Late deduction',
+        'break_available' => 'Break available',
+        'attendance_mode' => 'Attendance mode',
+        'epf_liable' => 'EPF liable',
+        'epf_no' => 'EPF no.',
+        'confirmation_due_date' => 'Confirmation due',
+        'hostel_available' => 'Hostel available',
+        'food_breakfast' => 'Breakfast',
+        'food_lunch' => 'Lunch',
+        'food_dinner' => 'Dinner',
+        'appointment_date' => 'Date of appointment',
+        'device_group' => 'Device group',
+        'device_user_id' => 'Device user ID',
         'is_primary' => 'Primary contact',
         'value' => 'Contact',
         'phone' => 'Phone',
@@ -216,6 +237,18 @@ final class ApprovalReviewPresenter
 
             if ($key === 'account' && is_array($value) && $subject instanceof Employment) {
                 array_push($rows, ...self::bankRows($subject, $value, $revealBankAccount));
+
+                continue;
+            }
+
+            if ($key === 'profile' && is_array($value) && $subject instanceof Employment) {
+                array_push($rows, ...self::timeProfileDiffRows($subject, $value));
+
+                continue;
+            }
+
+            if ($key === 'details' && is_array($value) && $subject instanceof Employment) {
+                array_push($rows, ...self::employmentDetailsDiffRows($subject, $value));
 
                 continue;
             }
@@ -657,6 +690,126 @@ final class ApprovalReviewPresenter
         }
 
         return $rows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $profile
+     * @return list<array{field: string, current: string, requested: string, changed: bool}>
+     */
+    private static function timeProfileDiffRows(Employment $employment, array $profile): array
+    {
+        $from = is_string($profile['effective_from'] ?? null) ? $profile['effective_from'] : null;
+        $current = $from === null ? null : app(TimeProfileService::class)->on($employment, $from);
+        $current?->loadMissing('shift');
+
+        $rows = [];
+
+        if ($from !== null) {
+            $rows[] = self::row('Effective from', '—', $from, true);
+        }
+
+        foreach ($profile as $field => $requested) {
+            if ($field === 'effective_from' || $field === 'times') {
+                continue;
+            }
+
+            $currentDisplay = match ($field) {
+                'shift_id' => self::shiftLabel($current?->shift_id),
+                'ot_mode' => self::otModeLabel($current?->ot_mode),
+                'late_deduction' => self::triStateLabel($current?->late_deduction),
+                'break_available' => self::triStateLabel($current?->break_available),
+                'attendance_mode' => self::display($current?->attendance_mode),
+                default => self::display($current?->getAttribute($field)),
+            };
+
+            $requestedDisplay = match ($field) {
+                'shift_id' => self::shiftLabel($requested),
+                'ot_mode' => self::otModeLabel($requested),
+                'late_deduction', 'break_available' => self::triStateLabel($requested),
+                default => self::display($requested),
+            };
+
+            if ($currentDisplay === $requestedDisplay) {
+                continue;
+            }
+
+            $rows[] = self::row(
+                self::FIELD_LABELS[$field] ?? self::label((string) $field),
+                $currentDisplay,
+                $requestedDisplay,
+                true,
+            );
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $details
+     * @return list<array{field: string, current: string, requested: string, changed: bool}>
+     */
+    private static function employmentDetailsDiffRows(Employment $employment, array $details): array
+    {
+        $rows = [];
+
+        foreach ($details as $field => $requested) {
+            $currentRaw = $employment->getAttribute($field);
+            if (self::normaliseComparable($currentRaw) === self::normaliseComparable($requested)) {
+                continue;
+            }
+
+            $rows[] = self::row(
+                self::FIELD_LABELS[$field] ?? self::label((string) $field),
+                self::display($currentRaw),
+                self::display($requested),
+                true,
+            );
+        }
+
+        return $rows;
+    }
+
+    private static function shiftLabel(mixed $shiftId): string
+    {
+        if ($shiftId === null || $shiftId === '') {
+            return '—';
+        }
+
+        $shift = Shift::query()->find((int) $shiftId);
+
+        return $shift === null
+            ? (string) $shiftId
+            : trim($shift->code.' — '.$shift->name);
+    }
+
+    private static function otModeLabel(mixed $value): string
+    {
+        if ($value === null || $value === '' || $value === 'DEFAULT') {
+            return 'Default';
+        }
+
+        if ($value instanceof \BackedEnum) {
+            return (string) $value->value;
+        }
+
+        return strtoupper((string) $value);
+    }
+
+    private static function triStateLabel(mixed $value): string
+    {
+        if ($value === null || $value === '' || $value === 'DEFAULT') {
+            return 'Default';
+        }
+
+        if ($value === true || $value === 1 || $value === '1' || $value === 'YES') {
+            return 'Yes';
+        }
+
+        if ($value === false || $value === 0 || $value === '0' || $value === 'NO') {
+            return 'No';
+        }
+
+        return self::display($value);
     }
 
     /**

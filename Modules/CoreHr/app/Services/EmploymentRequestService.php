@@ -47,6 +47,14 @@ final class EmploymentRequestService
             $data['account'] = $this->banks->normalised($e, $data['account'] ?? []);
         }
 
+        if ($operation === 'ENROL_BIOMETRIC') {
+            $this->enrolments->assertAvailable(
+                (string) $data['device_group'],
+                (int) $data['device_user_id'],
+                $data['from'],
+            );
+        }
+
         $definition = in_array($operation, ['EXIT', 'SISTER_TRANSFER'], true)
             ? 'EMPLOYEE_EXIT'
             : 'EMPLOYEE_CHANGE';

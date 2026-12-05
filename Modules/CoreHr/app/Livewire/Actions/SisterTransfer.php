@@ -93,7 +93,7 @@ class SisterTransfer extends Component
 
         $target = (int) $this->targetCompanyId;
 
-        $ok = $this->submitRequest('SISTER_TRANSFER', [
+        $this->submitRequest('SISTER_TRANSFER', [
             'to_company_id' => $target,
             'last_day' => $this->lastWorkingDay,
             'assignment' => [
@@ -104,23 +104,6 @@ class SisterTransfer extends Component
             'new_employment' => [],
             'reason' => 'Transfer to sister company',
         ]);
-
-        if (! $ok || ! $this->appliedAtOnce) {
-            return;
-        }
-
-        $new = Employment::query()
-            ->where('previous_employment_id', $this->employment->id)
-            ->where('company_id', $target)
-            ->latest('id')
-            ->first();
-
-        if ($new === null) {
-            return;
-        }
-
-        session()->flash('success', "Transferred as {$new->employee_no}.");
-        $this->redirect(route('employees.show', $new));
     }
 
     public function render(): View
