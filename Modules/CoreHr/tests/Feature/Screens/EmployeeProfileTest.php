@@ -64,7 +64,9 @@ class EmployeeProfileTest extends TestCase
             ->assertSee($assignment->designation->name)
             ->assertSee('Hire date / join date')
             ->assertSee('Fingerprint')
-            ->assertDontSeeHtml('>Personal</h3>')
+            ->assertSee('Personal details')
+            ->assertSee($e->person->nic)
+            ->assertSee('Module flags')
             ->assertDontSeeHtml('wire:model="staffWorkCategoryId"')
             ->assertDontSeeHtml('wire:model.live="hrmisActive"');
     }

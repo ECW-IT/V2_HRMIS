@@ -68,17 +68,6 @@
                     class="rounded border border-blue-600 px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50">
                     Download personal sheet
                 </a>
-                @foreach($actions as $key => $label)
-                    <button type="button" wire:click="openAction('{{ $key }}')" wire:loading.attr="disabled" wire:target="openAction"
-                        @class([
-                            'rounded px-3 py-1.5 text-sm font-medium disabled:opacity-50',
-                            'border border-red-600 text-red-600 hover:bg-red-50' => $key === 'exit',
-                            'border border-blue-600 text-blue-600 hover:bg-blue-50' => $key !== 'exit' && $key !== 'confirm',
-                            'bg-blue-600 text-white hover:bg-blue-700' => $key === 'confirm',
-                        ])>
-                        {{ $label }}
-                    </button>
-                @endforeach
             </div>
         </div>
     </div>

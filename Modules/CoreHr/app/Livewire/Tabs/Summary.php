@@ -8,10 +8,15 @@ use Illuminate\View\View;
 use Livewire\Component;
 use Modules\Attendance\Models\BiometricEnrolment;
 use Modules\Attendance\Services\TimeProfileService;
+use Modules\CoreHr\Enums\AddressType;
+use Modules\CoreHr\Enums\ContactType;
+use Modules\CoreHr\Models\EmployeeBankAccount;
 use Modules\CoreHr\Models\Employment;
+use Modules\CoreHr\Models\Person;
 use Modules\CoreHr\Readiness\ReadinessService;
 use Modules\CoreHr\Support\AssignmentLookup;
 use Modules\Organisation\Enums\OrgUnitType;
+use Modules\Organisation\Models\OrgUnit;
 use Modules\Payroll\Models\EmployeeComponent;
 use Modules\Payroll\Services\CompensationService;
 
@@ -29,8 +34,21 @@ class Summary extends Component
         $this->authorize('employee.view');
 
         $today = CarbonImmutable::now(config('app.timezone'))->toDateString();
-        $employment = $this->employment->load(['person', 'employeeCategory', 'staffWorkCategory', 'company']);
+        $employment = $this->employment->load([
+            'person.contacts',
+            'person.addresses',
+            'person.emergencyContacts',
+            'person.dependents',
+            'person.qualifications',
+            'person.experience',
+            'employeeCategory',
+            'staffWorkCategory',
+            'company',
+        ]);
+        $person = $employment->person;
         $assignment = AssignmentLookup::display($employment);
+        $assignment?->loadMissing(['orgUnit.parent.parent', 'designation', 'location', 'manager.person']);
+        $orgParts = $this->orgUnitParts($assignment?->orgUnit);
         $profile = $profiles->on($employment, $today);
         $profile?->loadMissing('shift');
         $enrolment = BiometricEnrolment::query()
@@ -58,18 +76,38 @@ class Summary extends Component
                 ->get()
             : collect();
 
+        $canViewBank = auth()->user()?->can('employee.bank.view') ?? false;
+        $bank = null;
+        if ($canViewBank) {
+            $bank = EmployeeBankAccount::query()
+                ->with(['bank', 'branch'])
+                ->where('employment_id', $employment->id)
+                ->effectiveOn($today)
+                ->first();
+        }
+
         return view('corehr::livewire.tabs.summary', [
             'employment' => $employment,
+            'person' => $person,
             'assignment' => $assignment,
-            'departmentName' => $this->departmentName($assignment?->orgUnit),
-            'sectionName' => $this->sectionName($assignment?->orgUnit),
+            'departmentName' => $orgParts['department'],
+            'sectionName' => $orgParts['section'],
+            'subSectionName' => $orgParts['subsection'],
             'profile' => $profile,
             'enrolment' => $enrolment,
+            'mobile' => $this->primaryContact($person, ContactType::MOBILE),
+            'email' => $this->primaryContact($person, ContactType::EMAIL),
+            'permanentAddress' => $this->permanentAddress($person),
+            'emergencyContacts' => $this->emergencySummary($person),
+            'dependents' => $this->dependentsSummary($person),
+            'qualifications' => $this->qualificationsSummary($person),
+            'experience' => $this->experienceSummary($person),
             'canViewCompensation' => $canViewCompensation,
             'compensation' => $pay,
             'earnings' => $this->componentSummary($components, 'EARNING'),
             'deductions' => $this->componentSummary($components, 'DEDUCTION'),
-            'meals' => $this->mealsSummary($employment),
+            'canViewBank' => $canViewBank,
+            'bank' => $bank,
             'issues' => $readiness->forEmployment($employment, $today),
             'others' => Employment::query()
                 ->with('company')
@@ -80,30 +118,119 @@ class Summary extends Component
         ]);
     }
 
-    private function departmentName(mixed $orgUnit): string
+    /** @return array{department: string, section: string, subsection: string} */
+    private function orgUnitParts(?OrgUnit $orgUnit): array
     {
         if ($orgUnit === null) {
-            return '—';
+            return ['department' => '—', 'section' => '—', 'subsection' => '—'];
         }
 
-        if ($orgUnit->type === OrgUnitType::DEPARTMENT) {
-            return (string) $orgUnit->name;
-        }
-
-        return (string) ($orgUnit->parent?->name ?? $orgUnit->name);
+        return match ($orgUnit->type) {
+            OrgUnitType::DEPARTMENT => [
+                'department' => (string) $orgUnit->name,
+                'section' => '—',
+                'subsection' => '—',
+            ],
+            OrgUnitType::SECTION => [
+                'department' => (string) ($orgUnit->parent?->name ?? '—'),
+                'section' => (string) $orgUnit->name,
+                'subsection' => '—',
+            ],
+            OrgUnitType::SUBSECTION => [
+                'department' => (string) ($orgUnit->parent?->parent?->name ?? $orgUnit->parent?->name ?? '—'),
+                'section' => (string) ($orgUnit->parent?->name ?? '—'),
+                'subsection' => (string) $orgUnit->name,
+            ],
+        };
     }
 
-    private function sectionName(mixed $orgUnit): string
+    private function primaryContact(Person $person, ContactType $type): string
     {
-        if ($orgUnit === null) {
+        $contact = $person->contacts
+            ->where('type', $type)
+            ->sortByDesc('is_primary')
+            ->first();
+
+        return $contact?->value !== null && $contact->value !== '' ? (string) $contact->value : '—';
+    }
+
+    private function permanentAddress(Person $person): string
+    {
+        $address = $person->addresses->first(
+            fn ($row) => $row->type === AddressType::PERMANENT || $row->type?->value === AddressType::PERMANENT->value
+        );
+
+        if ($address === null) {
             return '—';
         }
 
-        if ($orgUnit->type === OrgUnitType::DEPARTMENT) {
-            return '—';
-        }
+        $parts = array_values(array_filter([
+            trim((string) $address->line1),
+            trim((string) ($address->line2 ?? '')),
+            trim((string) $address->city),
+            trim((string) ($address->district ?? '')),
+            trim((string) ($address->postal_code ?? '')),
+        ]));
 
-        return (string) $orgUnit->name;
+        return $parts === [] ? '—' : implode(', ', $parts);
+    }
+
+    private function emergencySummary(Person $person): string
+    {
+        $rows = $person->emergencyContacts->map(function ($row) {
+            return trim(implode(' · ', array_filter([
+                $row->name,
+                $row->relationship,
+                $row->phone,
+            ])));
+        })->filter()->values()->all();
+
+        return $rows === [] ? '—' : implode('; ', $rows);
+    }
+
+    private function dependentsSummary(Person $person): string
+    {
+        $rows = $person->dependents->map(function ($row) {
+            $dob = $row->date_of_birth?->format('Y-m-d');
+
+            return trim(implode(' · ', array_filter([
+                $row->name,
+                $row->relationship,
+                $dob,
+            ])));
+        })->filter()->values()->all();
+
+        return $rows === [] ? '—' : implode('; ', $rows);
+    }
+
+    private function qualificationsSummary(Person $person): string
+    {
+        $rows = $person->qualifications->map(function ($row) {
+            return trim(implode(' · ', array_filter([
+                $row->title,
+                $row->institute,
+                $row->type,
+                $row->year !== null ? (string) $row->year : null,
+            ])));
+        })->filter()->values()->all();
+
+        return $rows === [] ? '—' : implode('; ', $rows);
+    }
+
+    private function experienceSummary(Person $person): string
+    {
+        $rows = $person->experience->map(function ($row) {
+            $from = $row->from_date?->format('Y-m-d');
+            $to = $row->to_date?->format('Y-m-d') ?? 'Present';
+
+            return trim(implode(' · ', array_filter([
+                $row->employer,
+                $row->job_title,
+                $from !== null ? $from.'–'.$to : null,
+            ])));
+        })->filter()->values()->all();
+
+        return $rows === [] ? '—' : implode('; ', $rows);
     }
 
     /** @param  Collection<int, EmployeeComponent>  $components */
@@ -121,16 +248,5 @@ class Summary extends Component
             ->all();
 
         return $rows === [] ? '—' : implode('; ', $rows);
-    }
-
-    private function mealsSummary(Employment $employment): string
-    {
-        $meals = array_values(array_filter([
-            $employment->food_breakfast ? 'Breakfast' : null,
-            $employment->food_lunch ? 'Lunch' : null,
-            $employment->food_dinner ? 'Dinner' : null,
-        ]));
-
-        return $meals === [] ? 'None' : implode(', ', $meals);
     }
 }

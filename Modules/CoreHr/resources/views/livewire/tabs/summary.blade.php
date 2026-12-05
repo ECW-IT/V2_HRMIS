@@ -1,68 +1,145 @@
-<div class="space-y-4">
-    <div class="rounded bg-white p-5 shadow">
-        <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Employment</h3>
-        <dl class="grid grid-cols-1 gap-x-6 gap-y-2 text-sm md:grid-cols-2">
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Employee no.</dt>
-                <dd class="font-mono text-xs text-gray-800">{{ $employment->employee_no }}</dd>
+﻿@php
+    $fullName = trim((string) ($person->full_name ?: implode(' ', array_filter([
+        $person->first_name,
+        $person->middle_name,
+        $person->last_name,
+    ]))));
+    $grid = 'grid grid-cols-1 gap-y-2 text-sm md:grid-cols-3';
+    $cell = 'flex gap-2 px-3 py-1.5 md:border-r md:border-gray-200 md:[&:nth-child(3n)]:border-r-0';
+    $cellWide = 'flex gap-2 px-3 py-1.5 md:col-span-3';
+    $dt = 'w-40 shrink-0 text-xs text-gray-500';
+    $dd = 'text-gray-800';
+@endphp
+
+<div class="space-y-6">
+    <section>
+        <h3 class="mb-3 border-b pb-1.5 text-sm font-semibold text-gray-700">Personal details</h3>
+        <dl class="{{ $grid }}">
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">NIC</dt>
+                <dd class="font-mono text-xs {{ $dd }}">{{ $person->nic_as_entered ?: $person->nic ?: '—' }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Type</dt>
-                <dd class="text-gray-800">{{ ucfirst(strtolower($employment->type->value)) }}</dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Date of birth</dt>
+                <dd class="{{ $dd }}">{{ $person->date_of_birth?->format('Y-m-d') ?? '—' }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Hire date / join date</dt>
-                <dd class="text-gray-800">{{ $employment->hire_date->format('Y-m-d') }}</dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Gender</dt>
+                <dd class="{{ $dd }}">{{ $person->gender ? ucfirst(strtolower($person->gender->value)) : '—' }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Date of appointment</dt>
-                <dd class="text-gray-800">{{ ($employment->appointment_date ?? $employment->hire_date)->format('Y-m-d') }}</dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Full name</dt>
+                <dd class="{{ $dd }}">{{ $fullName !== '' ? $fullName : '—' }}</dd>
             </div>
-            @if($employment->confirmed_on)
-                <div class="flex gap-2">
-                    <dt class="w-44 shrink-0 text-xs text-gray-500">Made permanent on</dt>
-                    <dd class="text-gray-800">{{ $employment->confirmed_on->format('Y-m-d') }}</dd>
-                </div>
-            @elseif($employment->confirmation_due_date)
-                <div class="flex gap-2">
-                    <dt class="w-44 shrink-0 text-xs text-gray-500">Confirmation due</dt>
-                    <dd class="text-gray-800">{{ $employment->confirmation_due_date->format('Y-m-d') }}</dd>
-                </div>
-            @endif
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">EPF</dt>
-                <dd class="text-gray-800">
-                    @if($employment->epf_liable)
-                        Liable · <span class="font-mono text-xs">{{ $employment->epf_no ?: '—' }}</span>
-                    @else
-                        Not liable
-                    @endif
-                </dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Name with initials</dt>
+                <dd class="{{ $dd }}">{{ $person->name_with_initials ?: '—' }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">HRMIS active</dt>
-                <dd class="text-gray-800">{{ $employment->hrmis_active ? 'Yes' : 'No' }}</dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Calling name</dt>
+                <dd class="{{ $dd }}">{{ $person->calling_name ?: '—' }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Attendance active</dt>
-                <dd class="text-gray-800">
-                    {{ $employment->attendance_active ? 'Yes' : 'No' }}
-                    @if (! $employment->attendance_active && $employment->attendance_inactive_from)
-                        <span class="text-xs text-gray-500">(from {{ $employment->attendance_inactive_from->format('Y-m-d') }})</span>
-                    @endif
-                </dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Marital status</dt>
+                <dd class="{{ $dd }}">{{ $person->marital_status ? ucfirst(strtolower($person->marital_status->value)) : '—' }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Payroll active</dt>
-                <dd class="text-gray-800">{{ $employment->payroll_active ? 'Yes' : 'No' }}</dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Nationality</dt>
+                <dd class="{{ $dd }}">{{ $person->nationality ?: '—' }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Employee category</dt>
-                <dd class="text-gray-800">{{ $employment->employeeCategory?->name ?? '—' }}</dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Region</dt>
+                <dd class="{{ $dd }}">{{ $person->region ?: '—' }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Office / shop category</dt>
-                <dd class="text-gray-800">
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Arrive work from</dt>
+                <dd class="{{ $dd }}">{{ $person->arrive_work_from?->label() ?? '—' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Driving licence no.</dt>
+                <dd class="{{ $dd }}">{{ $person->driving_licence_no ?: '—' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Landline no.</dt>
+                <dd class="{{ $dd }}">{{ $person->landline_no ?: '—' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Office no.</dt>
+                <dd class="{{ $dd }}">{{ $person->office_no ?: '—' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Mobile</dt>
+                <dd class="{{ $dd }}">{{ $mobile }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Email</dt>
+                <dd class="{{ $dd }}">{{ $email }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Province</dt>
+                <dd class="{{ $dd }}">{{ $person->province ?: '—' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Electorate district</dt>
+                <dd class="{{ $dd }}">{{ $person->electorate_district ?: '—' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">GN division</dt>
+                <dd class="{{ $dd }}">{{ $person->gn_division ?: '—' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Distance (km)</dt>
+                <dd class="{{ $dd }}">{{ $person->distance_km !== null ? $person->distance_km : '—' }}</dd>
+            </div>
+                <div class="{{ $cellWide }}">
+                <dt class="{{ $dt }}">Permanent address</dt>
+                <dd class="{{ $dd }}">{{ $permanentAddress }}</dd>
+            </div>
+            <div class="{{ $cellWide }}">
+                <dt class="{{ $dt }}">Emergency contacts</dt>
+                <dd class="{{ $dd }}">{{ $emergencyContacts }}</dd>
+            </div>
+            <div class="{{ $cellWide }}">
+                <dt class="{{ $dt }}">Dependents</dt>
+                <dd class="{{ $dd }}">{{ $dependents }}</dd>
+            </div>
+            <div class="{{ $cellWide }}">
+                <dt class="{{ $dt }}">Qualifications</dt>
+                <dd class="{{ $dd }}">{{ $qualifications }}</dd>
+            </div>
+            <div class="{{ $cellWide }}">
+                <dt class="{{ $dt }}">Experience</dt>
+                <dd class="{{ $dd }}">{{ $experience }}</dd>
+            </div>
+        </dl>
+    </section>
+
+    <section>
+        <h3 class="mb-3 border-b pb-1.5 text-sm font-semibold text-gray-700">Employment</h3>
+        <dl class="{{ $grid }}">
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Employee no.</dt>
+                <dd class="font-mono text-xs {{ $dd }}">{{ $employment->employee_no }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Hire date / join date</dt>
+                <dd class="{{ $dd }}">{{ $employment->hire_date->format('Y-m-d') }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Date of appointment</dt>
+                <dd class="{{ $dd }}">{{ ($employment->appointment_date ?? $employment->hire_date)->format('Y-m-d') }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Type</dt>
+                <dd class="{{ $dd }}">{{ ucfirst(strtolower($employment->type->value)) }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Employee category</dt>
+                <dd class="{{ $dd }}">{{ $employment->employeeCategory?->name ?? '—' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Office / shop category</dt>
+                <dd class="{{ $dd }}">
                     @if($employment->staffWorkCategory)
                         {{ $employment->staffWorkCategory->name }} ({{ $employment->staffWorkCategory->code }})
                     @else
@@ -70,25 +147,29 @@
                     @endif
                 </dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Department</dt>
-                <dd class="text-gray-800">{{ $departmentName }}</dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Department</dt>
+                <dd class="{{ $dd }}">{{ $departmentName }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Section / subsection</dt>
-                <dd class="text-gray-800">{{ $sectionName }}</dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Section</dt>
+                <dd class="{{ $dd }}">{{ $sectionName }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Designation</dt>
-                <dd class="text-gray-800">{{ $assignment?->designation?->name ?? '—' }}</dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Subsection</dt>
+                <dd class="{{ $dd }}">{{ $subSectionName }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Location</dt>
-                <dd class="text-gray-800">{{ $assignment?->location?->name ?? '—' }}</dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Designation</dt>
+                <dd class="{{ $dd }}">{{ $assignment?->designation?->name ?? '—' }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Reports to</dt>
-                <dd class="text-gray-800">
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Location</dt>
+                <dd class="{{ $dd }}">{{ $assignment?->location?->name ?? '—' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Reports to</dt>
+                <dd class="{{ $dd }}">
                     @if($assignment?->manager)
                         <a href="{{ route('employees.show', $assignment->manager) }}" class="text-blue-600 hover:underline">
                             {{ $assignment->manager->person->name_with_initials }}
@@ -99,9 +180,15 @@
                     @endif
                 </dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Shift</dt>
-                <dd class="text-gray-800">
+        </dl>
+    </section>
+
+    <section>
+        <h3 class="mb-3 border-b pb-1.5 text-sm font-semibold text-gray-700">Time profile</h3>
+        <dl class="{{ $grid }}">
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Shift</dt>
+                <dd class="{{ $dd }}">
                     @if($profile?->shift)
                         {{ $profile->shift->code }} — {{ $profile->shift->name }}
                     @else
@@ -109,13 +196,13 @@
                     @endif
                 </dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">OT mode</dt>
-                <dd class="text-gray-800">{{ $profile?->ot_mode?->value ?? 'Default' }}</dd>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">OT mode</dt>
+                <dd class="{{ $dd }}">{{ $profile?->ot_mode?->value ?? 'Default' }}</dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Late deduction</dt>
-                <dd class="text-gray-800">
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Late deduction</dt>
+                <dd class="{{ $dd }}">
                     @if($profile === null || $profile->late_deduction === null)
                         Default
                     @else
@@ -123,9 +210,9 @@
                     @endif
                 </dd>
             </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Break available</dt>
-                <dd class="text-gray-800">
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Break available</dt>
+                <dd class="{{ $dd }}">
                     @if($profile === null || $profile->break_available === null)
                         Default
                     @else
@@ -133,20 +220,101 @@
                     @endif
                 </dd>
             </div>
-            @if($canViewCompensation)
-                <div class="flex gap-2">
-                    <dt class="w-44 shrink-0 text-xs text-gray-500">Basic salary</dt>
-                    <dd class="text-gray-800">
-                        {{ $compensation ? number_format((float) $compensation->basic_salary, 2, '.', ',') : '—' }}
-                    </dd>
+        </dl>
+    </section>
+
+    <section>
+        <h3 class="mb-3 border-b pb-1.5 text-sm font-semibold text-gray-700">EPF, hostel and meals</h3>
+        <dl class="{{ $grid }}">
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">EPF</dt>
+                <dd class="{{ $dd }}">
+                    @if($employment->epf_liable)
+                        Liable · <span class="font-mono text-xs">{{ $employment->epf_no ?: '—' }}</span>
+                    @else
+                        Not liable
+                    @endif
+                </dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Hostel available</dt>
+                <dd class="{{ $dd }}">{{ $employment->hostel_available ? 'Yes' : 'No' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Breakfast</dt>
+                <dd class="{{ $dd }}">{{ $employment->food_breakfast ? 'Yes' : 'No' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Lunch</dt>
+                <dd class="{{ $dd }}">{{ $employment->food_lunch ? 'Yes' : 'No' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Dinner</dt>
+                <dd class="{{ $dd }}">{{ $employment->food_dinner ? 'Yes' : 'No' }}</dd>
+            </div>
+            @if($employment->confirmation_due_date || $employment->confirmed_on)
+                <div class="{{ $cell }}">
+                    <dt class="{{ $dt }}">{{ $employment->confirmed_on ? 'Made permanent on' : 'Confirmation due' }}</dt>
+                    <dd class="{{ $dd }}">{{ ($employment->confirmed_on ?? $employment->confirmation_due_date)?->format('Y-m-d') }}</dd>
                 </div>
-                <div class="flex gap-2">
-                    <dt class="w-44 shrink-0 text-xs text-gray-500">OT rate mode</dt>
-                    <dd class="text-gray-800">{{ $compensation?->ot_rate_mode?->value ?? '—' }}</dd>
+            @endif
+        </dl>
+    </section>
+
+    <section>
+        <h3 class="mb-3 border-b pb-1.5 text-sm font-semibold text-gray-700">Fingerprint</h3>
+        <dl class="{{ $grid }}">
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Device group</dt>
+                <dd class="{{ $dd }}">{{ $enrolment?->device_group ?: '—' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">Device user ID</dt>
+                <dd class="{{ $dd }}">{{ $enrolment?->device_user_id ?: '—' }}</dd>
+            </div>
+            <div class="{{ $cell }}">
+                <dt class="{{ $dt }}">From</dt>
+                <dd class="{{ $dd }}">{{ $enrolment?->valid_from?->format('Y-m-d') ?? '—' }}</dd>
+            </div>
+        </dl>
+    </section>
+
+    <section>
+        <h3 class="mb-3 border-b pb-1.5 text-sm font-semibold text-gray-700">Module flags</h3>
+        <div class="flex flex-wrap gap-6 text-sm text-gray-800">
+            <label class="flex items-center gap-2">
+                <input type="checkbox" class="rounded border" @checked($employment->hrmis_active) disabled />
+                HRMIS active
+            </label>
+            <label class="flex items-center gap-2">
+                <input type="checkbox" class="rounded border" @checked($employment->attendance_active) disabled />
+                Attendance active
+            </label>
+            <label class="flex items-center gap-2">
+                <input type="checkbox" class="rounded border" @checked($employment->payroll_active) disabled />
+                Payroll active
+            </label>
+        </div>
+        @if (! $employment->attendance_active && $employment->attendance_inactive_from)
+            <p class="mt-2 text-xs text-gray-600">Attendance off from {{ $employment->attendance_inactive_from->format('Y-m-d') }}</p>
+        @endif
+    </section>
+
+    @if($canViewCompensation)
+        <section>
+            <h3 class="mb-3 border-b pb-1.5 text-sm font-semibold text-gray-700">Pay</h3>
+            <dl class="{{ $grid }}">
+                <div class="{{ $cell }}">
+                    <dt class="{{ $dt }}">Basic salary</dt>
+                    <dd class="{{ $dd }}">{{ $compensation ? number_format((float) $compensation->basic_salary, 2, '.', ',') : '—' }}</dd>
                 </div>
-                <div class="flex gap-2">
-                    <dt class="w-44 shrink-0 text-xs text-gray-500">Fixed OT rate</dt>
-                    <dd class="text-gray-800">
+                <div class="{{ $cell }}">
+                    <dt class="{{ $dt }}">OT rate mode</dt>
+                    <dd class="{{ $dd }}">{{ $compensation?->ot_rate_mode?->value ?? '—' }}</dd>
+                </div>
+                <div class="{{ $cell }}">
+                    <dt class="{{ $dt }}">Fixed OT rate</dt>
+                    <dd class="{{ $dd }}">
                         @if($compensation?->ot_rate_mode?->value === 'FIXED' && $compensation->ot_rate !== null)
                             {{ number_format((float) $compensation->ot_rate, 2, '.', ',') }}
                         @else
@@ -154,54 +322,84 @@
                         @endif
                     </dd>
                 </div>
-                <div class="flex gap-2">
-                    <dt class="w-44 shrink-0 text-xs text-gray-500">Attendance tier</dt>
-                    <dd class="text-gray-800">{{ $compensation?->attendance_tier_code ?: '—' }}</dd>
+                <div class="{{ $cell }}">
+                    <dt class="{{ $dt }}">Attendance tier</dt>
+                    <dd class="{{ $dd }}">{{ $compensation?->attendance_tier_code ?: '—' }}</dd>
                 </div>
-                <div class="flex gap-2">
-                    <dt class="w-44 shrink-0 text-xs text-gray-500">Earnings</dt>
-                    <dd class="text-gray-800">{{ $earnings }}</dd>
+                <div class="{{ $cell }}">
+                    <dt class="{{ $dt }}">Earnings</dt>
+                    <dd class="{{ $dd }}">{{ $earnings }}</dd>
                 </div>
-                <div class="flex gap-2">
-                    <dt class="w-44 shrink-0 text-xs text-gray-500">Deductions</dt>
-                    <dd class="text-gray-800">{{ $deductions }}</dd>
+                <div class="{{ $cell }}">
+                    <dt class="{{ $dt }}">Deductions</dt>
+                    <dd class="{{ $dd }}">{{ $deductions }}</dd>
                 </div>
-            @endif
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Hostel available</dt>
-                <dd class="text-gray-800">{{ $employment->hostel_available ? 'Yes' : 'No' }}</dd>
-            </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Meals</dt>
-                <dd class="text-gray-800">{{ $meals }}</dd>
-            </div>
-            <div class="flex gap-2">
-                <dt class="w-44 shrink-0 text-xs text-gray-500">Fingerprint</dt>
-                <dd class="text-gray-800">
-                    @if($enrolment)
-                        {{ $enrolment->device_group }} · ID {{ $enrolment->device_user_id }}
-                    @elseif($employment->attendance_active)
-                        Not enrolled
-                    @else
-                        Not enrolled (attendance inactive)
-                    @endif
-                </dd>
-            </div>
-            @if($employment->exit_date)
-                <div class="flex gap-2">
-                    <dt class="w-44 shrink-0 text-xs text-gray-500">Left on</dt>
-                    <dd class="text-gray-800">{{ $employment->exit_date->format('Y-m-d') }}</dd>
-                </div>
-                <div class="flex gap-2">
-                    <dt class="w-44 shrink-0 text-xs text-gray-500">Reason for leaving</dt>
-                    <dd class="text-gray-800">{{ $employment->exit_reason ? ucfirst(strtolower(str_replace('_', ' ', $employment->exit_reason->value))) : '—' }}</dd>
-                </div>
-            @endif
-        </dl>
-    </div>
+            </dl>
+        </section>
+    @endif
 
-    <div class="rounded bg-white p-5 shadow">
-        <h3 class="mb-3 border-b pb-2 text-sm font-semibold text-gray-700">Readiness today</h3>
+    @if($canViewBank)
+        <section>
+            <h3 class="mb-3 border-b pb-1.5 text-sm font-semibold text-gray-700">Bank details</h3>
+            <dl class="{{ $grid }}">
+                @if($bank === null)
+                    <div class="{{ $cell }}">
+                        <dt class="{{ $dt }}">Account</dt>
+                        <dd class="{{ $dd }}">—</dd>
+                    </div>
+                @elseif($bank->is_cash)
+                    <div class="{{ $cell }}">
+                        <dt class="{{ $dt }}">Payment</dt>
+                        <dd class="{{ $dd }}">Cash</dd>
+                    </div>
+                    <div class="{{ $cell }}">
+                        <dt class="{{ $dt }}">Effective from</dt>
+                        <dd class="{{ $dd }}">{{ $bank->effective_from->format('Y-m-d') }}</dd>
+                    </div>
+                @else
+                    <div class="{{ $cell }}">
+                        <dt class="{{ $dt }}">Bank</dt>
+                        <dd class="{{ $dd }}">{{ $bank->bank?->name ?? '—' }}</dd>
+                    </div>
+                    <div class="{{ $cell }}">
+                        <dt class="{{ $dt }}">Branch</dt>
+                        <dd class="{{ $dd }}">{{ $bank->branch?->name ?? '—' }}</dd>
+                    </div>
+                    <div class="{{ $cell }}">
+                        <dt class="{{ $dt }}">Account no.</dt>
+                        <dd class="font-mono text-xs {{ $dd }}">{{ $bank->account_no ?: '—' }}</dd>
+                    </div>
+                    <div class="{{ $cell }}">
+                        <dt class="{{ $dt }}">Account name</dt>
+                        <dd class="{{ $dd }}">{{ $bank->account_name ?: '—' }}</dd>
+                    </div>
+                    <div class="{{ $cell }}">
+                        <dt class="{{ $dt }}">Effective from</dt>
+                        <dd class="{{ $dd }}">{{ $bank->effective_from->format('Y-m-d') }}</dd>
+                    </div>
+                @endif
+            </dl>
+        </section>
+    @endif
+
+    @if($employment->exit_date)
+        <section>
+            <h3 class="mb-3 border-b pb-1.5 text-sm font-semibold text-gray-700">Exit</h3>
+            <dl class="{{ $grid }}">
+                <div class="{{ $cell }}">
+                    <dt class="{{ $dt }}">Left on</dt>
+                    <dd class="{{ $dd }}">{{ $employment->exit_date->format('Y-m-d') }}</dd>
+                </div>
+                <div class="{{ $cell }}">
+                    <dt class="{{ $dt }}">Reason for leaving</dt>
+                    <dd class="{{ $dd }}">{{ $employment->exit_reason ? ucfirst(strtolower(str_replace('_', ' ', $employment->exit_reason->value))) : '—' }}</dd>
+                </div>
+            </dl>
+        </section>
+    @endif
+
+    <section>
+        <h3 class="mb-3 border-b pb-1.5 text-sm font-semibold text-gray-700">Readiness today</h3>
         @if($issues->isEmpty())
             <span class="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">Ready</span>
         @else
@@ -218,11 +416,11 @@
                 @endforeach
             </ul>
         @endif
-    </div>
+    </section>
 
     @if($others->isNotEmpty())
-        <div class="rounded bg-white p-5 shadow">
-            <h3 class="mb-3 border-b pb-2 text-sm font-semibold text-gray-700">Other employments</h3>
+        <section>
+            <h3 class="mb-3 border-b pb-1.5 text-sm font-semibold text-gray-700">Other employments</h3>
             <table class="w-full table-compact text-sm">
                 <thead class="erp-thead border-b">
                     <tr>
@@ -245,6 +443,7 @@
                     @endforeach
                 </tbody>
             </table>
-        </div>
+        </section>
     @endif
 </div>
+

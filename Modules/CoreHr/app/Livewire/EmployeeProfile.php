@@ -151,7 +151,6 @@ class EmployeeProfile extends Component
             'employment' => $employment,
             'assignment' => AssignmentLookup::display($employment),
             'tabs' => $tabs,
-            'actions' => $this->availableActions(),
             'pendingCount' => $pending,
             'service' => $this->lengthOfService($employment),
         ])->layout('components.layouts.module', [

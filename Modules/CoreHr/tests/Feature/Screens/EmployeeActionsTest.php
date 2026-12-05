@@ -19,7 +19,6 @@ use Modules\CoreHr\Livewire\Actions\SisterTransfer;
 use Modules\CoreHr\Livewire\Actions\Suspend;
 use Modules\CoreHr\Livewire\EmployeeProfile;
 use Modules\CoreHr\Models\Employment;
-use Modules\CoreHr\Services\EmploymentService;
 use Modules\Organisation\Models\Company;
 use Modules\Organisation\Models\Designation;
 use Modules\Workflow\Models\ApprovalRequest;
@@ -313,50 +312,25 @@ class EmployeeActionsTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_buttons_follow_status(): void
+    public function test_profile_header_has_no_status_action_buttons(): void
     {
         $company = $this->company();
-        $exited = app(EmploymentService::class)->exit($this->hired('2026-01-01', $company), '2026-06-30', ExitReason::RESIGNATION);
         $probation = $this->hired('2026-06-01', $company, ['type' => 'PROBATION']);
         $permanent = $this->hired('2026-06-01', $company, ['type' => 'PERMANENT']);
         $this->loginAs('hr-manager', $company);
 
-        Livewire::test(EmployeeProfile::class, ['employment' => $exited])
-            ->assertDontSee('Change assignment')
-            ->assertDontSee('Exit')
-            ->assertDontSee('Transfer');
-
         Livewire::test(EmployeeProfile::class, ['employment' => $probation])
-            ->assertSee('Confirm')
-            ->assertSee('Change assignment')
-            ->assertSee('Transfer to sister company')
-            ->assertSee('Exit');
+            ->assertSee('Download personal sheet')
+            ->assertDontSeeHtml("wire:click=\"openAction('change-assignment')\"")
+            ->assertDontSeeHtml("wire:click=\"openAction('confirm')\"")
+            ->assertDontSeeHtml("wire:click=\"openAction('suspend')\"")
+            ->assertDontSeeHtml("wire:click=\"openAction('sister-transfer')\"")
+            ->assertDontSeeHtml("wire:click=\"openAction('exit')\"");
 
         Livewire::test(EmployeeProfile::class, ['employment' => $permanent])
-            ->assertDontSee('Confirm');
-    }
-
-    public function test_buttons_follow_permissions(): void
-    {
-        $e = $this->hired('2026-06-01');
-        $this->loginAs('hr-officer', $e->company);
-
-        Livewire::test(EmployeeProfile::class, ['employment' => $e])
-            ->assertSee('Change assignment')
-            ->assertDontSee('Transfer')
-            ->assertDontSee('Suspend');
-    }
-
-    public function test_suspended_employee_shows_reinstate_instead_of_suspend(): void
-    {
-        $e = $this->hired('2026-06-01');
-        app(EmploymentService::class)->suspend($e, '2026-10-01', 'Inquiry');
-        $this->loginAs('hr-manager', $e->company);
-
-        Livewire::test(EmployeeProfile::class, ['employment' => $e->fresh()])
-            ->assertSee('Reinstate')
-            ->assertDontSee('Suspend')
-            ->assertDontSee('Transfer to sister company');
+            ->assertSee('Download personal sheet')
+            ->assertDontSeeHtml("wire:click=\"openAction('change-assignment')\"")
+            ->assertDontSeeHtml("wire:click=\"openAction('exit')\"");
     }
 
     public function test_opening_an_action_shows_its_dialog_on_the_profile(): void
