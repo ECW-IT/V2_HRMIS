@@ -73,11 +73,11 @@
         <div class="mb-3 flex flex-wrap items-end gap-3 rounded border bg-white px-3 py-3">
             <p class="w-full text-xs text-slate-500">
                 @if ($mode === 'day')
-                    Set the same in and out once for every employee below, then save.
+                    Set the same in and out once for every employee below, then apply to save.
                 @elseif ($mode === 'employee')
-                    Set the same in and out once for every day in this month, then save.
+                    Set the same in and out once for every day in this month, then apply to save.
                 @else
-                    Set the same in and out once for every employee and day below, then save.
+                    Set the same in and out once for every employee and day below, then apply to save.
                 @endif
             </p>
             <label class="text-xs text-slate-500">Same in
@@ -86,7 +86,7 @@
             <label class="text-xs text-slate-500">Same out
                 <input type="time" step="1" wire:model="bulkOut" class="mt-1 block rounded border px-2 py-1 text-sm">
             </label>
-            <button type="button" wire:click="applySameTimes" class="rounded border px-3 py-1.5 text-sm">Apply to all</button>
+            <button type="button" wire:click="applySameTimes" wire:loading.attr="disabled" class="rounded border px-3 py-1.5 text-sm">Apply and save</button>
         </div>
     @endif
 

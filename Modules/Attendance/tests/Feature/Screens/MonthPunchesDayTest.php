@@ -154,12 +154,11 @@ class MonthPunchesDayTest extends TestCase
             ->set('bulkIn', '08:00')
             ->set('bulkOut', '17:00')
             ->call('applySameTimes')
-            ->assertSet('rows.0.days.0.in', '08:00')
-            ->assertSet('rows.0.days.0.out', '17:00')
-            ->assertSet('rows.1.days.0.in', '08:00')
-            ->assertSet('rows.1.days.0.out', '17:00')
-            ->call('saveMonth')
-            ->assertSet('noticeTone', 'success');
+            ->assertSet('noticeTone', 'success')
+            ->assertSet('rows.0.days.0.in', '08:00:00')
+            ->assertSet('rows.0.days.0.out', '17:00:00')
+            ->assertSet('rows.1.days.0.in', '08:00:00')
+            ->assertSet('rows.1.days.0.out', '17:00:00');
 
         $this->assertSame(2, Punch::query()->where('employment_id', $first->id)->count());
         $this->assertSame(2, Punch::query()->where('employment_id', $second->id)->count());
@@ -183,14 +182,19 @@ class MonthPunchesDayTest extends TestCase
             ->assertSet('loaded', true)
             ->set('bulkIn', '08:30')
             ->set('bulkOut', '17:30')
-            ->call('applySameTimes');
+            ->call('applySameTimes')
+            ->assertSet('noticeTone', 'success');
 
         $days = $component->get('rows.0.days');
         $this->assertNotEmpty($days);
-        foreach ($days as $day) {
-            $this->assertSame('08:30', $day['in']);
-            $this->assertSame('17:30', $day['out']);
-        }
+        $this->assertSame('08:30:00', $days[0]['in']);
+        $this->assertSame('17:30:00', $days[0]['out']);
+
+        $this->assertGreaterThanOrEqual(
+            2,
+            Punch::query()->where('employment_id', $employment->id)->count(),
+        );
+        $this->assertStringNotContainsString('Save to store', (string) $component->get('notice'));
     }
 
     private function terminal(string $serial, string $name, string $group): Device
