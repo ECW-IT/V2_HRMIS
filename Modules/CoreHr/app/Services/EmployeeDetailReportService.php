@@ -18,7 +18,11 @@ use Modules\Leave\Models\LeaveLedgerEntry;
 use Modules\Leave\Models\LeaveRequest;
 use Modules\Leave\Models\LeaveType;
 use Modules\Organisation\Models\Company;
+use Modules\Payroll\Enums\CalcMethod;
+use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Models\EmployeeCompensation;
+use Modules\Payroll\Models\EmployeeComponent;
+use Modules\Payroll\Models\PayComponent;
 use RuntimeException;
 
 final class EmployeeDetailReportService
@@ -127,6 +131,9 @@ final class EmployeeDetailReportService
         $compensations = $this->hasPayrollKey($keys)
             ? $this->loadCompensations($employments->pluck('id')->all(), $asOf)
             : collect();
+        $componentFigures = $this->hasComponentKey($keys)
+            ? $this->loadComponentFigures($employments->pluck('id')->all(), $asOf)
+            : [];
         $banks = $this->hasBankKey($keys)
             ? $this->loadBanks($employments->pluck('id')->all(), $asOf)
             : collect();
@@ -150,7 +157,10 @@ final class EmployeeDetailReportService
                     $summaries->get($employment->id),
                     $compensations->get($employment->id),
                     $banks->get($employment->id),
-                    $leaveBalances[$employment->id] ?? [],
+                    array_merge(
+                        $leaveBalances[$employment->id] ?? [],
+                        $componentFigures[$employment->id] ?? [],
+                    ),
                 );
             }
             $rows[] = $row;
@@ -257,6 +267,12 @@ final class EmployeeDetailReportService
     /** @return array<string, string> */
     private function payrollColumns(): array
     {
+        return array_merge($this->basePayrollColumns(), $this->componentColumns());
+    }
+
+    /** @return array<string, string> */
+    private function basePayrollColumns(): array
+    {
         return [
             'basic_salary' => 'Basic salary',
             'ot_rate_mode' => 'OT rate mode',
@@ -264,6 +280,33 @@ final class EmployeeDetailReportService
             'attendance_tier_code' => 'Attendance tier',
             'comp_effective_from' => 'Comp. effective from',
         ];
+    }
+
+    /** One column per attachable earning / deduction (Performance, Travel, Hostel, …). */
+    /** @return array<string, string> */
+    private function componentColumns(): array
+    {
+        $methods = [
+            CalcMethod::FIXED->value,
+            CalcMethod::PROPORTIONAL->value,
+            CalcMethod::QUANTITY_RATE->value,
+            CalcMethod::NIGHT_UNITS->value,
+        ];
+
+        $columns = [];
+        foreach (
+            PayComponent::query()
+                ->where('is_active', true)
+                ->whereIn('kind', [ComponentKind::EARNING->value, ComponentKind::DEDUCTION->value])
+                ->whereIn('method', $methods)
+                ->orderBy('display_order')
+                ->orderBy('code')
+                ->get() as $component
+        ) {
+            $columns['pay_component_'.strtolower((string) $component->code)] = (string) $component->name;
+        }
+
+        return $columns;
     }
 
     /** @return array<string, string> */
@@ -317,7 +360,19 @@ final class EmployeeDetailReportService
     private function hasPayrollKey(array $keys): bool
     {
         foreach ($keys as $key) {
-            if (array_key_exists($key, $this->payrollColumns())) {
+            if (array_key_exists($key, $this->basePayrollColumns())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @param  list<string>  $keys */
+    private function hasComponentKey(array $keys): bool
+    {
+        foreach ($keys as $key) {
+            if (str_starts_with($key, 'pay_component_')) {
                 return true;
             }
         }
@@ -432,6 +487,47 @@ final class EmployeeDetailReportService
             ->effectiveOn($asOf)
             ->get()
             ->keyBy('employment_id');
+    }
+
+    /**
+     * @param  list<int>  $employmentIds
+     * @return array<int, array<string, string|null>>
+     */
+    private function loadComponentFigures(array $employmentIds, string $asOf): array
+    {
+        $figures = [];
+        foreach ($employmentIds as $id) {
+            $figures[$id] = [];
+        }
+
+        if ($employmentIds === []) {
+            return $figures;
+        }
+
+        $rows = EmployeeComponent::query()
+            ->with('payComponent')
+            ->whereIn('employment_id', $employmentIds)
+            ->whereDate('effective_from', '<=', $asOf)
+            ->where(function ($query) use ($asOf) {
+                $query->whereNull('effective_to')
+                    ->orWhereDate('effective_to', '>=', $asOf);
+            })
+            ->get()
+            ->groupBy('employment_id');
+
+        foreach ($employmentIds as $employmentId) {
+            foreach ($rows->get($employmentId, collect()) as $component) {
+                $code = $component->payComponent?->code;
+                if ($code === null || $code === '') {
+                    continue;
+                }
+
+                $figures[$employmentId]['pay_component_'.strtolower((string) $code)]
+                    = number_format((float) $component->amount, 2, '.', ',');
+            }
+        }
+
+        return $figures;
     }
 
     /**

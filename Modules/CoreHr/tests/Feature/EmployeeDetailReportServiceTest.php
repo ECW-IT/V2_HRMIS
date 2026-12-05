@@ -11,7 +11,10 @@ use Modules\Leave\Database\Seeders\LeaveSeeder;
 use Modules\Leave\Models\LeaveType;
 use Modules\Payroll\Database\Seeders\PayComponentSeeder;
 use Modules\Payroll\Database\Seeders\PayRuleSeeder;
+use Modules\Payroll\Enums\CalcMethod;
+use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Enums\OtRateMode;
+use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Services\CompensationService;
 use RuntimeException;
 use Tests\Support\HrFixtures;
@@ -111,5 +114,62 @@ class EmployeeDetailReportServiceTest extends TestCase
 
         $ml = LeaveType::query()->where('code', 'ML')->firstOrFail();
         $this->assertArrayHasKey('leave_balance_'.strtolower($ml->code), $managerCatalog['leave']);
+    }
+
+    public function test_includes_separate_earning_and_deduction_component_columns(): void
+    {
+        $c = $this->company();
+        $e = $this->hired('2026-01-01', $c);
+
+        PayComponent::factory()->create([
+            'code' => 'PERF',
+            'name' => 'Performance allowance',
+            'kind' => ComponentKind::EARNING,
+            'method' => CalcMethod::FIXED,
+            'display_order' => 100,
+        ]);
+        PayComponent::factory()->create([
+            'code' => 'TRAVEL',
+            'name' => 'Travel allowance',
+            'kind' => ComponentKind::EARNING,
+            'method' => CalcMethod::FIXED,
+            'display_order' => 110,
+        ]);
+        PayComponent::factory()->create([
+            'code' => 'HOSTEL',
+            'name' => 'Hostel',
+            'kind' => ComponentKind::DEDUCTION,
+            'method' => CalcMethod::FIXED,
+            'display_order' => 200,
+        ]);
+
+        $compensation = app(CompensationService::class);
+        $compensation->addComponent($e, 'PERF', '2500.00', '2026-01-01');
+        $compensation->addComponent($e, 'TRAVEL', '1500.00', '2026-01-01');
+        $compensation->addComponent($e, 'HOSTEL', '150.00', '2026-01-01');
+
+        $user = $this->loginAs('hr-manager', $c);
+        CompanyContext::set($c->id);
+
+        $catalog = app(EmployeeDetailReportService::class)->columnCatalog($user);
+        $this->assertArrayHasKey('pay_component_perf', $catalog['payroll']);
+        $this->assertArrayHasKey('pay_component_travel', $catalog['payroll']);
+        $this->assertArrayHasKey('pay_component_hostel', $catalog['payroll']);
+
+        $result = app(EmployeeDetailReportService::class)->run(
+            $c,
+            ['status' => 'ACTIVE'],
+            ['employee_no', 'pay_component_perf', 'pay_component_travel', 'pay_component_hostel'],
+            $user,
+        );
+
+        $this->assertSame(
+            ['Employee no.', 'Performance allowance', 'Travel allowance', 'Hostel'],
+            $result['headings'],
+        );
+        $this->assertSame($e->employee_no, $result['rows'][0][0]);
+        $this->assertSame('2,500.00', $result['rows'][0][1]);
+        $this->assertSame('1,500.00', $result['rows'][0][2]);
+        $this->assertSame('150.00', $result['rows'][0][3]);
     }
 }
