@@ -5,16 +5,13 @@ namespace Modules\CoreHr\Tests\Feature\Screens;
 use App\Models\User;
 use Database\Seeders\ApprovalDefinitionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
-use Modules\CoreHr\Database\Seeders\DocumentTypeSeeder;
 use Modules\CoreHr\Database\Seeders\RegionSeeder;
 use Modules\CoreHr\Database\Seeders\RelationshipSeeder;
 use Modules\CoreHr\Enums\ArriveWorkFrom;
 use Modules\CoreHr\Livewire\EmployeeProfile;
 use Modules\CoreHr\Livewire\Tabs\Bank;
 use Modules\CoreHr\Livewire\Tabs\Personal;
-use Modules\CoreHr\Models\EmployeeDocument;
 use Modules\CoreHr\Models\PersonContact;
 use Modules\CoreHr\Models\PersonDependent;
 use Modules\CoreHr\Models\PersonEmergencyContact;
@@ -65,7 +62,11 @@ class EmployeeProfileTest extends TestCase
             ->assertDontSeeHtml('wire:model="epfNo"')
             ->assertSee($e->person->name_with_initials)
             ->assertSee($assignment->designation->name)
-            ->assertSee($e->person->nic);
+            ->assertSee('Hire date / join date')
+            ->assertSee('Fingerprint')
+            ->assertDontSeeHtml('>Personal</h3>')
+            ->assertDontSeeHtml('wire:model="staffWorkCategoryId"')
+            ->assertDontSeeHtml('wire:model.live="hrmisActive"');
     }
 
     public function test_profile_shows_the_flash_message(): void
@@ -78,22 +79,21 @@ class EmployeeProfileTest extends TestCase
             ->assertSee('Hired as ECW412.');
     }
 
-    public function test_bank_tab_is_hidden_without_permission(): void
+    public function test_personal_bank_and_documents_tabs_are_not_on_the_profile(): void
     {
         $e = $this->hired();
-        app(BankAccountService::class)->set($e, $this->account());
-
-        $this->loginAs('hr-officer', $e->company);
-        Livewire::test(EmployeeProfile::class, ['employment' => $e])
-            ->set('tab', 'bank')
-            ->assertDontSee('0012345678')
-            ->assertDontSee('Bank');
-
         $this->loginAs('payroll-officer', $e->company);
+
         Livewire::test(EmployeeProfile::class, ['employment' => $e])
-            ->assertSee('Bank')
+            ->assertDontSeeHtml("wire:click=\"selectTab('personal')\"")
+            ->assertDontSeeHtml("wire:click=\"selectTab('bank')\"")
+            ->assertDontSeeHtml("wire:click=\"selectTab('documents')\"")
             ->set('tab', 'bank')
-            ->assertSee('0012345678');
+            ->assertSet('tab', 'summary')
+            ->set('tab', 'personal')
+            ->assertSet('tab', 'summary')
+            ->set('tab', 'documents')
+            ->assertSet('tab', 'summary');
     }
 
     public function test_history_tab_lists_events_newest_first(): void
@@ -165,36 +165,6 @@ class EmployeeProfileTest extends TestCase
             ->assertSee('CREATED')
             ->assertSee('***5678')
             ->assertDontSee('0012345678');
-    }
-
-    public function test_documents_tab_lists_missing_mandatory_types(): void
-    {
-        Storage::fake('private');
-        $this->seed(DocumentTypeSeeder::class);
-        $e = $this->hired();
-        $this->loginAs('hr-officer', $e->company);
-
-        Livewire::test(EmployeeProfile::class, ['employment' => $e])
-            ->set('tab', 'documents')
-            ->assertSee('Missing')
-            ->assertSee('Copy of NIC')
-            ->assertSee('Appointment letter');
-    }
-
-    public function test_documents_tab_lists_uploaded_documents(): void
-    {
-        $this->seed(DocumentTypeSeeder::class);
-        $e = $this->hired();
-        EmployeeDocument::factory()->create([
-            'person_id' => $e->person_id,
-            'employment_id' => $e->id,
-            'original_name' => 'offer-letter.pdf',
-        ]);
-        $this->loginAs('hr-officer', $e->company);
-
-        Livewire::test(EmployeeProfile::class, ['employment' => $e])
-            ->set('tab', 'documents')
-            ->assertSee('offer-letter.pdf');
     }
 
     public function test_attendance_tab_needs_punch_view(): void

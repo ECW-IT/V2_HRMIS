@@ -18,7 +18,6 @@ use Modules\CoreHr\Livewire\HireWizard;
 use Modules\CoreHr\Livewire\ResignedEmployeesIndex;
 use Modules\CoreHr\Livewire\Tabs\EditEmploymentStep;
 use Modules\CoreHr\Livewire\Tabs\Personal;
-use Modules\CoreHr\Livewire\Tabs\Summary;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\EmploymentService;
 use Modules\Organisation\Models\EmployeeCategory;
@@ -184,7 +183,7 @@ class ModuleActiveFlagsTest extends TestCase
         $e = $this->hired(c: $c);
         $this->loginAs('hr-manager', $c);
 
-        Livewire::test(Summary::class, ['employment' => $e])
+        Livewire::test(EditEmploymentStep::class, ['employment' => $e])
             ->set('attendanceActive', false)
             ->set('attendanceInactiveFrom', '')
             ->call('saveModuleFlags')
@@ -197,7 +196,7 @@ class ModuleActiveFlagsTest extends TestCase
         $e = $this->hired(c: $c);
         $this->loginAs('hr-manager', $c);
 
-        Livewire::test(Summary::class, ['employment' => $e])
+        Livewire::test(EditEmploymentStep::class, ['employment' => $e])
             ->set('attendanceActive', false)
             ->set('attendanceInactiveFrom', $e->hire_date->toDateString())
             ->set('payrollActive', false)
@@ -225,7 +224,7 @@ class ModuleActiveFlagsTest extends TestCase
         $e = $this->hired(c: $c);
         $this->loginAs('hr-manager', $c);
 
-        Livewire::test(Summary::class, ['employment' => $e])
+        Livewire::test(EditEmploymentStep::class, ['employment' => $e])
             ->set('hrmisActive', false)
             ->assertSet('hrmisActive', true)
             ->assertSee('Complete the exit form to deactivate HRMIS.')
@@ -234,7 +233,7 @@ class ModuleActiveFlagsTest extends TestCase
         $e->refresh();
         $this->assertTrue($e->hrmis_active);
 
-        Livewire::test(Summary::class, ['employment' => $e])
+        Livewire::test(EditEmploymentStep::class, ['employment' => $e])
             ->set('attendanceActive', false)
             ->set('attendanceInactiveFrom', $e->hire_date->toDateString())
             ->call('saveModuleFlags')
@@ -293,7 +292,7 @@ class ModuleActiveFlagsTest extends TestCase
         ]);
         $this->loginAs('hr-manager', $c);
 
-        Livewire::test(Summary::class, ['employment' => $e])
+        Livewire::test(EditEmploymentStep::class, ['employment' => $e])
             ->set('hrmisActive', true)
             ->set('attendanceActive', true)
             ->set('payrollActive', false)

@@ -102,17 +102,8 @@
             @case('summary')
                 <livewire:corehr.tabs.summary :employment="$employment" :key="'summary-'.$employment->id" />
                 @break
-            @case('personal')
-                <livewire:corehr.tabs.personal :employment="$employment" :key="'personal-'.$employment->id" />
-                @break
             @case('history')
                 <livewire:corehr.tabs.employment-history :employment="$employment" :key="'history-'.$employment->id" />
-                @break
-            @case('bank')
-                <livewire:corehr.tabs.bank :employment="$employment" :key="'bank-'.$employment->id" />
-                @break
-            @case('documents')
-                <livewire:corehr.tabs.documents :employment="$employment" :key="'documents-'.$employment->id" />
                 @break
             @case('attendance')
                 <livewire:corehr.tabs.attendance :employment="$employment" :key="'attendance-'.$employment->id" />

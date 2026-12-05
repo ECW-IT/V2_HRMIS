@@ -77,16 +77,9 @@ class EmployeeProfile extends Component
         $user = auth()->user();
         $tabs = [
             'summary' => 'Summary',
-            'personal' => 'Personal',
             'history' => 'Employment and history',
         ];
 
-        if ($user->can('employee.bank.view')) {
-            $tabs['bank'] = 'Bank';
-        }
-        if ($user->can('employee.document.view')) {
-            $tabs['documents'] = 'Documents';
-        }
         if ($user->can('attendance.punch.view')) {
             $tabs['attendance'] = 'Attendance';
         }

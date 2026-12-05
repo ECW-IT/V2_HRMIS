@@ -1,129 +1,206 @@
-<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-    <div class="rounded bg-white p-5 shadow">
-        <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Personal</h3>
-        <dl class="grid grid-cols-3 gap-y-2 text-sm">
-            <dt class="text-xs text-gray-500">NIC</dt>
-            <dd class="col-span-2 font-mono text-xs text-gray-700">{{ $person->nic ?: '—' }}</dd>
-            @if($person->passport_no)
-                <dt class="text-xs text-gray-500">Passport no.</dt>
-                <dd class="col-span-2 font-mono text-xs text-gray-700">{{ $person->passport_no }}</dd>
-            @endif
-            <dt class="text-xs text-gray-500">Date of birth</dt>
-            <dd class="col-span-2 text-gray-700">{{ $person->date_of_birth->format('Y-m-d') }}</dd>
-            <dt class="text-xs text-gray-500">Age</dt>
-            <dd class="col-span-2 text-gray-700">{{ $age }}</dd>
-            <dt class="text-xs text-gray-500">Gender</dt>
-            <dd class="col-span-2 text-gray-700">{{ ucfirst(strtolower($person->gender->value)) }}</dd>
-            <dt class="text-xs text-gray-500">Mobile</dt>
-            <dd class="col-span-2 text-gray-700">{{ $mobile ?: '—' }}</dd>
-        </dl>
-    </div>
-
+<div class="space-y-4">
     <div class="rounded bg-white p-5 shadow">
         <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Employment</h3>
-        <dl class="grid grid-cols-3 gap-y-2 text-sm">
-            <dt class="text-xs text-gray-500">Type</dt>
-            <dd class="col-span-2 text-gray-700">{{ ucfirst(strtolower($employment->type->value)) }}</dd>
-            <dt class="text-xs text-gray-500">Employee category</dt>
-            <dd class="col-span-2 text-gray-700">{{ $employment->employeeCategory?->name ?? '—' }}</dd>
-            <dt class="text-xs text-gray-500">Office / shop category</dt>
-            <dd class="col-span-2 text-gray-700">
-                @can('employee.update')
-                    <div class="flex flex-wrap items-center gap-2">
-                        <select wire:model="staffWorkCategoryId" class="rounded border border-gray-300 px-2 py-1 text-sm">
-                            <option value="">None</option>
-                            @foreach ($staffWorkCategories as $category)
-                                <option value="{{ $category->id }}">{{ $category->name }} ({{ $category->code }})</option>
-                            @endforeach
-                        </select>
-                        <button type="button" wire:click="saveStaffWorkCategory" class="text-xs text-[var(--color-erp-accent)] hover:underline">Save</button>
-                    </div>
-                    @error('staffWorkCategoryId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    @if ($staffWorkMessage !== '')
-                        <p class="mt-1 text-xs text-emerald-600">{{ $staffWorkMessage }}</p>
-                    @endif
-                @else
-                    {{ $employment->staffWorkCategory?->name ?? '—' }}
-                @endcan
-            </dd>
-            <dt class="text-xs text-gray-500">Hire date / join date</dt>
-            <dd class="col-span-2 text-gray-700">{{ $employment->hire_date->format('Y-m-d') }}</dd>
-            <dt class="text-xs text-gray-500">Date of appointment</dt>
-            <dd class="col-span-2 text-gray-700">{{ ($employment->appointment_date ?? $employment->hire_date)->format('Y-m-d') }}</dd>
+        <dl class="grid grid-cols-1 gap-x-6 gap-y-2 text-sm md:grid-cols-2">
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Employee no.</dt>
+                <dd class="font-mono text-xs text-gray-800">{{ $employment->employee_no }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Type</dt>
+                <dd class="text-gray-800">{{ ucfirst(strtolower($employment->type->value)) }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Hire date / join date</dt>
+                <dd class="text-gray-800">{{ $employment->hire_date->format('Y-m-d') }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Date of appointment</dt>
+                <dd class="text-gray-800">{{ ($employment->appointment_date ?? $employment->hire_date)->format('Y-m-d') }}</dd>
+            </div>
             @if($employment->confirmed_on)
-                <dt class="text-xs text-gray-500">Made permanent on</dt>
-                <dd class="col-span-2 text-gray-700">{{ $employment->confirmed_on->format('Y-m-d') }}</dd>
+                <div class="flex gap-2">
+                    <dt class="w-44 shrink-0 text-xs text-gray-500">Made permanent on</dt>
+                    <dd class="text-gray-800">{{ $employment->confirmed_on->format('Y-m-d') }}</dd>
+                </div>
             @elseif($employment->confirmation_due_date)
-                <dt class="text-xs text-gray-500">Probation ends</dt>
-                <dd class="col-span-2 text-gray-700">{{ $employment->confirmation_due_date->format('Y-m-d') }}</dd>
+                <div class="flex gap-2">
+                    <dt class="w-44 shrink-0 text-xs text-gray-500">Confirmation due</dt>
+                    <dd class="text-gray-800">{{ $employment->confirmation_due_date->format('Y-m-d') }}</dd>
+                </div>
             @endif
-            <dt class="text-xs text-gray-500">EPF</dt>
-            <dd class="col-span-2 text-gray-700">
-                @if($employment->epf_liable)
-                    Liable · <span class="font-mono text-xs">{{ $employment->epf_no ?: '—' }}</span>
-                @else
-                    Not liable
-                @endif
-            </dd>
-            <dt class="text-xs text-gray-500">Module flags</dt>
-            <dd class="col-span-2 text-gray-700">
-                @can('employee.update')
-                    <div class="flex flex-wrap items-center gap-3">
-                        <label class="flex items-center gap-1.5 text-sm">
-                            <input type="checkbox" wire:model.live="hrmisActive" class="rounded border" @disabled($employment->isResigned()) /> HRMIS active
-                        </label>
-                        <label class="flex items-center gap-1.5 text-sm">
-                            <input type="checkbox" wire:model.live="attendanceActive" class="rounded border" @disabled($employment->isResigned()) /> Attendance active
-                        </label>
-                        <label class="flex items-center gap-1.5 text-sm">
-                            <input type="checkbox" wire:model="payrollActive" class="rounded border" /> Payroll active
-                        </label>
-                        <button type="button" wire:click="saveModuleFlags" class="text-xs text-[var(--color-erp-accent)] hover:underline">Save</button>
-                    </div>
-                    @if (! $attendanceActive && ! $employment->isResigned())
-                        <div class="mt-2 flex flex-wrap items-center gap-2">
-                            <label class="text-xs text-gray-600">Attendance off from <span class="text-red-500">*</span></label>
-                            <input type="date" wire:model="attendanceInactiveFrom" class="rounded border px-2 py-1 text-xs">
-                        </div>
-                        @error('attendanceInactiveFrom') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    @elseif (! $employment->attendance_active && $employment->attendance_inactive_from)
-                        <p class="mt-1 text-xs text-gray-600">Attendance off from {{ $employment->attendance_inactive_from->format('Y-m-d') }}</p>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">EPF</dt>
+                <dd class="text-gray-800">
+                    @if($employment->epf_liable)
+                        Liable · <span class="font-mono text-xs">{{ $employment->epf_no ?: '—' }}</span>
+                    @else
+                        Not liable
                     @endif
-                    @if ($moduleFlagsMessage !== '')
-                        <p class="mt-1 text-xs text-emerald-600">{{ $moduleFlagsMessage }}</p>
-                    @endif
-                @else
-                    HRMIS {{ $employment->hrmis_active ? 'on' : 'off' }}
-                    · Attendance {{ $employment->attendance_active ? 'on' : 'off' }}
+                </dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">HRMIS active</dt>
+                <dd class="text-gray-800">{{ $employment->hrmis_active ? 'Yes' : 'No' }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Attendance active</dt>
+                <dd class="text-gray-800">
+                    {{ $employment->attendance_active ? 'Yes' : 'No' }}
                     @if (! $employment->attendance_active && $employment->attendance_inactive_from)
-                        (from {{ $employment->attendance_inactive_from->format('Y-m-d') }})
+                        <span class="text-xs text-gray-500">(from {{ $employment->attendance_inactive_from->format('Y-m-d') }})</span>
                     @endif
-                    · Payroll {{ $employment->payroll_active ? 'on' : 'off' }}
-                @endcan
-            </dd>
-            <dt class="text-xs text-gray-500">Location</dt>
-            <dd class="col-span-2 text-gray-700">{{ $assignment?->location?->name ?? '—' }}</dd>
-            <dt class="text-xs text-gray-500">Reports to</dt>
-            <dd class="col-span-2 text-gray-700">
-                @if($assignment?->manager)
-                    <a href="{{ route('employees.show', $assignment->manager) }}" class="text-blue-600 hover:underline">
-                        {{ $assignment->manager->person->name_with_initials }}
-                    </a>
-                    <span class="font-mono text-xs text-gray-500">{{ $assignment->manager->employee_no }}</span>
-                @else
-                    —
-                @endif
-            </dd>
+                </dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Payroll active</dt>
+                <dd class="text-gray-800">{{ $employment->payroll_active ? 'Yes' : 'No' }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Employee category</dt>
+                <dd class="text-gray-800">{{ $employment->employeeCategory?->name ?? '—' }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Office / shop category</dt>
+                <dd class="text-gray-800">
+                    @if($employment->staffWorkCategory)
+                        {{ $employment->staffWorkCategory->name }} ({{ $employment->staffWorkCategory->code }})
+                    @else
+                        —
+                    @endif
+                </dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Department</dt>
+                <dd class="text-gray-800">{{ $departmentName }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Section / subsection</dt>
+                <dd class="text-gray-800">{{ $sectionName }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Designation</dt>
+                <dd class="text-gray-800">{{ $assignment?->designation?->name ?? '—' }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Location</dt>
+                <dd class="text-gray-800">{{ $assignment?->location?->name ?? '—' }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Reports to</dt>
+                <dd class="text-gray-800">
+                    @if($assignment?->manager)
+                        <a href="{{ route('employees.show', $assignment->manager) }}" class="text-blue-600 hover:underline">
+                            {{ $assignment->manager->person->name_with_initials }}
+                        </a>
+                        <span class="font-mono text-xs text-gray-500">{{ $assignment->manager->employee_no }}</span>
+                    @else
+                        —
+                    @endif
+                </dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Shift</dt>
+                <dd class="text-gray-800">
+                    @if($profile?->shift)
+                        {{ $profile->shift->code }} — {{ $profile->shift->name }}
+                    @else
+                        —
+                    @endif
+                </dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">OT mode</dt>
+                <dd class="text-gray-800">{{ $profile?->ot_mode?->value ?? 'Default' }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Late deduction</dt>
+                <dd class="text-gray-800">
+                    @if($profile === null || $profile->late_deduction === null)
+                        Default
+                    @else
+                        {{ $profile->late_deduction ? 'Yes' : 'No' }}
+                    @endif
+                </dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Break available</dt>
+                <dd class="text-gray-800">
+                    @if($profile === null || $profile->break_available === null)
+                        Default
+                    @else
+                        {{ $profile->break_available ? 'Yes' : 'No' }}
+                    @endif
+                </dd>
+            </div>
+            @if($canViewCompensation)
+                <div class="flex gap-2">
+                    <dt class="w-44 shrink-0 text-xs text-gray-500">Basic salary</dt>
+                    <dd class="text-gray-800">
+                        {{ $compensation ? number_format((float) $compensation->basic_salary, 2, '.', ',') : '—' }}
+                    </dd>
+                </div>
+                <div class="flex gap-2">
+                    <dt class="w-44 shrink-0 text-xs text-gray-500">OT rate mode</dt>
+                    <dd class="text-gray-800">{{ $compensation?->ot_rate_mode?->value ?? '—' }}</dd>
+                </div>
+                <div class="flex gap-2">
+                    <dt class="w-44 shrink-0 text-xs text-gray-500">Fixed OT rate</dt>
+                    <dd class="text-gray-800">
+                        @if($compensation?->ot_rate_mode?->value === 'FIXED' && $compensation->ot_rate !== null)
+                            {{ number_format((float) $compensation->ot_rate, 2, '.', ',') }}
+                        @else
+                            —
+                        @endif
+                    </dd>
+                </div>
+                <div class="flex gap-2">
+                    <dt class="w-44 shrink-0 text-xs text-gray-500">Attendance tier</dt>
+                    <dd class="text-gray-800">{{ $compensation?->attendance_tier_code ?: '—' }}</dd>
+                </div>
+                <div class="flex gap-2">
+                    <dt class="w-44 shrink-0 text-xs text-gray-500">Earnings</dt>
+                    <dd class="text-gray-800">{{ $earnings }}</dd>
+                </div>
+                <div class="flex gap-2">
+                    <dt class="w-44 shrink-0 text-xs text-gray-500">Deductions</dt>
+                    <dd class="text-gray-800">{{ $deductions }}</dd>
+                </div>
+            @endif
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Hostel available</dt>
+                <dd class="text-gray-800">{{ $employment->hostel_available ? 'Yes' : 'No' }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Meals</dt>
+                <dd class="text-gray-800">{{ $meals }}</dd>
+            </div>
+            <div class="flex gap-2">
+                <dt class="w-44 shrink-0 text-xs text-gray-500">Fingerprint</dt>
+                <dd class="text-gray-800">
+                    @if($enrolment)
+                        {{ $enrolment->device_group }} · ID {{ $enrolment->device_user_id }}
+                    @elseif($employment->attendance_active)
+                        Not enrolled
+                    @else
+                        Not enrolled (attendance inactive)
+                    @endif
+                </dd>
+            </div>
             @if($employment->exit_date)
-                <dt class="text-xs text-gray-500">Left on</dt>
-                <dd class="col-span-2 text-gray-700">{{ $employment->exit_date->format('Y-m-d') }}</dd>
-                <dt class="text-xs text-gray-500">Reason for leaving</dt>
-                <dd class="col-span-2 text-gray-700">{{ $employment->exit_reason ? ucfirst(strtolower(str_replace('_', ' ', $employment->exit_reason->value))) : '—' }}</dd>
+                <div class="flex gap-2">
+                    <dt class="w-44 shrink-0 text-xs text-gray-500">Left on</dt>
+                    <dd class="text-gray-800">{{ $employment->exit_date->format('Y-m-d') }}</dd>
+                </div>
+                <div class="flex gap-2">
+                    <dt class="w-44 shrink-0 text-xs text-gray-500">Reason for leaving</dt>
+                    <dd class="text-gray-800">{{ $employment->exit_reason ? ucfirst(strtolower(str_replace('_', ' ', $employment->exit_reason->value))) : '—' }}</dd>
+                </div>
             @endif
         </dl>
     </div>
 
-    <div class="rounded bg-white p-5 shadow md:col-span-2">
+    <div class="rounded bg-white p-5 shadow">
         <h3 class="mb-3 border-b pb-2 text-sm font-semibold text-gray-700">Readiness today</h3>
         @if($issues->isEmpty())
             <span class="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">Ready</span>
@@ -144,7 +221,7 @@
     </div>
 
     @if($others->isNotEmpty())
-        <div class="rounded bg-white p-5 shadow md:col-span-2">
+        <div class="rounded bg-white p-5 shadow">
             <h3 class="mb-3 border-b pb-2 text-sm font-semibold text-gray-700">Other employments</h3>
             <table class="w-full table-compact text-sm">
                 <thead class="erp-thead border-b">
