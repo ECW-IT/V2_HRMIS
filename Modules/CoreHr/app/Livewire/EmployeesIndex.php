@@ -48,8 +48,14 @@ class EmployeesIndex extends Component
         'appointment_date' => 'employments.appointment_date',
     ];
 
+    /** @var list<string> */
+    private const PER_PAGE_OPTIONS = ['10', '20', '50', '100', 'all'];
+
     /** Combined search kept for NIC / legacy callers. */
     public string $search = '';
+
+    /** Rows per page: 10, 20, 50, 100, or all. */
+    public string $perPage = '10';
 
     public string $filterEmployeeNo = '';
 
@@ -544,7 +550,7 @@ class EmployeesIndex extends Component
     {
         $this->authorize('employee.view');
 
-        $employees = $this->query()->paginate(25);
+        $employees = $this->query()->paginate($this->perPageSize());
 
         $editing = $this->editingEmploymentId === null
             ? null
@@ -552,6 +558,7 @@ class EmployeesIndex extends Component
 
         return view('corehr::livewire.employees-index', [
             'employees' => $employees,
+            'perPageOptions' => self::PER_PAGE_OPTIONS,
             'orgUnits' => OrgUnitOptions::forCompany(CompanyContext::id()),
             'designations' => Designation::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'employeeCategories' => EmployeeCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
@@ -690,5 +697,18 @@ class EmployeesIndex extends Component
     private function like(string $term): string
     {
         return '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
+    }
+
+    private function perPageSize(): int
+    {
+        if (! in_array($this->perPage, self::PER_PAGE_OPTIONS, true)) {
+            $this->perPage = '10';
+        }
+
+        if ($this->perPage === 'all') {
+            return max(1, (int) $this->query()->toBase()->getCountForPagination());
+        }
+
+        return max(1, (int) $this->perPage);
     }
 }

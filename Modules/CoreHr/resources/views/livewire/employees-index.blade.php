@@ -306,11 +306,11 @@
                             Hire date @if($sortBy === 'hire_date'){{ $sortDir === 'asc' ? '▲' : '▼' }}@endif
                         </button>
                     </th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">
+                    {{-- <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">
                         <button type="button" wire:click="sort('appointment_date')" class="hover:underline">
                             Date of appointment @if($sortBy === 'appointment_date'){{ $sortDir === 'asc' ? '▲' : '▼' }}@endif
                         </button>
-                    </th>
+                    </th> --}}
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Service period</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Designation</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Category</th>
@@ -350,7 +350,7 @@
                             @endif
                         </td>
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->hire_date->format('Y-m-d') }}</td>
-                        <td class="px-3 py-1.5 text-xs text-gray-600">{{ ($employee->appointment_date ?? $employee->hire_date)->format('Y-m-d') }}</td>
+                        {{-- <td class="px-3 py-1.5 text-xs text-gray-600">{{ ($employee->appointment_date ?? $employee->hire_date)->format('Y-m-d') }}</td> --}}
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $this->servicePeriod($employee) }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->designation_name ?: '—' }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->category_name ?: '—' }}</td>
@@ -381,8 +381,19 @@
         </table>
     </div>
 
-    <div class="mt-4">
-        {{ $employees->links() }}
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+            <label class="text-xs font-medium text-gray-600" for="perPage">Show rows</label>
+            <select id="perPage" wire:model.live="perPage"
+                class="rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
+                @foreach($perPageOptions as $option)
+                    <option value="{{ $option }}">{{ $option === 'all' ? 'All' : $option }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            {{ $employees->links() }}
+        </div>
     </div>
 
     @if($editing)

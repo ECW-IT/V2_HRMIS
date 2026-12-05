@@ -303,4 +303,23 @@ class EmployeesIndexTest extends TestCase
             return in_array($active->employee_no, $numbers, true) && ! in_array($exited->employee_no, $numbers, true);
         });
     }
+
+    public function test_show_rows_filter_changes_page_size(): void
+    {
+        $a = $this->company();
+        $employees = [];
+        for ($i = 0; $i < 11; $i++) {
+            $employees[] = $this->hired(c: $a);
+        }
+        $this->loginAs('hr-officer', $a);
+
+        Livewire::test(EmployeesIndex::class)
+            ->assertSee('Show rows')
+            ->assertSee($employees[0]->employee_no)
+            ->assertDontSee($employees[10]->employee_no)
+            ->set('perPage', '20')
+            ->assertSee($employees[10]->employee_no)
+            ->set('perPage', 'all')
+            ->assertSee($employees[10]->employee_no);
+    }
 }
