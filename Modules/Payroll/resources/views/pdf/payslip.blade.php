@@ -5,7 +5,7 @@
     <title>Pay sheet</title>
     <style>
         @page {
-            margin-top: 0;
+            margin-top: 4mm;
             margin-bottom: 10mm;
             margin-left: 1mm;
             margin-right: 1mm;
@@ -24,6 +24,13 @@
             margin: 0 auto;
             padding: 2px 1mm;
             box-sizing: border-box;
+        }
+        .top-line {
+            border: 0;
+            border-top: 1px solid #000;
+            margin: 0 0 6px;
+            padding: 0;
+            height: 0;
         }
         table { width: 100%; border-collapse: collapse; }
         .logo { width: 52px; height: auto; }
@@ -69,18 +76,45 @@
         .box .num { width: 18px; }
         .box .amt { text-align: right; white-space: nowrap; width: 28%; }
         .box .total-label { text-align: right; }
-        .si { font-family: abhaya, aptosnarrow, sans-serif; font-weight: normal; font-size: 8px; }
+        .si {
+            font-family: abhayabold, abhaya, sans-serif;
+            font-weight: bold;
+            font-size: 13px;
+            line-height: 1.25;
+            color: #000;
+        }
         .footer {
-            margin-top: 6px;
+            margin-top: 8px;
             font-size: 7px;
             font-weight: bold;
+            line-height: 1.25;
+        }
+        .footer-meta {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 4px;
+        }
+        .footer-meta td {
+            border: none;
+            padding: 0;
+            font-size: 7px;
+            font-weight: bold;
+            color: #334155;
+            vertical-align: middle;
+        }
+        .footer-meta .right { text-align: right; }
+        .footer-thanks {
             text-align: center;
-            line-height: 1.2;
+            margin-top: 2px;
         }
     </style>
 </head>
 <body>
-<x-pdf-page-footer />
+@php
+    $generatedAt = filled($generatedAt ?? null)
+        ? $generatedAt
+        : now(config('app.timezone'))->format('Y-m-d H:i');
+@endphp
 @foreach ($payslips as $p)
 @php
     $logoPath = public_path('images/logo-icon.png');
@@ -107,6 +141,7 @@
     }
 @endphp
 <div class="slip">
+    <hr class="top-line">
     <table>
         <tr>
             <td style="width: 28%; vertical-align: middle;">
@@ -127,7 +162,7 @@
     <div class="title">PAY SHEET - {{ $p['period_month_label'] }}</div>
 
     <div class="days-box">
-        Working Days (<span class="si">වැඩ කළ දින ගණන</span>): {{ $daysDisplay }}
+        Working Days (<span class="si" lang="si">වැඩ කළ දින ගණන</span>): {{ $daysDisplay }}
     </div>
 
     <table class="emp">
@@ -150,19 +185,31 @@
         @foreach ($p['earnings'] as $line)
             <tr>
                 <td class="num">{{ $nextNum() }}</td>
-                <td>{{ strtoupper((string) $line['name']) }}</td>
-                <td class="amt">{{ $fmt($line['amount']) }}</td>
+                <td>
+                    {{ strtoupper((string) $line['name']) }}
+                    @if (! empty($line['name_si']))
+                        (<span class="si" lang="si">{{ $line['name_si'] }}</span>)
+                    @endif
+                </td>
+                <td class="amt">{{ $fmt(($line['code'] ?? '') === 'BASIC' ? ($p['basic_salary'] ?? $line['amount']) : $line['amount']) }}</td>
             </tr>
             @if (($line['code'] ?? '') === 'BASIC' && bccomp((string) ($p['epf_base'] ?? '0'), '0.00', 2) > 0)
                 <tr>
                     <td class="num"></td>
-                    <td>SALARY FOR EPF (<span class="si">EPF සඳහා වැටුප</span>)</td>
+                    <td>SALARY FOR EPF (<span class="si" lang="si">EPF සඳහා වැටුප</span>)</td>
                     <td class="amt">{{ $fmt($p['epf_base']) }}</td>
+                </tr>
+            @endif
+            @if (($line['code'] ?? '') === 'OT' && filled($line['quantity'] ?? null))
+                <tr>
+                    <td class="num"></td>
+                    <td>OVER TIME HOURS (<span class="si" lang="si">අතිකාල පැය ගණන</span>)</td>
+                    <td class="amt">{{ $line['quantity'] }}</td>
                 </tr>
             @endif
         @endforeach
             <tr>
-                <td colspan="2" class="total-label">GROSS SALARY (<span class="si">මුළු වැටුප</span>)</td>
+                <td colspan="2" class="total-label">GROSS SALARY (<span class="si" lang="si">දළ වැටුප</span>)</td>
                 <td class="amt">{{ $fmt($p['gross']) }}</td>
             </tr>
         </tbody>
@@ -178,7 +225,12 @@
         @forelse ($p['deductions'] as $line)
             <tr>
                 <td class="num">{{ $nextNum() }}</td>
-                <td>{{ strtoupper((string) $line['name']) }}</td>
+                <td>
+                    {{ strtoupper((string) $line['name']) }}
+                    @if (! empty($line['name_si']))
+                        (<span class="si" lang="si">{{ $line['name_si'] }}</span>)
+                    @endif
+                </td>
                 <td class="amt">{{ $fmt($line['amount']) }}</td>
             </tr>
         @empty
@@ -187,7 +239,7 @@
             </tr>
         @endforelse
             <tr>
-                <td colspan="2" class="total-label">TOTAL DEDUCTIONS (<span class="si">මුළු අඩු කිරීම</span>)</td>
+                <td colspan="2" class="total-label">TOTAL DEDUCTIONS (<span class="si" lang="si">මුළු අඩු කිරීම්</span>)</td>
                 <td class="amt">{{ $fmt($p['total_deductions']) }}</td>
             </tr>
         </tbody>
@@ -202,17 +254,17 @@
         <tbody>
             <tr>
                 <td class="num">{{ $nextNum() }}</td>
-                <td>GROSS SALARY</td>
+                <td>GROSS SALARY (<span class="si" lang="si">දළ වැටුප</span>)</td>
                 <td class="amt">{{ $fmt($p['gross']) }}</td>
             </tr>
             <tr>
                 <td class="num">{{ $nextNum() }}</td>
-                <td>TOTAL DEDUCTIONS</td>
+                <td>TOTAL DEDUCTIONS (<span class="si" lang="si">මුළු අඩු කිරීම්</span>)</td>
                 <td class="amt">{{ $fmt($p['total_deductions']) }}</td>
             </tr>
             <tr>
                 <td class="num">{{ $nextNum() }}</td>
-                <td>NET SALARY</td>
+                <td>NET SALARY (<span class="si" lang="si">ශුද්ධ වැටුප</span>)</td>
                 <td class="amt">{{ $fmt($p['net_pay']) }}</td>
             </tr>
         </tbody>
@@ -223,7 +275,15 @@
     @endif
 
     <div class="footer">
-        THANK YOU FOR BEING A VALUABLE MEMBER OF THE EDIRISINGHA CUSHION WORKS (PVT) LTD
+        <table class="footer-meta">
+            <tr>
+                <td>ECW software</td>
+                <td class="right">Generated: {{ $generatedAt }}</td>
+            </tr>
+        </table>
+        <div class="footer-thanks">
+            THANK YOU FOR BEING A VALUABLE MEMBER OF THE EDIRISINGHA CUSHION WORKS (PVT) LTD
+        </div>
     </div>
 </div>
 @endforeach

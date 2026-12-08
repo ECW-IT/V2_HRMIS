@@ -38,7 +38,7 @@ class PayCompareTest extends TestCase
 
     public function test_matching_employee_is_marked_yes_within_one_rupee(): void
     {
-        $this->seedV2AndLegacy('ECW 001', v2Net: '57217.00', legacyNet: '57217.50');
+        $this->seedV2AndLegacy('ECW 001', v2Net: '57017.00', legacyNet: '57017.50');
 
         $this->artisan('hrmis:compare:legacy-pay', [
             'period' => '2026-12',

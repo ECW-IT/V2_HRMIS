@@ -68,6 +68,9 @@ class PayrollReportsIndex extends Component
     /** @var array<string, string>|null */
     public ?array $employeeDetails = null;
 
+    /** @var list<string> */
+    public array $selectedPayslipIds = [];
+
     public function mount(): void
     {
         $this->authorize('payroll.view');
@@ -107,7 +110,38 @@ class PayrollReportsIndex extends Component
 
     public function updatedPayRunId(): void
     {
+        $this->selectedPayslipIds = [];
         $this->clearResult();
+    }
+
+    public function selectAllPayslips(ReportAccess $access): void
+    {
+        $this->authorize('payroll.export');
+        $this->error = null;
+
+        if ($this->payRunId === '') {
+            $this->selectedPayslipIds = [];
+
+            return;
+        }
+
+        $run = PayRun::query()->find((int) $this->payRunId);
+        if ($run === null) {
+            $this->selectedPayslipIds = [];
+
+            return;
+        }
+
+        $this->selectedPayslipIds = $access->okEmployees($run)
+            ->pluck('id')
+            ->map(fn ($id) => (string) $id)
+            ->values()
+            ->all();
+    }
+
+    public function clearPayslipSelection(): void
+    {
+        $this->selectedPayslipIds = [];
     }
 
     public function updatedComponentCode(): void
@@ -555,6 +589,7 @@ class PayrollReportsIndex extends Component
     private function resetReportFilters(): void
     {
         $this->componentCode = '';
+        $this->selectedPayslipIds = [];
         if ($this->reportType !== 'employee_payroll') {
             $this->employmentId = null;
             $this->employeeDetails = null;

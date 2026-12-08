@@ -66,18 +66,22 @@ class CompensationScreenTest extends TestCase
             'basic_salary' => '80000.00',
             'ot_rate_mode' => OtRateMode::FIXED,
             'ot_rate' => '350.00',
+            'attendance_tier_code' => 'T1',
         ]);
 
         $this->travelTo('2026-11-15');
 
         Livewire::test(CompensationIndex::class)
             ->set('employmentId', (string) $employment->id)
+            ->assertSee('Attendance T1 (5,000.00)')
             ->call('openCompensation')
             ->assertSet('showCompensationForm', true)
             ->assertSet('basic_salary', '80000.00')
             ->assertSet('ot_rate_mode', 'FIXED')
             ->assertSet('ot_rate', '350.00')
-            ->assertSet('from', '2026-12-01');
+            ->assertSet('attendance_tier_code', 'T1')
+            ->assertSet('from', '2026-12-01')
+            ->assertSeeHtml('>T1 — 5,000</option>');
     }
 
     public function test_panel_edits_an_open_component_amount(): void

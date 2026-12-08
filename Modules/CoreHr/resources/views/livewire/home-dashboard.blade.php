@@ -121,6 +121,9 @@
                                         <th class="px-2 py-2">Emp no.</th>
                                         <th class="px-2 py-2">Name</th>
                                         <th class="px-2 py-2">Department</th>
+                                        @if ($detailKey === 'today_birthdays')
+                                            <th class="px-2 py-2 text-right">Wish</th>
+                                        @endif
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -129,6 +132,19 @@
                                             <td class="px-2 py-2">{{ $person['employee_no'] }}</td>
                                             <td class="px-2 py-2">{{ $person['name'] }}</td>
                                             <td class="px-2 py-2">{{ $person['department'] !== '' ? $person['department'] : '—' }}</td>
+                                            @if ($detailKey === 'today_birthdays')
+                                                <td class="px-2 py-2 text-right">
+                                                    <div class="inline-flex items-center gap-1">
+                                                        @foreach ($birthdayTemplates as $templateKey => $template)
+                                                            <x-action-icon-button
+                                                                variant="gift"
+                                                                label="Download {{ $template['label'] }} wish"
+                                                                wire:click="downloadBirthdayWish({{ (int) $person['employment_id'] }}, '{{ $templateKey }}')"
+                                                            />
+                                                        @endforeach
+                                                    </div>
+                                                </td>
+                                            @endif
                                         </tr>
                                     @endforeach
                                 </tbody>

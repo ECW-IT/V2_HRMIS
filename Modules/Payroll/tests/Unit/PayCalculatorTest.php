@@ -67,12 +67,12 @@ class PayCalculatorTest extends TestCase
             ['TRAVEL', ComponentKind::EARNING, CalcMethod::PROPORTIONAL, 1, false, true, 110, null],
             ['INCENTIVE_1', ComponentKind::EARNING, CalcMethod::PROPORTIONAL, 1, false, true, 120, null],
             ['INCENTIVE_2', ComponentKind::EARNING, CalcMethod::PROPORTIONAL, 1, false, true, 130, null],
-            ['FUEL', ComponentKind::EARNING, CalcMethod::FIXED, 1, false, true, 140, null],
-            ['MOBILE', ComponentKind::EARNING, CalcMethod::FIXED, 1, false, true, 150, null],
-            ['VEHICLE', ComponentKind::EARNING, CalcMethod::FIXED, 1, false, true, 160, null],
-            ['ACCOM', ComponentKind::EARNING, CalcMethod::FIXED, 1, false, true, 170, null],
-            ['SPECIAL', ComponentKind::EARNING, CalcMethod::FIXED, 1, false, true, 180, null],
-            ['INTERN_ALLOW', ComponentKind::EARNING, CalcMethod::FIXED, 1, false, true, 190, null],
+            ['FUEL', ComponentKind::EARNING, CalcMethod::PROPORTIONAL, 1, false, true, 140, null],
+            ['MOBILE', ComponentKind::EARNING, CalcMethod::PROPORTIONAL, 1, false, true, 150, null],
+            ['VEHICLE', ComponentKind::EARNING, CalcMethod::PROPORTIONAL, 1, false, true, 160, null],
+            ['ACCOM', ComponentKind::EARNING, CalcMethod::PROPORTIONAL, 1, false, true, 170, null],
+            ['SPECIAL', ComponentKind::EARNING, CalcMethod::PROPORTIONAL, 1, false, true, 180, null],
+            ['INTERN_ALLOW', ComponentKind::EARNING, CalcMethod::PROPORTIONAL, 1, false, true, 190, null],
             ['VIP_JOBS', ComponentKind::EARNING, CalcMethod::QUANTITY_RATE, 1, false, true, 200, null],
             ['NIGHT_5', ComponentKind::EARNING, CalcMethod::NIGHT_UNITS, 2, false, true, 300, 5],
             ['NIGHT_3', ComponentKind::EARNING, CalcMethod::NIGHT_UNITS, 2, false, true, 310, 3],
@@ -180,13 +180,13 @@ class PayCalculatorTest extends TestCase
         $this->assertSame('3750.00', $r->amount('OT'));
         $this->assertSame('4000.00', $r->amount('ATT_ALLOW'));
         $this->assertSame('9600.00', $r->amount('PERF'));
-        $this->assertSame('5000.00', $r->amount('FUEL'));
-        $this->assertSame('79950.00', $r->gross);
+        $this->assertSame('4800.00', $r->amount('FUEL'));
+        $this->assertSame('79750.00', $r->gross);
         $this->assertSame('125.00', $r->amount('LATE'));
         $this->assertSame(['4608.00', '6912.00', '1728.00'], [$r->amount('EPF_EE'), $r->amount('EPF_ER'), $r->amount('ETF_ER')]);
-        $this->assertSame('79825.00', $r->taxablePay);
+        $this->assertSame('79625.00', $r->taxablePay);
         $this->assertSame('22733.00', $r->totalDeductions);
-        $this->assertSame('57217.00', $r->netPay);
+        $this->assertSame('57017.00', $r->netPay);
         $this->assertSame(['salary_advance', 7], [$r->line('ADVANCE')->sourceType, $r->line('ADVANCE')->sourceId]);
         $this->assertSame(
             ['BASIC', 'OT', 'ATT_ALLOW', 'PERF', 'FUEL', 'LATE', 'EPF_EE', 'ADVANCE', 'LOAN', 'MEALS', 'EPF_ER', 'ETF_ER'],
@@ -289,21 +289,22 @@ class PayCalculatorTest extends TestCase
         $this->assertSame('0.00', $r->amount('ATT_ALLOW'));
     }
 
-    public function test_fixed_items_ignore_attendance_and_proportional_items_follow_it(): void
+    public function test_proportional_allowances_follow_attendance(): void
     {
         $short = $this->calc->calculate($this->input([
             'creditedDays' => '24.00',
             'items' => [$this->item('FUEL', '5000.00'), $this->item('TRAVEL', '8000.00')],
         ]));
-        $this->assertSame('5000.00', $short->amount('FUEL'));
+        $this->assertSame('4800.00', $short->amount('FUEL'));
         $this->assertSame('7680.00', $short->amount('TRAVEL'));
 
         $full = $this->calc->calculate($this->input([
             'creditedDays' => '27.00',
             'extraDays' => '2.00',
-            'items' => [$this->item('TRAVEL', '8000.00')],
+            'items' => [$this->item('TRAVEL', '8000.00'), $this->item('FUEL', '5000.00')],
         ]));
         $this->assertSame('8000.00', $full->amount('TRAVEL'));
+        $this->assertSame('5000.00', $full->amount('FUEL'));
     }
 
     public function test_quantity_rate_item(): void
@@ -463,8 +464,8 @@ class PayCalculatorTest extends TestCase
     {
         $r = $this->calc->calculate($this->standardExample(['overrides' => ['BASIC' => '60000.00']]));
         $this->assertSame('4800.00', $r->amount('EPF_EE'));
-        $this->assertSame('82350.00', $r->gross);
-        $this->assertSame('59425.00', $r->netPay);
+        $this->assertSame('82150.00', $r->gross);
+        $this->assertSame('59225.00', $r->netPay);
     }
 
     public function test_override_can_add_a_line_and_can_zero_a_line(): void
@@ -477,7 +478,7 @@ class PayCalculatorTest extends TestCase
         $zero = $this->calc->calculate($this->standardExample(['overrides' => ['LATE' => '0.00']]));
         $this->assertSame('0.00', $zero->amount('LATE'));
         $this->assertTrue($zero->line('LATE')->isOverride);
-        $this->assertSame('57342.00', $zero->netPay);
+        $this->assertSame('57142.00', $zero->netPay);
     }
 
     public function test_epf_override_leaves_the_employer_lines(): void

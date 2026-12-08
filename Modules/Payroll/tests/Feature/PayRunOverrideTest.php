@@ -171,8 +171,8 @@ class PayRunOverrideTest extends TestCase
 
     public function test_override_recalculates_the_employee_and_the_run_totals(): void
     {
-        $this->assertSame('57217.00', (string) $this->row($this->standard)->net_pay);
-        $this->assertSame('112417.00', (string) $this->run->net_pay);
+        $this->assertSame('57017.00', (string) $this->row($this->standard)->net_pay);
+        $this->assertSame('112217.00', (string) $this->run->net_pay);
         $this->assertFalse((bool) $this->line($this->standard, 'FUEL')->is_override);
 
         $override = $this->overrides()->set($this->run, $this->standard, 'FUEL', '2000.00', 'Fuel card was withdrawn', $this->officer);
@@ -182,8 +182,8 @@ class PayRunOverrideTest extends TestCase
         $this->assertSame($this->officer->id, (int) $override->set_by);
         $this->assertSame(OverrideStatus::PENDING, $override->status);
         $this->assertNull($override->cancelled_at);
-        $this->assertSame('57217.00', (string) $this->row($this->standard)->net_pay);
-        $this->assertSame('5000.00', (string) $this->line($this->standard, 'FUEL')->amount);
+        $this->assertSame('57017.00', (string) $this->row($this->standard)->net_pay);
+        $this->assertSame('4800.00', (string) $this->line($this->standard, 'FUEL')->amount);
 
         $fuelName = (string) PayComponent::query()->where('code', 'FUEL')->value('name');
         $summary = ApprovalReviewPresenter::listSummary(
@@ -192,7 +192,7 @@ class PayRunOverrideTest extends TestCase
             false,
         );
         $this->assertSame($fuelName, $summary['changes'][0]['field']);
-        $this->assertSame('5000.00', $summary['changes'][0]['old']);
+        $this->assertSame('4800.00', $summary['changes'][0]['old']);
         $this->assertSame('2000.00', $summary['changes'][0]['new']);
 
         $override = $this->approveOverride($override);
@@ -225,12 +225,12 @@ class PayRunOverrideTest extends TestCase
 
         $this->assertNotNull($override->fresh()->cancelled_at);
         $this->assertSame(OverrideStatus::CANCELLED, $override->fresh()->status);
-        $this->assertSame('57217.00', (string) $this->row($this->standard)->net_pay);
+        $this->assertSame('57017.00', (string) $this->row($this->standard)->net_pay);
 
         $fuel = $this->line($this->standard, 'FUEL');
-        $this->assertSame('5000.00', (string) $fuel->amount);
+        $this->assertSame('4800.00', (string) $fuel->amount);
         $this->assertFalse((bool) $fuel->is_override);
-        $this->assertSame('112417.00', (string) $this->run->fresh()->net_pay);
+        $this->assertSame('112217.00', (string) $this->run->fresh()->net_pay);
 
         // Cancelling twice is refused.
         $this->assertRefused(InvalidPayRunAction::class, fn () => $this->overrides()->cancel($override->fresh(), $this->officer));
@@ -250,7 +250,7 @@ class PayRunOverrideTest extends TestCase
             1,
             PayRunOverride::query()->where('pay_run_id', $this->run->id)->whereNull('cancelled_at')->count(),
         );
-        $this->assertSame('5000.00', (string) $this->line($this->standard, 'FUEL')->amount);
+        $this->assertSame('4800.00', (string) $this->line($this->standard, 'FUEL')->amount);
 
         $this->approveOverride($second);
         $this->assertSame('3000.00', (string) $this->line($this->standard, 'FUEL')->amount);
@@ -275,7 +275,7 @@ class PayRunOverrideTest extends TestCase
         $this->assertRefused(InvalidPayRunAction::class, fn () => $this->overrides()->set($this->run, $stranger, 'FUEL', '2000.00', 'Fuel card was withdrawn', $this->officer));
 
         $this->assertSame(0, PayRunOverride::query()->count());
-        $this->assertSame('57217.00', (string) $this->row($this->standard)->net_pay);
+        $this->assertSame('57017.00', (string) $this->row($this->standard)->net_pay);
 
         // An approved run is closed to overrides, and so is cancelling one.
         $override = $this->approveOverride(
@@ -292,7 +292,7 @@ class PayRunOverrideTest extends TestCase
         app(PayRunService::class)->sendBack($this->run->fresh(), $this->approver, 'Need to change an override');
         $this->overrides()->cancel($override->fresh(), $this->officer);
         $this->assertNotNull($override->fresh()->cancelled_at);
-        $this->assertSame('57217.00', (string) $this->row($this->standard)->net_pay);
+        $this->assertSame('57017.00', (string) $this->row($this->standard)->net_pay);
     }
 
     public function test_override_of_a_ledger_component_is_refused(): void
@@ -311,7 +311,7 @@ class PayRunOverrideTest extends TestCase
 
         $this->assertSame(0, PayRunOverride::query()->count());
         $this->assertSame('10000.00', (string) $this->line($this->standard, 'ADVANCE')->amount);
-        $this->assertSame('57217.00', (string) $this->row($this->standard)->net_pay);
+        $this->assertSame('57017.00', (string) $this->row($this->standard)->net_pay);
     }
 
     public function test_nobody_overrides_their_own_pay(): void
@@ -323,7 +323,7 @@ class PayRunOverrideTest extends TestCase
             fn () => $this->overrides()->set($this->run, $this->standard, 'FUEL', '2000.00', 'Giving myself less fuel pay', $self),
         );
         $this->assertSame(0, PayRunOverride::query()->count());
-        $this->assertSame('57217.00', (string) $this->row($this->standard)->net_pay);
+        $this->assertSame('57017.00', (string) $this->row($this->standard)->net_pay);
 
         // The same user may override somebody else.
         $other = $this->approveOverride(
@@ -362,8 +362,8 @@ class PayRunOverrideTest extends TestCase
 
         $this->assertSame(OverrideStatus::REJECTED, $override->fresh()->status);
         $this->assertNotNull($override->fresh()->cancelled_at);
-        $this->assertSame('5000.00', (string) $this->line($this->standard, 'FUEL')->amount);
-        $this->assertSame('57217.00', (string) $this->row($this->standard)->net_pay);
+        $this->assertSame('4800.00', (string) $this->line($this->standard, 'FUEL')->amount);
+        $this->assertSame('57017.00', (string) $this->row($this->standard)->net_pay);
     }
 
     public function test_pay_run_approve_is_blocked_while_an_override_is_pending(): void

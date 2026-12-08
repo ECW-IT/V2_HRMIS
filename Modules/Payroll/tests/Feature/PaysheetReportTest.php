@@ -63,9 +63,9 @@ class PaysheetReportTest extends TestCase
         }
 
         $a = $byEmp[$this->employeeA->id];
-        $this->assertSame('67217.00', $a['net_sheet1']);
+        $this->assertSame('67017.00', $a['net_sheet1']);
         $this->assertSame('-10000.00', $a['net_sheet2']);
-        $this->assertSame('57217.00', $a['net_pay']);
+        $this->assertSame('57017.00', $a['net_pay']);
 
         $c = $byEmp[$this->employeeC->id];
         $this->assertSame('10400.00', $c['net_sheet1']);

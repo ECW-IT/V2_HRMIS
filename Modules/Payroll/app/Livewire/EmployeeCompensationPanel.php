@@ -17,6 +17,7 @@ use Modules\Payroll\Models\EmployeeComponent;
 use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Services\CompensationRequestService;
 use Modules\Payroll\Services\CompensationService;
+use Modules\Payroll\Services\PayRuleService;
 
 class EmployeeCompensationPanel extends Component
 {
@@ -274,20 +275,67 @@ class EmployeeCompensationPanel extends Component
             ->filter(fn (EmployeeComponent $row) => $row->payComponent?->kind === $kind)
             ->values();
 
+        $rules = app(PayRuleService::class);
+        $current = $compensation->on($this->employment, $today);
+        $history = EmployeeCompensation::query()
+            ->where('employment_id', $this->employment->id)
+            ->orderByDesc('effective_from')
+            ->get();
+
         return view('payroll::livewire.employee-compensation-panel', [
-            'current' => $compensation->on($this->employment, $today),
-            'history' => EmployeeCompensation::query()
-                ->where('employment_id', $this->employment->id)
-                ->orderByDesc('effective_from')
-                ->get(),
+            'current' => $current,
+            'currentAttendanceLabel' => $this->attendanceTierDisplay(
+                $current?->attendance_tier_code,
+                $today,
+                $rules,
+            ),
+            'history' => $history,
+            'historyAttendanceLabels' => $history->mapWithKeys(
+                fn (EmployeeCompensation $row) => [
+                    $row->id => $this->attendanceTierDisplay(
+                        $row->attendance_tier_code,
+                        $row->effective_from->toDateString(),
+                        $rules,
+                    ),
+                ],
+            )->all(),
             'earningComponents' => $ofKind(ComponentKind::EARNING),
             'deductionComponents' => $ofKind(ComponentKind::DEDUCTION),
             'attachableEarnings' => $toOptions($attachable->filter(fn (PayComponent $c) => $c->kind === ComponentKind::EARNING)),
             'attachableDeductions' => $toOptions($attachable->filter(fn (PayComponent $c) => $c->kind === ComponentKind::DEDUCTION)),
-            'tiers' => AttendanceAllowanceTier::query()->orderBy('code')->pluck('code')->unique()->values(),
+            'tiers' => $this->attendanceTierOptions(),
             'modes' => OtRateMode::cases(),
             'canManage' => auth()->user()?->can('compensation.manage') ?? false,
         ]);
+    }
+
+    /** @return list<array{code: string, label: string}> */
+    private function attendanceTierOptions(): array
+    {
+        return AttendanceAllowanceTier::query()
+            ->orderBy('code')
+            ->get(['code', 'base_amount'])
+            ->unique('code')
+            ->values()
+            ->map(fn (AttendanceAllowanceTier $tier) => [
+                'code' => $tier->code,
+                'label' => $tier->code.' — '.number_format((float) $tier->base_amount, 0, '.', ','),
+            ])
+            ->all();
+    }
+
+    private function attendanceTierDisplay(?string $code, string $on, PayRuleService $rules): ?string
+    {
+        if ($code === null || $code === '') {
+            return null;
+        }
+
+        $tier = $rules->tier($code, $on);
+        if ($tier === null) {
+            return $code;
+        }
+
+        return $code.' ('.number_format((float) $tier->base_amount, 2, '.', ',').')';
     }
 
     private function resetCompensationFields(): void

@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Payroll\Http\Controllers\PayslipBatchController;
 use Modules\Payroll\Http\Controllers\PayslipController;
 use Modules\Payroll\Livewire\AdvanceGroupShow;
 use Modules\Payroll\Livewire\AdvanceGroupsIndex;
@@ -68,3 +69,7 @@ Route::middleware(['auth', 'password.changed', 'can:payroll.config'])
 Route::middleware(['auth', 'password.changed', 'can:payroll.export'])
     ->get('/pay-runs/{run}/employees/{employee}/payslip', PayslipController::class)
     ->name('payroll.payslips.show');
+
+Route::middleware(['auth', 'password.changed', 'can:payroll.export'])
+    ->get('/pay-runs/{run}/payslips/batch', PayslipBatchController::class)
+    ->name('payroll.payslips.batch');

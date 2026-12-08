@@ -111,6 +111,7 @@ final class CompensationService
         return EmployeeCompensation::query()
             ->where('employment_id', $e->id)
             ->effectiveOn($date)
+            ->orderByDesc('effective_from')
             ->first();
     }
 

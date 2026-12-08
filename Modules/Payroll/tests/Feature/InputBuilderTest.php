@@ -123,7 +123,7 @@ class InputBuilderTest extends TestCase
         $this->assertCount(1, $input->loanInstalments);
 
         $result = app(PayCalculator::class)->calculate($input);
-        $this->assertSame('57217.00', $result->netPay);
+        $this->assertSame('57017.00', $result->netPay);
     }
 
     public function test_quantity_entries_are_summed_into_one_item_with_the_employees_rate(): void

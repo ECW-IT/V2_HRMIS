@@ -16,6 +16,7 @@ use Modules\Payroll\Models\EmployeeComponent;
 use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Services\CompensationRequestService;
 use Modules\Payroll\Services\CompensationService;
+use Modules\Payroll\Services\PayRuleService;
 use Modules\Payroll\Support\PayrollNav;
 use Modules\Workflow\Enums\ApprovalStatus;
 
@@ -331,19 +332,36 @@ class CompensationIndex extends Component
 
         $today = now(config('app.timezone'))->toDateString();
         $employments = Employment::query()->with('person')->orderBy('employee_no')->get();
+        $rules = app(PayRuleService::class);
+        $current = $employment !== null ? $compensation->on($employment, $today) : null;
+        $history = $employment !== null
+            ? EmployeeCompensation::query()->where('employment_id', $employment->id)->orderByDesc('effective_from')->get()
+            : collect();
 
         return view('payroll::livewire.compensation-index', [
             'employments' => $employments,
             'employment' => $employment,
-            'current' => $employment !== null ? $compensation->on($employment, $today) : null,
-            'history' => $employment !== null
-                ? EmployeeCompensation::query()->where('employment_id', $employment->id)->orderByDesc('effective_from')->get()
-                : collect(),
+            'current' => $current,
+            'currentAttendanceLabel' => $this->attendanceTierDisplay(
+                $current?->attendance_tier_code,
+                $today,
+                $rules,
+            ),
+            'history' => $history,
+            'historyAttendanceLabels' => $history->mapWithKeys(
+                fn (EmployeeCompensation $row) => [
+                    $row->id => $this->attendanceTierDisplay(
+                        $row->attendance_tier_code,
+                        $row->effective_from->toDateString(),
+                        $rules,
+                    ),
+                ],
+            )->all(),
             'components' => $employment !== null
                 ? EmployeeComponent::query()->where('employment_id', $employment->id)->with('payComponent')->orderByDesc('effective_from')->get()
                 : collect(),
             'payComponents' => PayComponent::query()->where('is_active', true)->orderBy('code')->get(),
-            'tiers' => AttendanceAllowanceTier::query()->orderBy('code')->pluck('code')->unique()->values(),
+            'tiers' => $this->attendanceTierOptions(),
             'modes' => OtRateMode::cases(),
             'canManage' => auth()->user()?->can('compensation.manage') ?? false,
             'selectedEmployments' => $employments->whereIn('id', array_map('intval', $this->selectedEmploymentIds))->values(),
@@ -352,6 +370,35 @@ class CompensationIndex extends Component
             'title' => 'Compensation',
             'moduleNav' => PayrollNav::items('compensation'),
         ]);
+    }
+
+    /** @return list<array{code: string, label: string}> */
+    private function attendanceTierOptions(): array
+    {
+        return AttendanceAllowanceTier::query()
+            ->orderBy('code')
+            ->get(['code', 'base_amount'])
+            ->unique('code')
+            ->values()
+            ->map(fn (AttendanceAllowanceTier $tier) => [
+                'code' => $tier->code,
+                'label' => $tier->code.' — '.number_format((float) $tier->base_amount, 0, '.', ','),
+            ])
+            ->all();
+    }
+
+    private function attendanceTierDisplay(?string $code, string $on, PayRuleService $rules): ?string
+    {
+        if ($code === null || $code === '') {
+            return null;
+        }
+
+        $tier = $rules->tier($code, $on);
+        if ($tier === null) {
+            return $code;
+        }
+
+        return $code.' ('.number_format((float) $tier->base_amount, 2, '.', ',').')';
     }
 
     private function selectedEmployment(): ?Employment

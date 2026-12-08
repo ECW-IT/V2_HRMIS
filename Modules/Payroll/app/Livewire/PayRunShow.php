@@ -44,11 +44,32 @@ class PayRunShow extends Component
 
     public bool $showHowCalculated = false;
 
+    /** @var list<string> */
+    public array $selectedPayslipIds = [];
+
     public function mount(PayRun $run): void
     {
         abort_unless(PayrollNav::canSeePayRuns(), 403);
         CompanyContext::ensureSoleSelected();
         $this->run = $run;
+    }
+
+    public function selectAllPayslips(): void
+    {
+        $this->authorize('payroll.export');
+        $this->run->loadMissing('employees');
+
+        $this->selectedPayslipIds = $this->run->employees
+            ->filter(fn ($employee) => $employee->status === PayRunEmployeeStatus::OK)
+            ->pluck('id')
+            ->map(fn ($id) => (string) $id)
+            ->values()
+            ->all();
+    }
+
+    public function clearPayslipSelection(): void
+    {
+        $this->selectedPayslipIds = [];
     }
 
     public function calculate(PayRunService $runs): void

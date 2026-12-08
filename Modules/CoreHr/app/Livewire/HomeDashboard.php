@@ -2,12 +2,16 @@
 
 namespace Modules\CoreHr\Livewire;
 
+use App\Support\Company\CompanyContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Exports\HrReportExport;
+use Modules\CoreHr\Models\Employment;
+use Modules\CoreHr\Services\BirthdayWishImageService;
 use Modules\CoreHr\Services\HomeDashboardService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -20,7 +24,7 @@ class HomeDashboard extends Component
 
     public string $detailTitle = '';
 
-    /** @var list<array{employee_no: string, name: string, department: string}> */
+    /** @var list<array{employment_id: int, employee_no: string, name: string, department: string}> */
     public array $detailPeople = [];
 
     /** @return array<string, string> */
@@ -107,7 +111,40 @@ class HomeDashboard extends Component
         );
     }
 
-    public function render(HomeDashboardService $dashboard): View
+    public function downloadBirthdayWish(
+        int $employmentId,
+        string $template = BirthdayWishImageService::DEFAULT_TEMPLATE,
+    ): StreamedResponse {
+        $this->authorize('employee.view');
+        abort_unless($this->showDetails && $this->detailKey === 'today_birthdays', 404);
+
+        $wishes = app(BirthdayWishImageService::class);
+        abort_unless(array_key_exists($template, $wishes->templates()), 404);
+
+        $companyIds = CompanyContext::id() !== null
+            ? [CompanyContext::id()]
+            : CompanyContext::permittedIds();
+
+        $employment = Employment::query()
+            ->whereKey($employmentId)
+            ->whereIn('company_id', $companyIds)
+            ->where('status', EmploymentStatus::ACTIVE)
+            ->with('person')
+            ->firstOrFail();
+
+        $png = $wishes->render($employment, $template);
+        $filename = 'birthday-wish-'.$template.'-'.Str::slug((string) $employment->employee_no).'.png';
+
+        return response()->streamDownload(
+            function () use ($png): void {
+                echo $png;
+            },
+            $filename,
+            ['Content-Type' => 'image/png'],
+        );
+    }
+
+    public function render(HomeDashboardService $dashboard, BirthdayWishImageService $wishes): View
     {
         $this->authorize('employee.view');
 
@@ -115,6 +152,7 @@ class HomeDashboard extends Component
 
         return view('corehr::livewire.home-dashboard', [
             'metrics' => $dashboard->summary($includeAttendance),
+            'birthdayTemplates' => $wishes->templates(),
         ]);
     }
 }

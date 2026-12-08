@@ -3,8 +3,11 @@
 namespace Modules\Payroll\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Attendance\Models\PeriodTimeSummary;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Readiness\ReadinessService;
+use Modules\Payroll\Calculator\ComponentSpec;
+use Modules\Payroll\Calculator\PayCalculator;
 use Modules\Payroll\Database\Seeders\PayComponentSeeder;
 use Modules\Payroll\Database\Seeders\PayRuleSeeder;
 use Modules\Payroll\Enums\OtRateMode;
@@ -13,8 +16,11 @@ use Modules\Payroll\Exceptions\InvalidCompensation;
 use Modules\Payroll\Models\EmployeeCompensation;
 use Modules\Payroll\Models\EmployeeComponent;
 use Modules\Payroll\Models\PayRun;
+use Modules\Payroll\Run\InputBuilder;
 use Modules\Payroll\Services\CompensationService;
+use Modules\Payroll\Services\PayComponentService;
 use Modules\Payroll\Services\PayRuleService;
+use Modules\Payroll\Services\PayRunService;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -169,6 +175,80 @@ class CompensationServiceTest extends TestCase
             'ot_rate_mode' => OtRateMode::CALCULATED,
             'attendance_tier_code' => 'T9',
         ]);
+    }
+
+    public function test_on_prefers_latest_when_compensation_ranges_overlap(): void
+    {
+        $e = $this->hired('2025-06-23');
+        $this->seed(PayRuleSeeder::class);
+
+        // Corrupt overlap like production: older NULL tier still open past T2 start.
+        EmployeeCompensation::query()->create([
+            'company_id' => $e->company_id,
+            'employment_id' => $e->id,
+            'effective_from' => '2025-06-23',
+            'effective_to' => '2026-12-31',
+            'basic_salary' => '45000.00',
+            'ot_rate_mode' => OtRateMode::CALCULATED,
+            'ot_rate' => null,
+            'attendance_tier_code' => null,
+            'change_reason' => null,
+            'approval_request_id' => null,
+        ]);
+        EmployeeCompensation::query()->create([
+            'company_id' => $e->company_id,
+            'employment_id' => $e->id,
+            'effective_from' => '2026-09-01',
+            'effective_to' => null,
+            'basic_salary' => '45000.00',
+            'ot_rate_mode' => OtRateMode::CALCULATED,
+            'ot_rate' => null,
+            'attendance_tier_code' => 'T2',
+            'change_reason' => null,
+            'approval_request_id' => null,
+        ]);
+
+        $on = $this->svc->on($e, '2026-09-30');
+        $this->assertNotNull($on);
+        $this->assertSame('T2', $on->attendance_tier_code);
+
+        $by = $this->loginAs('payroll-officer', $e->company);
+        $period = $this->closedPeriod($e->company, '2026-09');
+        $this->summary($e, $period, [
+            'credited_days' => 23,
+            'nopay_days' => 2,
+            'worked_days' => 23,
+            'full_days' => 23,
+            'employed_days' => 30,
+        ]);
+
+        $run = app(PayRunService::class)->open($period, $by);
+        $summary = PeriodTimeSummary::query()
+            ->where('pay_period_id', $period->id)
+            ->where('employment_id', $e->id)
+            ->firstOrFail();
+        $rules = app(PayRuleService::class)->rulesFor($e->company, $period->end_date);
+        $components = [];
+        foreach (app(PayComponentService::class)->catalogue() as $c) {
+            $components[$c->code] = new ComponentSpec(
+                $c->code,
+                $c->kind,
+                $c->method,
+                (int) $c->sheet,
+                (bool) $c->epf_liable,
+                (bool) $c->taxable,
+                (int) $c->display_order,
+                $c->night_base_hours !== null ? (int) $c->night_base_hours : null,
+            );
+        }
+
+        $built = app(InputBuilder::class)->build($summary, $run, $rules, $components);
+        $this->assertNotNull($built['input']->tier);
+        $this->assertSame('10000.00', $built['input']->tier->baseAmount);
+
+        $result = app(PayCalculator::class)->calculate($built['input']);
+        // T2: 10000 + 1100 × (23 − 25) = 7800
+        $this->assertSame('7800.00', $result->amount('ATT_ALLOW'));
     }
 
     public function test_component_must_be_attachable(): void

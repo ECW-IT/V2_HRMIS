@@ -7,8 +7,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Modules\CoreHr\Livewire\EmployeesIndex;
 use Modules\Payroll\Livewire\EmployeeCompensationPanel;
+use Modules\Payroll\Models\EmployeeCompensation;
 use Modules\Payroll\Models\EmployeeComponent;
 use Modules\Payroll\Services\CompensationService;
+use Modules\Workflow\Models\ApprovalDefinition;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -100,5 +102,61 @@ class EmployeeCompensationPanelTest extends TestCase
             ->assertSet('showComponentForm', true)
             ->assertSee('Add component')
             ->assertSee('Search component');
+    }
+
+    public function test_current_and_form_show_attendance_tier_with_amount(): void
+    {
+        $this->travelTo('2026-06-15');
+
+        $company = $this->company();
+        $employment = $this->paid('2026-01-01', $company, [
+            'attendance_tier_code' => 'T1',
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeeCompensationPanel::class, ['employment' => $employment])
+            ->assertSee('Attendance T1 (5,000.00)')
+            ->assertSee('Attendance tier')
+            ->call('openCompensation')
+            ->assertSet('showCompensationForm', true)
+            ->assertSet('attendance_tier_code', 'T1')
+            ->assertSeeHtml('>T1 — 5,000</option>');
+    }
+
+    public function test_change_compensation_can_set_attendance_tier(): void
+    {
+        $this->travelTo('2026-06-15');
+
+        $company = $this->company();
+        $employment = $this->paid('2026-01-01', $company);
+        ApprovalDefinition::query()->create([
+            'code' => 'COMPENSATION_CHANGE',
+            'name' => 'Compensation change',
+            'is_active' => true,
+        ]);
+
+        $this->loginAs('super-admin', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeeCompensationPanel::class, ['employment' => $employment])
+            ->call('openCompensation')
+            ->set('from', '2026-07-01')
+            ->set('basic_salary', '60000.00')
+            ->set('ot_rate_mode', 'CALCULATED')
+            ->set('attendance_tier_code', 'T2')
+            ->set('change_reason', 'Set attendance tier')
+            ->call('saveCompensation')
+            ->assertHasNoErrors()
+            ->assertSet('showCompensationForm', false);
+
+        $row = EmployeeCompensation::query()
+            ->where('employment_id', $employment->id)
+            ->whereDate('effective_from', '2026-07-01')
+            ->first();
+
+        $this->assertNotNull($row);
+        $this->assertSame('T2', $row->attendance_tier_code);
     }
 }

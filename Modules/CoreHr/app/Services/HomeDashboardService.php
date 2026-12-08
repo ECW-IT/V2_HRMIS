@@ -17,7 +17,7 @@ use Modules\Leave\Models\LeaveRequest;
 final class HomeDashboardService
 {
     /**
-     * @return array<string, array{count: int, people: list<array{employee_no: string, name: string, department: string}>}|null>
+     * @return array<string, array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>}|null>
      */
     public function summary(bool $includeAttendance = true): array
     {
@@ -46,7 +46,7 @@ final class HomeDashboardService
 
     /**
      * @param  list<int>  $companyIds
-     * @return array{count: int, people: list<array{employee_no: string, name: string, department: string}>}
+     * @return array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>}
      */
     private function totalActive(array $companyIds, string $date): array
     {
@@ -66,10 +66,10 @@ final class HomeDashboardService
     /**
      * @param  list<int>  $companyIds
      * @return array{
-     *     today_present: array{count: int, people: list<array{employee_no: string, name: string, department: string}>},
-     *     today_leave: array{count: int, people: list<array{employee_no: string, name: string, department: string}>},
-     *     today_absent: array{count: int, people: list<array{employee_no: string, name: string, department: string}>},
-     *     today_late: array{count: int, people: list<array{employee_no: string, name: string, department: string}>},
+     *     today_present: array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>},
+     *     today_leave: array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>},
+     *     today_absent: array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>},
+     *     today_late: array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>},
      * }
      */
     private function attendanceToday(CarbonImmutable $today, array $companyIds): array
@@ -148,7 +148,7 @@ final class HomeDashboardService
 
     /**
      * @param  list<int>  $companyIds
-     * @return array{count: int, people: list<array{employee_no: string, name: string, department: string}>}
+     * @return array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>}
      */
     private function birthdaysOn(CarbonImmutable $day, array $companyIds): array
     {
@@ -173,7 +173,7 @@ final class HomeDashboardService
 
     /**
      * @param  list<int>  $companyIds
-     * @return array{count: int, people: list<array{employee_no: string, name: string, department: string}>}
+     * @return array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>}
      */
     private function threeMonthCompleted(CarbonImmutable $today, array $companyIds): array
     {
@@ -197,7 +197,7 @@ final class HomeDashboardService
 
     /**
      * @param  list<int>  $companyIds
-     * @return array{count: int, people: list<array{employee_no: string, name: string, department: string}>}
+     * @return array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>}
      */
     private function sixMonthConfirmationDue(CarbonImmutable $today, array $companyIds): array
     {
@@ -247,7 +247,7 @@ final class HomeDashboardService
 
     /**
      * @param  Collection<int, Employment>  $rows
-     * @return array{count: int, people: list<array{employee_no: string, name: string, department: string}>}
+     * @return array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>}
      */
     private function peopleList(Collection $rows, string $date): array
     {
@@ -258,6 +258,7 @@ final class HomeDashboardService
                     : $e->assignmentOn($date);
 
                 return [
+                    'employment_id' => (int) $e->id,
                     'employee_no' => (string) $e->employee_no,
                     'name' => (string) ($e->person?->name_with_initials ?? ''),
                     'department' => (string) ($assignment?->orgUnit?->name ?? ''),

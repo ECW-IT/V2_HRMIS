@@ -139,10 +139,10 @@
                     <h3 class="text-sm font-semibold text-gray-800">Upload pay entries</h3>
                     <button type="button" wire:click="closeUpload" class="text-sm text-gray-500 hover:text-gray-800">Close</button>
                 </div>
-                <p class="mb-3 text-xs text-gray-600">
+                {{-- <p class="mb-3 text-xs text-gray-600">
                     Use the template columns Emp no, Name and Amount. Emp no is required and used to match employees.
                     Name is optional and ignored when matching. The pay period and component you choose here apply to every row.
-                </p>
+                </p> --}}
                 <div class="mb-3">
                     <label class="mb-1 block text-xs font-medium text-gray-600" for="uploadPeriodId">Pay period</label>
                     <select id="uploadPeriodId" wire:model="uploadPeriodId" class="w-full rounded border px-3 py-1.5 text-sm">
@@ -160,7 +160,7 @@
                     <select id="uploadComponentCode" wire:model="uploadComponentCode" class="w-full rounded border px-3 py-1.5 text-sm">
                         <option value="">Choose a component</option>
                         @foreach ($components as $component)
-                            <option value="{{ $component->code }}">{{ $component->code }} — {{ $component->name }}</option>
+                            <option value="{{ $component->code }}">{{ $component->name }}</option>
                         @endforeach
                     </select>
                     @error('uploadComponentCode')

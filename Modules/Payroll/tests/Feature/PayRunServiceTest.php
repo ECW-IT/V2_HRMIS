@@ -261,7 +261,7 @@ class PayRunServiceTest extends TestCase
         $this->assertSame(2, $run->employee_count);
         $this->assertSame(0, $run->error_count);
         $this->assertSame(1, $run->time_summary_version);
-        $this->assertSame('112417.00', (string) $run->net_pay);
+        $this->assertSame('112217.00', (string) $run->net_pay);
         $this->assertSame($officer->id, (int) $run->calculated_by);
         $this->assertNotNull($run->calculated_at);
 
@@ -291,9 +291,9 @@ class PayRunServiceTest extends TestCase
         $this->assertSame('0.00', (string) $row->carried_forward_in);
         $this->assertSame('0012345678', $row->account_no);
         $this->assertSame('N Perera', $row->account_name);
-        $this->assertSame('79950.00', bcadd((string) $row->gross_sheet1, (string) $row->gross_sheet2, 2));
+        $this->assertSame('79750.00', bcadd((string) $row->gross_sheet1, (string) $row->gross_sheet2, 2));
         $this->assertSame('22733.00', (string) $row->total_deductions);
-        $this->assertSame('57217.00', (string) $row->net_pay);
+        $this->assertSame('57017.00', (string) $row->net_pay);
         $this->assertSame('0.00', (string) $row->carried_forward_out);
 
         $stored = $row->lines()->orderBy('id')->get();

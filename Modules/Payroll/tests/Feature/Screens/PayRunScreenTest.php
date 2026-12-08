@@ -377,6 +377,26 @@ class PayRunScreenTest extends TestCase
             ->assertDontSeeHtml('>Edit</button>');
     }
 
+    public function test_pay_run_page_can_select_all_payslips_for_batch_download(): void
+    {
+        $company = $this->company();
+        $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        [$run, $employee] = $this->calculatedRunWithBasicLine($company);
+
+        $component = Livewire::test(PayRunShow::class, ['run' => $run])
+            ->assertSee('Download selected')
+            ->assertSee('View payslip')
+            ->call('selectAllPayslips');
+
+        $this->assertContains((string) $employee->id, $component->get('selectedPayslipIds'));
+
+        $component
+            ->call('clearPayslipSelection')
+            ->assertSet('selectedPayslipIds', []);
+    }
+
     /** @return array{0: PayRun, 1: PayRunEmployee, 2: string} */
     private function calculatedRunWithBasicLine(Company $company): array
     {

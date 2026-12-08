@@ -40,6 +40,9 @@
                     @if ($current->ot_rate_mode->value === 'FIXED' && $current->ot_rate !== null)
                         · OT rate {{ $current->ot_rate }}
                     @endif
+                    @if ($currentAttendanceLabel)
+                        · Attendance {{ $currentAttendanceLabel }}
+                    @endif
                     · from {{ $current->effective_from->toDateString() }}
                 </p>
             @else
@@ -56,6 +59,7 @@
                         <th class="px-3 py-2">Basic</th>
                         <th class="px-3 py-2">OT mode</th>
                         <th class="px-3 py-2">OT rate</th>
+                        <th class="px-3 py-2">Attendance tier</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -71,9 +75,10 @@
                                     —
                                 @endif
                             </td>
+                            <td class="px-3 py-2">{{ $historyAttendanceLabels[$row->id] ?? '—' }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="px-3 py-6 text-center text-slate-500">No compensation yet.</td></tr>
+                        <tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">No compensation yet.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -153,8 +158,8 @@
                     <label class="mb-1 block text-xs font-medium text-gray-600">Attendance tier</label>
                     <select wire:model="attendance_tier_code" class="w-full rounded border px-3 py-2 text-sm">
                         <option value="">None</option>
-                        @foreach ($tiers as $code)
-                            <option value="{{ $code }}">{{ $code }}</option>
+                        @foreach ($tiers as $tier)
+                            <option value="{{ $tier['code'] }}">{{ $tier['label'] }}</option>
                         @endforeach
                     </select>
                 </div>

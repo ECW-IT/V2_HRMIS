@@ -109,10 +109,30 @@
 
     @if ($reportType === 'payslips')
         <div class="overflow-x-auto rounded bg-white shadow">
-            <div class="border-b px-3 py-2 text-sm font-medium text-slate-700">Pay slips</div>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+                <div class="text-sm font-medium text-slate-700">Pay slips</div>
+                @if ($canExport && $payslipEmployees->isNotEmpty())
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" wire:click="selectAllPayslips" class="rounded border px-2 py-1 text-xs">Select all</button>
+                        <button type="button" wire:click="clearPayslipSelection" class="rounded border px-2 py-1 text-xs">Clear</button>
+                        <a
+                            href="{{ route('payroll.payslips.batch', ['run' => $payRunId, 'ids' => $selectedPayslipIds]) }}"
+                            @class([
+                                'rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-xs font-medium text-white',
+                                'pointer-events-none opacity-40' => $selectedPayslipIds === [],
+                            ])
+                        >
+                            Download selected ({{ count($selectedPayslipIds) }})
+                        </a>
+                    </div>
+                @endif
+            </div>
             <table class="table-compact min-w-full text-left text-sm">
                 <thead class="erp-thead text-xs uppercase">
                     <tr>
+                        @if ($canExport)
+                            <th class="px-3 py-2 w-10"></th>
+                        @endif
                         <th class="px-3 py-2">Employee no.</th>
                         <th class="px-3 py-2">Name</th>
                         <th class="px-3 py-2">Net</th>
@@ -121,23 +141,36 @@
                 </thead>
                 <tbody>
                     @forelse ($payslipEmployees as $employee)
-                        <tr class="border-t hover:bg-[var(--color-erp-row-hover)]">
+                        <tr class="border-t hover:bg-[var(--color-erp-row-hover)]" wire:key="payslip-{{ $employee->id }}">
+                            @if ($canExport)
+                                <td class="px-3 py-2">
+                                    <input type="checkbox" wire:model.live="selectedPayslipIds" value="{{ $employee->id }}" />
+                                </td>
+                            @endif
                             <td class="px-3 py-2">{{ $employee->employee_no }}</td>
                             <td class="px-3 py-2">{{ $employee->name }}</td>
                             <td class="px-3 py-2">{{ number_format((float) $employee->net_pay, 2) }}</td>
-                            <td class="px-3 py-2 text-right">
+                            <td class="px-3 py-2 text-right space-x-3 whitespace-nowrap">
                                 <a
-                                    href="{{ route('payroll.payslips.show', [$payRunId, $employee->id]) }}"
+                                    href="{{ route('payroll.payslips.show', [$payRunId, $employee->id, 'view' => 1]) }}"
                                     target="_blank"
                                     class="text-sm text-[var(--color-erp-accent)] hover:underline"
                                 >
-                                    Open PDF
+                                    View payslip
                                 </a>
+                                @if ($canExport)
+                                    <a
+                                        href="{{ route('payroll.payslips.show', [$payRunId, $employee->id]) }}"
+                                        class="text-sm text-slate-600 hover:underline"
+                                    >
+                                        Download
+                                    </a>
+                                @endif
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="px-3 py-6 text-center text-slate-500">Select an approved pay run to list payslips.</td>
+                            <td colspan="{{ $canExport ? 5 : 4 }}" class="px-3 py-6 text-center text-slate-500">Select an approved pay run to list payslips.</td>
                         </tr>
                     @endforelse
                 </tbody>

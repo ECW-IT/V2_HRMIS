@@ -29,6 +29,7 @@
         'paid' => 'Paid',
         'break' => 'Break',
         'combine' => 'Combine',
+        'gift' => 'Download birthday wish',
     ];
 
     $label ??= $defaultLabels[$variant] ?? 'Action';
@@ -36,7 +37,7 @@
     $colorClass = match ($variant) {
         'add', 'activate', 'approve', 'excel', 'paid' => 'border-green-600 text-green-600',
         'edit', 'view', 'approve-part', 'pdf', 'schedule', 'combine' => 'border-sky-500 text-sky-500',
-        'template' => 'border-teal-600 text-teal-600',
+        'template', 'gift' => 'border-teal-600 text-teal-600',
         'move', 'reset', 'close' => 'border-slate-900 text-slate-900',
         'break' => 'border-amber-600 text-amber-600',
         'permissions' => 'border-[var(--color-erp-accent)] text-[var(--color-erp-accent)]',
@@ -156,6 +157,11 @@
         @case('combine')
             <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 7.5h9v9h-9v-9zM3.75 3.75h4.5v4.5h-4.5v-4.5zM15.75 15.75h4.5v4.5h-4.5v-4.5z" />
+            </svg>
+            @break
+        @case('gift')
+            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 11.25v8.25a1.5 1.5 0 01-1.5 1.5H4.5a1.5 1.5 0 01-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 109.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1114.625 7.5H12m0 0V21m-8.625-9.75h18.75" />
             </svg>
             @break
         @default

@@ -75,4 +75,27 @@ class PayrollReportsIndexTest extends TestCase
             'Expected an EPF deduction column in headings: '.implode(', ', $headings),
         );
     }
+
+    public function test_payslip_list_supports_multi_select_and_view_link(): void
+    {
+        $this->seedReportContext();
+        $this->buildLockedRun();
+        $this->actingAs($this->viewer);
+        CompanyContext::set($this->company->id);
+
+        $row = $this->row($this->employeeA);
+
+        $component = Livewire::test(PayrollReportsIndex::class)
+            ->set('reportType', 'payslips')
+            ->set('payRunId', (string) $this->run->id)
+            ->assertSee('View payslip')
+            ->assertSee('Download selected')
+            ->call('selectAllPayslips');
+
+        $this->assertContains((string) $row->id, $component->get('selectedPayslipIds'));
+
+        $component
+            ->call('clearPayslipSelection')
+            ->assertSet('selectedPayslipIds', []);
+    }
 }

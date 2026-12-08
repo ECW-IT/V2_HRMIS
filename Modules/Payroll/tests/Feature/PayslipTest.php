@@ -42,7 +42,7 @@ class PayslipTest extends TestCase
         $this->assertSame('375.00 × 10.00 hours = 3750.00', $earnings['OT']['explanation']);
         $this->assertSame('4000.00', $earnings['ATT_ALLOW']['amount']);
         $this->assertSame('9600.00', $earnings['PERF']['amount']);
-        $this->assertSame('5000.00', $earnings['FUEL']['amount']);
+        $this->assertSame('4800.00', $earnings['FUEL']['amount']);
 
         $deductions = collect($data['deductions'])->keyBy('code');
         $this->assertSame('125.00', $deductions['LATE']['amount']);
@@ -52,14 +52,30 @@ class PayslipTest extends TestCase
         $this->assertSame('5000.00', $deductions['LOAN']['amount']);
         $this->assertSame('3000.00', $deductions['MEALS']['amount']);
 
-        $this->assertSame('79950.00', $data['gross']);
-        $this->assertSame('57217.00', $data['net_pay']);
+        $this->assertSame('79750.00', $data['gross']);
+        $this->assertSame('57017.00', $data['net_pay']);
         $this->assertSame('6912.00', $data['employer_epf']);
         $this->assertSame('1728.00', $data['employer_etf']);
         $this->assertSame('******5678', $data['account_no_masked']);
         $this->assertSame('December 2026', $data['period_month_label']);
+        $this->assertSame('60000.00', $data['basic_salary']);
         $this->assertSame('57600.00', $data['epf_base']);
-        $this->assertStringContainsString('PAY SHEET', view('payroll::pdf.payslip', ['payslips' => [$data]])->render());
+        $html = view('payroll::pdf.payslip', [
+            'payslips' => [$data],
+            'generatedAt' => '2026-12-05 15:18',
+        ])->render();
+        $this->assertStringContainsString('PAY SHEET', $html);
+        $this->assertStringContainsString('ECW software', $html);
+        $this->assertStringContainsString('Generated: 2026-12-05 15:18', $html);
+        $this->assertStringContainsString('මූලික වැටුප', $html);
+        $this->assertStringContainsString('60,000.00', $html);
+        $this->assertStringContainsString('SALARY FOR EPF', $html);
+        $this->assertStringContainsString('57,600.00', $html);
+        $this->assertStringContainsString('කාර්ය සාධන දීමනාව', $html);
+        $this->assertStringContainsString('ශුද්ධ වැටුප', $html);
+        $this->assertSame('මූලික වැටුප', $earnings['BASIC']['name_si']);
+        $this->assertSame('කාර්ය සාධන දීමනාව', $earnings['PERF']['name_si']);
+        $this->assertSame('ආහාර සඳහා අයකිරීම', $deductions['MEALS']['name_si']);
     }
 
     public function test_payslip_shows_the_carried_forward_amount(): void
@@ -133,7 +149,38 @@ class PayslipTest extends TestCase
         $response->assertOk();
         $response->assertHeader('content-type', 'application/pdf');
         $disposition = (string) $response->headers->get('content-disposition');
+        $this->assertStringContainsString('attachment', $disposition);
         $this->assertStringContainsString('payslip-'.$row->employee_no.'-2026-12.pdf', $disposition);
+    }
+
+    public function test_pdf_can_be_viewed_inline(): void
+    {
+        ini_set('memory_limit', '512M');
+
+        $row = $this->row($this->employeeA);
+        $response = $this->actingAs($this->viewer)
+            ->get(route('payroll.payslips.show', ['run' => $this->run, 'employee' => $row, 'view' => 1]));
+
+        $response->assertOk();
+        $this->assertStringContainsString('inline', (string) $response->headers->get('content-disposition'));
+    }
+
+    public function test_selected_payslips_download_as_one_pdf(): void
+    {
+        ini_set('memory_limit', '512M');
+
+        $first = $this->row($this->employeeA);
+        $second = $this->row($this->employeeB);
+
+        $response = $this->actingAs($this->viewer)
+            ->get(route('payroll.payslips.batch', [
+                'run' => $this->run,
+                'ids' => [$first->id, $second->id],
+            ]));
+
+        $response->assertOk();
+        $response->assertHeader('content-type', 'application/pdf');
+        $this->assertStringContainsString('payslips-2026-12.pdf', (string) $response->headers->get('content-disposition'));
     }
 
     public function test_payslip_route_needs_payroll_export_and_the_company(): void

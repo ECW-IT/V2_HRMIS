@@ -19,6 +19,7 @@ use Modules\Payroll\Services\FundService;
 use Modules\Payroll\Services\LoanService;
 use Modules\Payroll\Services\YtdService;
 use Modules\Payroll\Support\PayLineExplainer;
+use Modules\Payroll\Support\PayslipSinhala;
 use Modules\Payroll\Support\TaxYear;
 
 final class PayslipData
@@ -56,9 +57,11 @@ final class PayslipData
             ->pluck('name', 'code');
 
         foreach ($lines as $line) {
+            $name = $names[$line->code] ?? $line->code;
             $item = [
                 'code' => $line->code,
-                'name' => $names[$line->code] ?? $line->code,
+                'name' => $name,
+                'name_si' => PayslipSinhala::forCode((string) $line->code),
                 'quantity' => $line->quantity !== null ? $this->access->money((string) $line->quantity) : null,
                 'rate' => $line->rate !== null ? $this->access->money((string) $line->rate) : null,
                 'amount' => $this->access->money((string) $line->amount),
@@ -130,6 +133,7 @@ final class PayslipData
             'ot_hours' => $otHours,
             'earnings' => $earnings,
             'deductions' => $deductions,
+            'basic_salary' => $this->access->money((string) $e->basic_salary),
             'epf_base' => $this->access->money((string) $e->epf_base),
             'gross' => $this->access->money($gross),
             'total_deductions' => $this->access->money((string) $e->total_deductions),

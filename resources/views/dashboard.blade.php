@@ -1,8 +1,8 @@
 <x-layouts.app>
     <div class="mx-auto max-w-6xl px-6 py-8">
-        <div class="mb-8">
+        {{-- <div class="mb-8">
             <h1 class="text-2xl font-semibold text-slate-800">ECW HRMIS</h1>
-        </div>
+        </div> --}}
 
         @can('employee.view')
             <livewire:corehr.home-dashboard />

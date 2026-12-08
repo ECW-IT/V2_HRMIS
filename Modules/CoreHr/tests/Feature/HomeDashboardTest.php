@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\Company\CompanyContext;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Modules\Attendance\Models\Timecard;
 use Modules\Calendar\Services\PayPeriodService;
@@ -274,5 +275,42 @@ class HomeDashboardTest extends TestCase
             ->call('openDetails', 'total_employees')
             ->call('downloadPdf')
             ->assertFileDownloaded('home-total-employees.pdf');
+    }
+
+    public function test_today_birthday_wish_image_can_be_downloaded(): void
+    {
+        $c = $this->company();
+        $person = $this->person(['name_with_initials' => 'B. Day']);
+        $person->forceFill(['date_of_birth' => '1990-11-15'])->save();
+        $employment = $this->hired('2026-01-01', $c, [], $person->fresh());
+
+        $user = User::factory()
+            ->forCompanies([$c])
+            ->withPermissions('employee.view')
+            ->create(['must_change_password' => false]);
+
+        $this->actingAs($user);
+        CompanyContext::set($c->id);
+
+        Livewire::actingAs($user)
+            ->test(HomeDashboard::class)
+            ->call('openDetails', 'today_birthdays')
+            ->assertSee('Download Red blue wish')
+            ->assertSee('Download Classic wish')
+            ->assertSee('Download Edirisingha wish')
+            ->call('downloadBirthdayWish', $employment->id, 'red-blue')
+            ->assertFileDownloaded('birthday-wish-red-blue-'.Str::slug((string) $employment->employee_no).'.png');
+
+        Livewire::actingAs($user)
+            ->test(HomeDashboard::class)
+            ->call('openDetails', 'today_birthdays')
+            ->call('downloadBirthdayWish', $employment->id, 'classic')
+            ->assertFileDownloaded('birthday-wish-classic-'.Str::slug((string) $employment->employee_no).'.png');
+
+        Livewire::actingAs($user)
+            ->test(HomeDashboard::class)
+            ->call('openDetails', 'today_birthdays')
+            ->call('downloadBirthdayWish', $employment->id, 'edirisingha')
+            ->assertFileDownloaded('birthday-wish-edirisingha-'.Str::slug((string) $employment->employee_no).'.png');
     }
 }

@@ -27,7 +27,7 @@ final class PayslipService
 
     private const MIN_HEIGHT_MM = 60.0;
 
-    private const BOTTOM_PADDING_MM = 4.0;
+    private const BOTTOM_PADDING_MM = 8.0;
 
     public function __construct(
         private readonly PayslipData $data,
@@ -53,8 +53,44 @@ final class PayslipService
         $this->access->assertCanExport($run, $user);
         $this->access->assertDraftable($run);
 
+        return $this->renderEmployees(
+            $this->access->okEmployees($run, $orgUnitId)->all(),
+        );
+    }
+
+    /**
+     * One PDF for the selected pay-run employees (employee-number order).
+     *
+     * @param  list<int|string>  $payRunEmployeeIds
+     */
+    public function pdfForSelected(PayRun $run, array $payRunEmployeeIds): string
+    {
+        $user = Auth::user();
+        $this->access->assertCanExport($run, $user);
+        $this->access->assertDraftable($run);
+
+        $ids = array_values(array_unique(array_filter(array_map(
+            static fn ($id): int => (int) $id,
+            $payRunEmployeeIds,
+        ), static fn (int $id): bool => $id > 0)));
+
+        if ($ids === []) {
+            throw new InvalidPayRunAction('Select at least one employee.');
+        }
+
+        $selected = $this->access->okEmployees($run)
+            ->whereIn('id', $ids)
+            ->values()
+            ->all();
+
+        return $this->renderEmployees($selected);
+    }
+
+    /** @param  list<PayRunEmployee>  $employees */
+    private function renderEmployees(array $employees): string
+    {
         $payslips = [];
-        foreach ($this->access->okEmployees($run, $orgUnitId) as $employee) {
+        foreach ($employees as $employee) {
             $employment = Employment::query()->find($employee->employment_id);
             if ($employment === null || ! $employment->payroll_active) {
                 continue;
@@ -79,6 +115,7 @@ final class PayslipService
     {
         $html = view('payroll::pdf.payslip', [
             'payslips' => $payslips,
+            'generatedAt' => now(config('app.timezone'))->format('Y-m-d H:i'),
             'pdfEngine' => 'mpdf',
         ])->render();
 
@@ -167,7 +204,7 @@ final class PayslipService
             'format' => [self::WIDTH_MM, $heightMm],
             'margin_left' => self::MARGIN_LEFT_MM,
             'margin_right' => self::MARGIN_RIGHT_MM,
-            'margin_top' => 0,
+            'margin_top' => 4.0,
             'margin_bottom' => 0,
             'tempDir' => $tempDir,
             'fontDir' => $fontConfig['fontDir'],
@@ -204,9 +241,15 @@ final class PayslipService
             'R' => 'Aptos-Narrow.ttf',
             'B' => 'Aptos-Narrow-Bold.ttf',
         ];
+        // useOTL is required so Sinhala vowel signs (ේ, ී, …) combine correctly.
         $fontdata['abhaya'] = [
             'R' => 'AbhayaLibre-Regular.ttf',
             'B' => 'AbhayaLibre-Bold.ttf',
+            'useOTL' => 0xFF,
+        ];
+        $fontdata['abhayabold'] = [
+            'R' => 'AbhayaLibre-Bold.ttf',
+            'useOTL' => 0xFF,
         ];
         $fontdata['arial'] = [
             'R' => 'arial.ttf',
@@ -224,6 +267,11 @@ final class PayslipService
         $dir = storage_path('app/mpdf');
         if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
             throw new \RuntimeException('Unable to create mPDF temp directory.');
+        }
+
+        // Drop stale Abhaya caches so useOTL Sinhala shaping is picked up.
+        foreach (glob($dir.DIRECTORY_SEPARATOR.'ttfontdata'.DIRECTORY_SEPARATOR.'abhaya*') ?: [] as $cached) {
+            @unlink($cached);
         }
 
         return $dir;

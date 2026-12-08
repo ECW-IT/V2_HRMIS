@@ -30,9 +30,11 @@ final class PayslipController
             (int) $period->month,
         );
 
+        $inline = $request->boolean('view');
+
         return response($payslips->pdf($employee), 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Content-Disposition' => ($inline ? 'inline' : 'attachment').'; filename="'.$filename.'"',
         ]);
     }
 }
