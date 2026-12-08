@@ -97,6 +97,42 @@ class EmployeeDetailReportServiceTest extends TestCase
         $this->assertSame('22.00', $result['rows'][0][2]);
     }
 
+    public function test_includes_attendance_allowance_amount_from_tier(): void
+    {
+        $this->seed(PayComponentSeeder::class);
+        $this->seed(PayRuleSeeder::class);
+        $c = $this->company();
+        $e = $this->hired('2026-01-01', $c);
+        app(CompensationService::class)->set($e, '2026-01-01', [
+            'basic_salary' => '42000.00',
+            'ot_rate_mode' => OtRateMode::CALCULATED,
+            'attendance_tier_code' => 'T1',
+            'change_reason' => 'Opening',
+        ]);
+
+        $user = $this->loginAs('hr-manager', $c);
+        CompanyContext::set($c->id);
+
+        $catalog = app(EmployeeDetailReportService::class)->columnCatalog($user);
+        $this->assertArrayHasKey('attendance_allowance_amount', $catalog['payroll']);
+        $this->assertSame('Attendance allowance amount', $catalog['payroll']['attendance_allowance_amount']);
+
+        $result = app(EmployeeDetailReportService::class)->run(
+            $c,
+            ['status' => 'ACTIVE'],
+            ['employee_no', 'attendance_tier_code', 'attendance_allowance_amount'],
+            $user,
+        );
+
+        $this->assertSame(
+            ['Employee no.', 'Attendance tier', 'Attendance allowance amount'],
+            $result['headings'],
+        );
+        $this->assertSame($e->employee_no, $result['rows'][0][0]);
+        $this->assertSame('T1', $result['rows'][0][1]);
+        $this->assertSame('5,000.00', $result['rows'][0][2]);
+    }
+
     public function test_leave_columns_are_permission_and_catalog_gated(): void
     {
         $this->seed(LeaveSeeder::class);

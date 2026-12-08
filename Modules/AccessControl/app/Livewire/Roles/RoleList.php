@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\AccessControl\Support\AccessControlNav;
 use Spatie\Permission\Models\Role;
 
 class RoleList extends Component
@@ -107,40 +108,7 @@ class RoleList extends Component
         ])->layout('components.layouts.module', [
             'moduleName' => 'Access control',
             'title' => 'Roles',
-            'moduleNav' => $this->moduleNav('roles'),
+            'moduleNav' => AccessControlNav::items('roles'),
         ]);
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    protected function moduleNav(string $active): array
-    {
-        return [
-            [
-                'icon' => '👤',
-                'label' => 'User account',
-                'route' => route('access-control.users.index'),
-                'active' => $active === 'users',
-            ],
-            [
-                'icon' => '🛡️',
-                'label' => 'Role',
-                'route' => route('access-control.roles.index'),
-                'active' => $active === 'roles',
-            ],
-            [
-                'icon' => '🔑',
-                'label' => 'Permission',
-                'route' => route('access-control.roles.index'),
-                'active' => $active === 'permissions',
-            ],
-            [
-                'icon' => '📑',
-                'label' => 'Audit',
-                'route' => route('access-control.audit.index'),
-                'active' => $active === 'audit',
-            ],
-        ];
     }
 }

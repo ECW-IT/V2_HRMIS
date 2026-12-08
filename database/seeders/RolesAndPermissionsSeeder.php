@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Modules\AccessControl\Support\NavPermissionCatalog;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -13,7 +14,7 @@ class RolesAndPermissionsSeeder extends Seeder
     {
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
-        $permissions = [
+        $permissions = array_values(array_unique(array_merge([
             'org.view',
             'org.manage',
             'employee.view',
@@ -63,7 +64,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'payrun.approve',
             'payrun.lock',
             'payrun.override',
-        ];
+        ], NavPermissionCatalog::permissions())));
 
         foreach ($permissions as $permission) {
             Permission::findOrCreate($permission);
@@ -85,6 +86,12 @@ class RolesAndPermissionsSeeder extends Seeder
             'payrun.manage',
             'payrun.lock',
             'payrun.override',
+            'nav.access-control.users',
+            'nav.access-control.roles',
+            'nav.access-control.permissions',
+            'nav.access-control.audit',
+            'nav.payroll.pay-runs',
+            'nav.payroll.ytd-openings',
         ])));
 
         $hrOfficer = Role::findOrCreate('hr-officer');
@@ -101,6 +108,39 @@ class RolesAndPermissionsSeeder extends Seeder
             'leave.view',
             'leave.request',
             'advance.manage',
+            'nav.organisation.locations',
+            'nav.organisation.units',
+            'nav.organisation.designations',
+            'nav.organisation.categories',
+            'nav.organisation.staff-work-categories',
+            'nav.employees.list',
+            'nav.employees.resigned',
+            'nav.employees.hire',
+            'nav.employees.readiness',
+            'nav.attendance.board',
+            'nav.attendance.timecards',
+            'nav.attendance.exceptions',
+            'nav.attendance.late',
+            'nav.attendance.month-punches',
+            'nav.attendance.period-summary',
+            'nav.attendance.punches',
+            'nav.attendance.shifts',
+            'nav.attendance.time-profiles',
+            'nav.attendance.period-shifts',
+            'nav.leave.requests',
+            'nav.leave.calendar',
+            'nav.leave.roster',
+            'nav.leave.types',
+            'nav.leave.policies',
+            'nav.leave.approvers',
+            'nav.calendar.holidays',
+            'nav.calendar.periods',
+            'nav.calendar.expected-days',
+            'nav.payroll.advances',
+            'nav.payroll.advance-groups',
+            'nav.reports.home',
+            'nav.reports.attendance',
+            'nav.reports.employees',
         ]);
 
         $payrollOfficer = Role::findOrCreate('payroll-officer');
@@ -126,6 +166,50 @@ class RolesAndPermissionsSeeder extends Seeder
             'payrun.manage',
             'payrun.lock',
             'payrun.override',
+            'nav.organisation.locations',
+            'nav.organisation.units',
+            'nav.organisation.designations',
+            'nav.organisation.categories',
+            'nav.organisation.staff-work-categories',
+            'nav.employees.list',
+            'nav.employees.resigned',
+            'nav.employees.readiness',
+            'nav.attendance.board',
+            'nav.attendance.timecards',
+            'nav.attendance.late',
+            'nav.attendance.month-punches',
+            'nav.attendance.period-close',
+            'nav.attendance.period-summary',
+            'nav.attendance.punches',
+            'nav.leave.requests',
+            'nav.leave.calendar',
+            'nav.leave.roster',
+            'nav.leave.types',
+            'nav.leave.policies',
+            'nav.leave.approvers',
+            'nav.calendar.holidays',
+            'nav.calendar.periods',
+            'nav.calendar.expected-days',
+            'nav.payroll.pay-runs',
+            'nav.payroll.components',
+            'nav.payroll.statutory-rates',
+            'nav.payroll.tax-slabs',
+            'nav.payroll.attendance-tiers',
+            'nav.payroll.category-pay-rules',
+            'nav.payroll.company-pay-settings',
+            'nav.payroll.how-calculated',
+            'nav.payroll.pay-entries',
+            'nav.payroll.compensation',
+            'nav.payroll.current-earnings',
+            'nav.payroll.ytd-openings',
+            'nav.payroll.loans',
+            'nav.payroll.loan-types',
+            'nav.payroll.advances',
+            'nav.payroll.advance-groups',
+            'nav.reports.home',
+            'nav.reports.attendance',
+            'nav.reports.employees',
+            'nav.reports.payroll',
         ]);
 
         $auditor = Role::findOrCreate('auditor');
@@ -137,6 +221,40 @@ class RolesAndPermissionsSeeder extends Seeder
             'audit.view',
             'leave.view',
             'payroll.view',
+            'nav.organisation.locations',
+            'nav.organisation.units',
+            'nav.organisation.designations',
+            'nav.organisation.categories',
+            'nav.organisation.staff-work-categories',
+            'nav.employees.list',
+            'nav.employees.resigned',
+            'nav.employees.readiness',
+            'nav.attendance.board',
+            'nav.attendance.timecards',
+            'nav.attendance.late',
+            'nav.attendance.month-punches',
+            'nav.attendance.period-summary',
+            'nav.attendance.punches',
+            'nav.leave.requests',
+            'nav.leave.calendar',
+            'nav.leave.roster',
+            'nav.leave.types',
+            'nav.leave.policies',
+            'nav.leave.approvers',
+            'nav.access-control.audit',
+            'nav.payroll.components',
+            'nav.payroll.statutory-rates',
+            'nav.payroll.tax-slabs',
+            'nav.payroll.attendance-tiers',
+            'nav.payroll.category-pay-rules',
+            'nav.payroll.company-pay-settings',
+            'nav.payroll.how-calculated',
+            'nav.payroll.current-earnings',
+            'nav.payroll.loan-types',
+            'nav.reports.home',
+            'nav.reports.attendance',
+            'nav.reports.employees',
+            'nav.reports.payroll',
         ]);
 
         $lineManager = Role::findOrCreate('line-manager');
@@ -146,6 +264,20 @@ class RolesAndPermissionsSeeder extends Seeder
             'employee.view',
             'attendance.punch.view',
             'timecard.view',
+            'nav.employees.list',
+            'nav.attendance.board',
+            'nav.attendance.timecards',
+            'nav.attendance.late',
+            'nav.attendance.month-punches',
+            'nav.attendance.period-summary',
+            'nav.attendance.punches',
+            'nav.leave.requests',
+            'nav.leave.calendar',
+            'nav.leave.roster',
+            'nav.approvals.index',
+            'nav.reports.home',
+            'nav.reports.attendance',
+            'nav.reports.employees',
         ]);
     }
 }

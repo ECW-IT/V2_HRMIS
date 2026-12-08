@@ -2,6 +2,8 @@
 
 namespace App\Support\Reports;
 
+use Modules\AccessControl\Support\NavPermissionCatalog;
+
 final class ReportsNav
 {
     /**
@@ -11,7 +13,7 @@ final class ReportsNav
     {
         $items = [];
 
-        if (auth()->user()?->can('timecard.view')) {
+        if (NavPermissionCatalog::allows('nav.reports.attendance')) {
             $items[] = [
                 'icon' => '⏱️',
                 'label' => 'Attendance reports',
@@ -20,7 +22,7 @@ final class ReportsNav
             ];
         }
 
-        if (auth()->user()?->can('employee.view')) {
+        if (NavPermissionCatalog::allows('nav.reports.employees')) {
             $items[] = [
                 'icon' => '👥',
                 'label' => 'Employee reports',
@@ -29,7 +31,7 @@ final class ReportsNav
             ];
         }
 
-        if (auth()->user()?->can('payroll.view')) {
+        if (NavPermissionCatalog::allows('nav.reports.payroll')) {
             $items[] = [
                 'icon' => '💰',
                 'label' => 'Payroll reports',

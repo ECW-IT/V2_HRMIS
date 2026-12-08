@@ -23,6 +23,7 @@ use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Models\EmployeeCompensation;
 use Modules\Payroll\Models\EmployeeComponent;
 use Modules\Payroll\Models\PayComponent;
+use Modules\Payroll\Services\PayRuleService;
 use RuntimeException;
 
 final class EmployeeDetailReportService
@@ -278,6 +279,7 @@ final class EmployeeDetailReportService
             'ot_rate_mode' => 'OT rate mode',
             'ot_rate' => 'OT rate',
             'attendance_tier_code' => 'Attendance tier',
+            'attendance_allowance_amount' => 'Attendance allowance amount',
             'comp_effective_from' => 'Comp. effective from',
         ];
     }
@@ -714,9 +716,25 @@ final class EmployeeDetailReportService
                 ? number_format((float) $compensation->ot_rate, 2, '.', ',')
                 : null,
             'attendance_tier_code' => $compensation?->attendance_tier_code,
+            'attendance_allowance_amount' => $this->attendanceAllowanceAmount($compensation, $asOf),
             'comp_effective_from' => $compensation?->effective_from?->toDateString(),
             default => null,
         };
+    }
+
+    private function attendanceAllowanceAmount(?EmployeeCompensation $compensation, string $asOf): ?string
+    {
+        $code = $compensation?->attendance_tier_code;
+        if ($code === null || $code === '') {
+            return null;
+        }
+
+        $tier = app(PayRuleService::class)->tier($code, $asOf);
+        if ($tier === null) {
+            return null;
+        }
+
+        return number_format((float) $tier->base_amount, 2, '.', ',');
     }
 
     private function contactValue(?Collection $contacts, ContactType $type): ?string

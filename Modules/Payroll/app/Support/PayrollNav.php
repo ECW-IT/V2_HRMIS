@@ -2,6 +2,8 @@
 
 namespace Modules\Payroll\Support;
 
+use Modules\AccessControl\Support\NavPermissionCatalog;
+
 final class PayrollNav
 {
     public static function canSeePayRuns(): bool
@@ -23,54 +25,54 @@ final class PayrollNav
      */
     public static function items(string $active): array
     {
-        $user = auth()->user();
         $items = [];
 
-        $payrollChildren = [];
-        if (self::canSeePayRuns()) {
-            $payrollChildren[] = self::child('Pay runs', 'payroll.pay-runs', 'pay-runs', $active);
-        }
-        if ($user?->can('payroll.view')) {
-            $payrollChildren[] = self::child('Pay components', 'payroll.components', 'components', $active);
-            $payrollChildren[] = self::child('Statutory rates', 'payroll.statutory-rates', 'statutory-rates', $active);
-            $payrollChildren[] = self::child('Tax slabs', 'payroll.tax-slabs', 'tax-slabs', $active);
-            $payrollChildren[] = self::child('Attendance tiers', 'payroll.attendance-tiers', 'attendance-tiers', $active);
-            $payrollChildren[] = self::child('Category pay rules', 'payroll.category-pay-rules', 'category-pay-rules', $active);
-            $payrollChildren[] = self::child('Company pay settings', 'payroll.company-pay-settings', 'company-pay-settings', $active);
-            $payrollChildren[] = self::child('How calculated', 'payroll.how-calculated', 'how-calculated', $active);
-        }
-        if ($user?->can('pay-entry.manage')) {
-            $payrollChildren[] = self::child('Pay entries', 'payroll.pay-entries', 'pay-entries', $active);
-        }
-        if ($user?->can('compensation.view')) {
-            $payrollChildren[] = self::child('Compensation', 'payroll.compensation', 'compensation', $active);
-        }
-        if ($user?->can('payroll.view')) {
-            $payrollChildren[] = self::child('Current earnings', 'payroll.current-earnings', 'current-earnings', $active);
-        }
-        if ($user?->can('payroll.config')) {
-            $payrollChildren[] = self::child('Year-to-date openings', 'payroll.ytd-openings', 'ytd-openings', $active);
-        }
+        $payrollChildren = array_values(array_filter([
+            NavPermissionCatalog::allows('nav.payroll.pay-runs') && self::canSeePayRuns()
+                ? self::child('Pay runs', 'payroll.pay-runs', 'pay-runs', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.components')
+                ? self::child('Pay components', 'payroll.components', 'components', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.statutory-rates')
+                ? self::child('Statutory rates', 'payroll.statutory-rates', 'statutory-rates', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.tax-slabs')
+                ? self::child('Tax slabs', 'payroll.tax-slabs', 'tax-slabs', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.attendance-tiers')
+                ? self::child('Attendance tiers', 'payroll.attendance-tiers', 'attendance-tiers', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.category-pay-rules')
+                ? self::child('Category pay rules', 'payroll.category-pay-rules', 'category-pay-rules', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.company-pay-settings')
+                ? self::child('Company pay settings', 'payroll.company-pay-settings', 'company-pay-settings', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.how-calculated')
+                ? self::child('How calculated', 'payroll.how-calculated', 'how-calculated', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.pay-entries')
+                ? self::child('Pay entries', 'payroll.pay-entries', 'pay-entries', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.compensation')
+                ? self::child('Compensation', 'payroll.compensation', 'compensation', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.current-earnings')
+                ? self::child('Current earnings', 'payroll.current-earnings', 'current-earnings', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.ytd-openings')
+                ? self::child('Year-to-date openings', 'payroll.ytd-openings', 'ytd-openings', $active) : null,
+        ]));
         if ($payrollChildren !== []) {
             $items[] = self::group('💰', 'Payroll', $payrollChildren);
         }
 
-        $loanChildren = [];
-        if ($user?->can('loan.manage')) {
-            $loanChildren[] = self::child('Loans', 'payroll.loans', 'loans', $active);
-        }
-        if ($user?->can('payroll.view')) {
-            $loanChildren[] = self::child('Loan types', 'payroll.loan-types', 'loan-types', $active);
-        }
+        $loanChildren = array_values(array_filter([
+            NavPermissionCatalog::allows('nav.payroll.loans')
+                ? self::child('Loans', 'payroll.loans', 'loans', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.loan-types')
+                ? self::child('Loan types', 'payroll.loan-types', 'loan-types', $active) : null,
+        ]));
         if ($loanChildren !== []) {
             $items[] = self::group('🤝', 'Loan', $loanChildren);
         }
 
-        $advanceChildren = [];
-        if ($user?->can('advance.manage')) {
-            $advanceChildren[] = self::child('Salary advances', 'payroll.advances', 'advances', $active);
-            $advanceChildren[] = self::child('Advance groups', 'payroll.advance-groups', 'advance-groups', $active);
-        }
+        $advanceChildren = array_values(array_filter([
+            NavPermissionCatalog::allows('nav.payroll.advances')
+                ? self::child('Salary advances', 'payroll.advances', 'advances', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.advance-groups')
+                ? self::child('Advance groups', 'payroll.advance-groups', 'advance-groups', $active) : null,
+        ]));
         if ($advanceChildren !== []) {
             $items[] = self::group('💸', 'Advance', $advanceChildren);
         }

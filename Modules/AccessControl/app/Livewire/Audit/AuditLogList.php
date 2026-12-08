@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\View\View;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Modules\AccessControl\Support\AccessControlNav;
 
 class AuditLogList extends Component
 {
@@ -60,26 +61,7 @@ class AuditLogList extends Component
         ])->layout('components.layouts.module', [
             'moduleName' => 'Access control',
             'title' => 'Audit',
-            'moduleNav' => [
-                [
-                    'icon' => '👤',
-                    'label' => 'User account',
-                    'route' => route('access-control.users.index'),
-                    'active' => false,
-                ],
-                [
-                    'icon' => '🛡️',
-                    'label' => 'Role',
-                    'route' => route('access-control.roles.index'),
-                    'active' => false,
-                ],
-                [
-                    'icon' => '📑',
-                    'label' => 'Audit',
-                    'route' => route('access-control.audit.index'),
-                    'active' => true,
-                ],
-            ],
+            'moduleNav' => AccessControlNav::items('audit'),
         ]);
     }
 }

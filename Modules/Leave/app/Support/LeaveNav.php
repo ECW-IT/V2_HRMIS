@@ -2,6 +2,8 @@
 
 namespace Modules\Leave\Support;
 
+use Modules\AccessControl\Support\NavPermissionCatalog;
+
 final class LeaveNav
 {
     /**
@@ -11,16 +13,26 @@ final class LeaveNav
      */
     public static function items(string $active): array
     {
-        return [
-            self::group('🏖️', 'Leave', [
-                self::child('Leave requests', 'leave.requests.index', 'leave-requests', $active),
-                self::child('Leave calendar', 'leave.calendar', 'leave-calendar', $active),
-                self::child('Leave roster', 'leave.roster', 'leave-roster', $active),
-                self::child('Leave types', 'leave.types.index', 'leave-types', $active),
-                self::child('Leave policies', 'leave.policies.index', 'leave-policies', $active),
-                self::child('Leave approvers', 'leave.approvers.index', 'leave-approvers', $active),
-            ]),
-        ];
+        $children = array_values(array_filter([
+            NavPermissionCatalog::allows('nav.leave.requests')
+                ? self::child('Leave requests', 'leave.requests.index', 'leave-requests', $active) : null,
+            NavPermissionCatalog::allows('nav.leave.calendar')
+                ? self::child('Leave calendar', 'leave.calendar', 'leave-calendar', $active) : null,
+            NavPermissionCatalog::allows('nav.leave.roster')
+                ? self::child('Leave roster', 'leave.roster', 'leave-roster', $active) : null,
+            NavPermissionCatalog::allows('nav.leave.types')
+                ? self::child('Leave types', 'leave.types.index', 'leave-types', $active) : null,
+            NavPermissionCatalog::allows('nav.leave.policies')
+                ? self::child('Leave policies', 'leave.policies.index', 'leave-policies', $active) : null,
+            NavPermissionCatalog::allows('nav.leave.approvers')
+                ? self::child('Leave approvers', 'leave.approvers.index', 'leave-approvers', $active) : null,
+        ]));
+
+        if ($children === []) {
+            return [];
+        }
+
+        return [self::group('🏖️', 'Leave', $children)];
     }
 
     /**

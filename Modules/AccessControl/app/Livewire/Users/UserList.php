@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\AccessControl\Support\AccessControlNav;
 use Modules\Organisation\Models\Company;
 use Spatie\Permission\Models\Role;
 
@@ -164,45 +165,12 @@ class UserList extends Component
             'roles' => Role::query()->orderBy('name')->pluck('name'),
             'companies' => Company::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'canManage' => Auth::user()?->can('access-control.manage') ?? false,
-            'moduleNav' => $this->moduleNav('users'),
+            'moduleNav' => AccessControlNav::items('users'),
         ])->layout('components.layouts.module', [
             'moduleName' => 'Access control',
             'title' => 'Users',
-            'moduleNav' => $this->moduleNav('users'),
+            'moduleNav' => AccessControlNav::items('users'),
         ]);
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    protected function moduleNav(string $active): array
-    {
-        return [
-            [
-                'icon' => '👤',
-                'label' => 'User account',
-                'route' => route('access-control.users.index'),
-                'active' => $active === 'users',
-            ],
-            [
-                'icon' => '🛡️',
-                'label' => 'Role',
-                'route' => route('access-control.roles.index'),
-                'active' => $active === 'roles',
-            ],
-            [
-                'icon' => '🔑',
-                'label' => 'Permission',
-                'route' => route('access-control.roles.index'),
-                'active' => $active === 'permissions',
-            ],
-            [
-                'icon' => '📑',
-                'label' => 'Audit',
-                'route' => route('access-control.audit.index'),
-                'active' => $active === 'audit',
-            ],
-        ];
     }
 
     private function guardSelfAccess(User $user): void

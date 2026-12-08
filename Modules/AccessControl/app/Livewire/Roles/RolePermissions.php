@@ -7,6 +7,8 @@ use App\Support\Audit\AuditLogger;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\AccessControl\Support\AccessControlNav;
+use Modules\AccessControl\Support\NavPermissionCatalog;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -65,37 +67,44 @@ class RolePermissions extends Component
 
     public function render(): View
     {
-        $permissions = Permission::query()->orderBy('name')->get();
-        $groups = $permissions
+        $navNames = NavPermissionCatalog::permissions();
+        $navLabels = NavPermissionCatalog::labels();
+
+        $navGroups = collect(NavPermissionCatalog::groups())
+            ->map(function (array $group) use ($navLabels) {
+                $permissions = Permission::query()
+                    ->whereIn('name', array_column($group['items'], 'permission'))
+                    ->orderBy('name')
+                    ->get()
+                    ->map(fn (Permission $permission) => [
+                        'name' => $permission->name,
+                        'label' => $navLabels[$permission->name] ?? $permission->name,
+                    ]);
+
+                return [
+                    'key' => $group['key'],
+                    'label' => $group['label'],
+                    'permissions' => $permissions,
+                ];
+            })
+            ->filter(fn (array $group) => $group['permissions']->isNotEmpty())
+            ->values();
+
+        $systemPermissions = Permission::query()
+            ->whereNotIn('name', $navNames)
+            ->orderBy('name')
+            ->get()
             ->groupBy(fn (Permission $permission) => $this->groupKey($permission->name))
             ->sortKeys();
 
         return view('accesscontrol::livewire.roles.role-permissions', [
-            'groups' => $groups,
+            'navGroups' => $navGroups,
+            'systemGroups' => $systemPermissions,
             'canManage' => Auth::user()?->can('access-control.manage') ?? false,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Access control',
             'title' => 'Permissions',
-            'moduleNav' => [
-                [
-                    'icon' => '👤',
-                    'label' => 'User account',
-                    'route' => route('access-control.users.index'),
-                    'active' => false,
-                ],
-                [
-                    'icon' => '🛡️',
-                    'label' => 'Role',
-                    'route' => route('access-control.roles.index'),
-                    'active' => false,
-                ],
-                [
-                    'icon' => '🔑',
-                    'label' => 'Permission',
-                    'route' => route('access-control.roles.permissions', $this->roleId),
-                    'active' => true,
-                ],
-            ],
+            'moduleNav' => AccessControlNav::items('permissions'),
         ]);
     }
 

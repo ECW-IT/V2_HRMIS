@@ -63,6 +63,25 @@ class UserAdministrationTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_permission_page_lists_each_navbar_tab(): void
+    {
+        $admin = User::factory()->allCompanies()->withRole('super-admin')->create([
+            'must_change_password' => false,
+        ]);
+        $target = Role::findOrCreate('custom-role');
+
+        Livewire::actingAs($admin)
+            ->test(RolePermissions::class, ['role' => $target->id])
+            ->assertSee('Navbar tabs')
+            ->assertSee('Daily board')
+            ->assertSee('nav.attendance.board')
+            ->assertSee('Add employee')
+            ->assertSee('nav.employees.hire')
+            ->assertSee('Employee reports')
+            ->assertSee('nav.reports.employees')
+            ->assertSee('System permissions');
+    }
+
     public function test_creating_a_user_is_audited_without_the_password(): void
     {
         $admin = User::factory()->allCompanies()->withRole('super-admin')->create([

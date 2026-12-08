@@ -64,7 +64,7 @@
             <div class="flex-1"></div>
 
             @auth
-                @can('approval.act')
+                @can('nav.approvals.index')
                     @php
                         $waitingCount = app(\Modules\Workflow\Services\ApprovalService::class)->pendingFor(auth()->user())->count();
                     @endphp
