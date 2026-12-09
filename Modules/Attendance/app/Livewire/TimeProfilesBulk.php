@@ -37,6 +37,10 @@ class TimeProfilesBulk extends Component
 
     public bool $late_deduction = false;
 
+    public bool $showChangeModal = false;
+
+    public string $selectionError = '';
+
     /** @var array<int, string> */
     public array $results = [];
 
@@ -53,6 +57,34 @@ class TimeProfilesBulk extends Component
         } else {
             $this->selected[] = $employmentId;
         }
+
+        $this->selectionError = '';
+    }
+
+    public function openChangeShift(): void
+    {
+        $this->authorize('employee.update');
+
+        if ($this->selected === []) {
+            $this->selectionError = 'Select at least one employee first.';
+
+            return;
+        }
+
+        $this->selectionError = '';
+        $this->resetValidation();
+        $this->effective_from = now(config('app.timezone'))->toDateString();
+        $this->shift_id = null;
+        $this->attendance_mode = AttendanceMode::PUNCH->value;
+        $this->ot_mode = OtMode::NONE->value;
+        $this->late_deduction = false;
+        $this->showChangeModal = true;
+    }
+
+    public function closeChangeShift(): void
+    {
+        $this->showChangeModal = false;
+        $this->resetValidation();
     }
 
     public function apply(TimeProfileService $service): void
@@ -82,6 +114,8 @@ class TimeProfilesBulk extends Component
                 ? $result
                 : 'Updated to '.$result->shift->code;
         }
+
+        $this->showChangeModal = false;
     }
 
     public function render(): View

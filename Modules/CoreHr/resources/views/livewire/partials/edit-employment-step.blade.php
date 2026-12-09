@@ -186,15 +186,46 @@
         </div>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div class="flex items-end">
-                <label class="flex items-center gap-2 text-sm text-gray-700">
-                    <input type="checkbox" wire:model.live="epfLiable" class="rounded border"
-                        @disabled($type === 'INTERN') /> EPF liable
+                <label class="flex items-center gap-2 text-sm text-gray-700 {{ $type === 'INTERN' || $epfNoLocked ? 'opacity-60' : '' }}">
+                    <input
+                        type="checkbox"
+                        wire:click.prevent="toggleEpfLiable"
+                        @checked($epfLiable && $type !== 'INTERN')
+                        @disabled($type === 'INTERN' || $epfNoLocked)
+                        class="rounded border"
+                    />
+                    EPF liable
                 </label>
             </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">EPF no. @if($epfLiable && $type !== 'INTERN')<span class="text-red-500">*</span>@endif</label>
-                <input type="text" wire:model="epfNo" maxlength="20" @readonly(! $epfLiable || $type === 'INTERN')
-                    class="{{ $input }} {{ ! $epfLiable || $type === 'INTERN' ? 'bg-gray-100' : '' }} @error('epfNo') border-red-400 @enderror">
+                @if ($type === 'INTERN')
+                    <input
+                        type="text"
+                        value=""
+                        readonly
+                        tabindex="-1"
+                        class="{{ $input }} bg-gray-100"
+                        placeholder="Not used for intern"
+                    >
+                @elseif ($epfNoLocked)
+                    <input
+                        type="text"
+                        value="{{ $epfNo }}"
+                        readonly
+                        tabindex="-1"
+                        class="{{ $input }} bg-gray-100 font-mono"
+                    >
+                    {{-- <p class="mt-1 text-xs text-gray-500">EPF number is locked once issued.</p> --}}
+                @else
+                    <input
+                        type="text"
+                        wire:key="epf-no-field-{{ $employment->id }}"
+                        wire:model.live="epfNo"
+                        maxlength="20"
+                        class="{{ $input }} @error('epfNo') border-red-400 @enderror"
+                    >
+                @endif
                 @error('epfNo')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>

@@ -42,6 +42,9 @@ class EditEmploymentStep extends Component
 
     public string $epfNo = '';
 
+    /** True when employment already has an EPF number — field stays read-only. */
+    public bool $epfNoLocked = false;
+
     public string $confirmationDueDate = '';
 
     public bool $hostelAvailable = false;
@@ -143,8 +146,12 @@ class EditEmploymentStep extends Component
         $this->employment = $employment;
         $this->type = $employment->type->value;
         $this->appointmentDate = ($employment->appointment_date ?? $employment->hire_date)->toDateString();
-        $this->epfLiable = (bool) $employment->epf_liable;
         $this->epfNo = (string) ($employment->epf_no ?? '');
+        $this->epfLiable = (bool) $employment->epf_liable;
+        $this->epfNoLocked = $this->type !== EmploymentType::INTERN->value && trim($this->epfNo) !== '';
+        if ($this->epfNoLocked) {
+            $this->epfLiable = true;
+        }
         $this->confirmationDueDate = $employment->confirmation_due_date?->toDateString() ?? '';
         $this->hostelAvailable = (bool) $employment->hostel_available;
         $this->foodBreakfast = (bool) $employment->food_breakfast;
@@ -181,14 +188,61 @@ class EditEmploymentStep extends Component
         if ($this->type === EmploymentType::INTERN->value) {
             $this->epfLiable = false;
             $this->epfNo = '';
+            $this->epfNoLocked = false;
         }
     }
 
     public function updatedEpfLiable(bool $value): void
     {
+        if ($this->epfNoLocked) {
+            $this->epfLiable = true;
+            $this->epfNo = (string) ($this->employment->epf_no ?? '');
+
+            return;
+        }
+
         if (! $value || $this->type === EmploymentType::INTERN->value) {
+            $this->epfLiable = false;
             $this->epfNo = '';
         }
+    }
+
+    public function updatedEpfNo(string $value): void
+    {
+        if ($this->epfNoLocked) {
+            $this->epfNo = (string) ($this->employment->epf_no ?? '');
+
+            return;
+        }
+
+        if ($this->type === EmploymentType::INTERN->value) {
+            $this->epfNo = '';
+            $this->epfLiable = false;
+
+            return;
+        }
+
+        if (trim($value) !== '') {
+            $this->epfLiable = true;
+        }
+    }
+
+    public function toggleEpfLiable(): void
+    {
+        if ($this->epfNoLocked || $this->type === EmploymentType::INTERN->value) {
+            if ($this->epfNoLocked) {
+                $this->epfLiable = true;
+                $this->epfNo = (string) ($this->employment->epf_no ?? '');
+            } else {
+                $this->epfLiable = false;
+                $this->epfNo = '';
+            }
+
+            return;
+        }
+
+        $this->epfLiable = ! $this->epfLiable;
+        $this->updatedEpfLiable($this->epfLiable);
     }
 
     public function updatedShiftEffectiveFrom(string $value): void
@@ -245,6 +299,11 @@ class EditEmploymentStep extends Component
 
         $isIntern = $this->type === EmploymentType::INTERN->value;
 
+        if ($this->epfNoLocked) {
+            $this->epfLiable = true;
+            $this->epfNo = (string) ($this->employment->epf_no ?? '');
+        }
+
         $this->validate([
             'epfLiable' => ['boolean'],
             'epfNo' => [$isIntern || ! $this->epfLiable ? 'nullable' : 'required', 'string', 'max:20'],
@@ -258,8 +317,12 @@ class EditEmploymentStep extends Component
         ]);
 
         $details = [
-            'epf_liable' => $isIntern ? false : $this->epfLiable,
-            'epf_no' => $isIntern || ! $this->epfLiable ? null : trim($this->epfNo),
+            'epf_liable' => $isIntern ? false : ($this->epfNoLocked ? true : $this->epfLiable),
+            'epf_no' => $isIntern || (! $this->epfLiable && ! $this->epfNoLocked)
+                ? null
+                : ($this->epfNoLocked
+                    ? trim((string) ($this->employment->epf_no ?? ''))
+                    : trim($this->epfNo)),
             'confirmation_due_date' => $this->confirmationDueDate !== '' ? $this->confirmationDueDate : null,
             'hostel_available' => $this->hostelAvailable,
             'food_breakfast' => $this->foodBreakfast,

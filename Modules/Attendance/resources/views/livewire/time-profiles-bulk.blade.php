@@ -1,7 +1,18 @@
 <div class="p-4">
-    <div class="mb-4">
-        <h1 class="text-lg font-semibold text-slate-800">Bulk time profiles</h1>
-        <p class="text-sm text-slate-500">Change shift and time rules for several employees at once.</p>
+    <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h1 class="text-lg font-semibold text-slate-800">Bulk time profiles</h1>
+            <p class="text-sm text-slate-500">Change shift and time rules for several employees at once.</p>
+        </div>
+        @if ($companyId !== null)
+            <button
+                type="button"
+                wire:click="openChangeShift"
+                class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white"
+            >
+                Change shift
+            </button>
+        @endif
     </div>
 
     @if ($companyId === null)
@@ -9,6 +20,10 @@
             Select a company first (use the company dropdown in the top bar).
         </div>
     @else
+        @if ($selectionError !== '')
+            <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $selectionError }}</div>
+        @endif
+
         <div class="mb-4 grid grid-cols-1 gap-3 rounded border bg-white p-3 md:grid-cols-4">
             <div>
                 <label class="mb-1 block text-xs font-medium text-slate-600">Org unit</label>
@@ -36,6 +51,9 @@
                         <option value="{{ $shift->id }}">{{ $shift->code }}</option>
                     @endforeach
                 </select>
+            </div>
+            <div class="flex items-end">
+                <p class="text-sm text-slate-600">{{ count($selected) }} selected</p>
             </div>
         </div>
 
@@ -65,47 +83,64 @@
                 </tbody>
             </table>
         </div>
+    @endif
 
-        <div class="rounded border bg-white p-4">
-            <h2 class="mb-3 text-sm font-semibold text-slate-800">Apply to selected</h2>
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-5">
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-slate-600">Effective from</label>
-                    <input type="date" wire:model="effective_from" class="w-full rounded border px-2 py-1.5 text-sm">
-                    @error('effective_from') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    @error('selected') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+    @if ($showChangeModal)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+            <div class="popup w-full max-w-xl rounded-lg bg-white p-4 shadow-xl">
+                <div class="mb-3 flex items-start justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-800">Change shift</h2>
+                        <p class="text-sm text-slate-500">Apply to {{ count($selected) }} selected employee{{ count($selected) === 1 ? '' : 's' }}.</p>
+                    </div>
+                    <button type="button" wire:click="closeChangeShift" class="rounded border px-2 py-1 text-sm text-slate-600">Close</button>
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-slate-600">Shift</label>
-                    <select wire:model="shift_id" class="w-full rounded border px-2 py-1.5 text-sm">
-                        <option value="">Select</option>
-                        @foreach ($shifts as $shift)
-                            <option value="{{ $shift->id }}">{{ $shift->code }} — {{ $shift->name }}</option>
-                        @endforeach
-                    </select>
-                    @error('shift_id') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+
+                <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Effective from</label>
+                        <input type="date" wire:model="effective_from" class="w-full rounded border px-2 py-1.5 text-sm">
+                        @error('effective_from') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        @error('selected') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Shift</label>
+                        <select wire:model="shift_id" class="w-full rounded border px-2 py-1.5 text-sm">
+                            <option value="">Select</option>
+                            @foreach ($shifts as $shift)
+                                <option value="{{ $shift->id }}">{{ $shift->code }} — {{ $shift->name }}</option>
+                            @endforeach
+                        </select>
+                        @error('shift_id') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Attendance mode</label>
+                        <select wire:model="attendance_mode" class="w-full rounded border px-2 py-1.5 text-sm">
+                            @foreach ($attendanceModes as $mode)
+                                <option value="{{ $mode->value }}">{{ $mode->value }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-slate-600">OT mode</label>
+                        <select wire:model="ot_mode" class="w-full rounded border px-2 py-1.5 text-sm">
+                            @foreach ($otModes as $mode)
+                                <option value="{{ $mode->value }}">{{ $mode->value }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="flex items-end md:col-span-2">
+                        <label class="flex items-center gap-2 text-sm">
+                            <input type="checkbox" wire:model="late_deduction"> Late deduction
+                        </label>
+                    </div>
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-slate-600">Attendance mode</label>
-                    <select wire:model="attendance_mode" class="w-full rounded border px-2 py-1.5 text-sm">
-                        @foreach ($attendanceModes as $mode)
-                            <option value="{{ $mode->value }}">{{ $mode->value }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-slate-600">OT mode</label>
-                    <select wire:model="ot_mode" class="w-full rounded border px-2 py-1.5 text-sm">
-                        @foreach ($otModes as $mode)
-                            <option value="{{ $mode->value }}">{{ $mode->value }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="flex items-end">
-                    <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="late_deduction"> Late deduction</label>
+
+                <div class="mt-4 flex justify-end gap-2">
+                    <button type="button" wire:click="closeChangeShift" class="rounded border px-3 py-1.5 text-sm text-slate-700">Cancel</button>
+                    <button type="button" wire:click="apply" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Apply</button>
                 </div>
             </div>
-            <button type="button" wire:click="apply" class="mt-3 rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Apply</button>
         </div>
     @endif
 </div>

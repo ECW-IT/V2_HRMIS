@@ -175,7 +175,6 @@ class EditEmploymentStepTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
-            ->set('epfNo', '200')
             ->set('confirmationDueDate', '2026-08-01')
             ->set('hostelAvailable', true)
             ->set('foodBreakfast', true)
@@ -194,10 +193,57 @@ class EditEmploymentStepTest extends TestCase
         app(ApprovalService::class)->approve($request, auth()->user());
 
         $employment->refresh();
-        $this->assertSame('200', $employment->epf_no);
+        $this->assertSame('100', $employment->epf_no);
         $this->assertSame('2026-08-01', $employment->confirmation_due_date->toDateString());
         $this->assertTrue($employment->hostel_available);
         $this->assertTrue($employment->food_breakfast);
+    }
+
+    public function test_existing_epf_number_is_locked_and_cannot_be_edited(): void
+    {
+        $company = $this->company();
+        $employment = $this->hired('2026-01-01', $company, [
+            'type' => EmploymentType::PERMANENT->value,
+            'epf_liable' => true,
+            'epf_no' => '3010',
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
+            ->assertSet('epfNoLocked', true)
+            ->assertSet('epfLiable', true)
+            ->assertSet('epfNo', '3010')
+            ->assertSee('EPF number is locked once issued')
+            ->assertDontSeeHtml('wire:model.live="epfNo"')
+            ->set('epfNo', '9999')
+            ->assertSet('epfNo', '3010')
+            ->call('toggleEpfLiable')
+            ->assertSet('epfLiable', true)
+            ->assertSet('epfNo', '3010');
+    }
+
+    public function test_empty_epf_number_can_be_set_when_liable_is_on(): void
+    {
+        $company = $this->company();
+        $employment = $this->hired('2026-01-01', $company, [
+            'type' => EmploymentType::PERMANENT->value,
+            'epf_liable' => false,
+            'epf_no' => null,
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
+            ->assertSet('epfNoLocked', false)
+            ->call('toggleEpfLiable')
+            ->assertSet('epfLiable', true)
+            ->set('epfNo', '321')
+            ->assertSet('epfNo', '321')
+            ->assertSeeHtml('wire:model.live="epfNo"')
+            ->call('saveEmploymentDetailsSection')
+            ->assertHasNoErrors()
+            ->assertSee('Sent for approval');
     }
 
     public function test_fingerprint_enrolment_sends_for_approval(): void
