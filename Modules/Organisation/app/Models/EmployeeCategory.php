@@ -6,6 +6,7 @@ use App\Support\Audit\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Database\Factories\EmployeeCategoryFactory;
 
 class EmployeeCategory extends Model
@@ -38,6 +39,11 @@ class EmployeeCategory extends Model
     public function breaks(): HasMany
     {
         return $this->hasMany(EmployeeCategoryBreak::class);
+    }
+
+    public function employments(): HasMany
+    {
+        return $this->hasMany(Employment::class);
     }
 
     public function timeRuleSummary(): string

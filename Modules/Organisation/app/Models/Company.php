@@ -5,6 +5,8 @@ namespace Modules\Organisation\Models;
 use App\Support\Audit\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Database\Factories\CompanyFactory;
 
 class Company extends Model
@@ -35,6 +37,11 @@ class Company extends Model
             'is_active' => 'boolean',
             'monthly_late_grace_minutes' => 'integer',
         ];
+    }
+
+    public function employments(): HasMany
+    {
+        return $this->hasMany(Employment::class);
     }
 
     protected static function newFactory(): CompanyFactory

@@ -54,6 +54,17 @@ class ShiftServiceTest extends TestCase
         }
     }
 
+    public function test_start_may_equal_late_from(): void
+    {
+        $shift = $this->svc->create(array_merge($this->shiftData(), [
+            'code' => 'EQ',
+            'late_from' => '08:00',
+        ]));
+
+        $this->assertSame('08:00:00', $shift->start_time);
+        $this->assertSame('08:00:00', $shift->late_from);
+    }
+
     public function test_break_end_must_be_after_start(): void
     {
         $this->expectException(InvalidShift::class);

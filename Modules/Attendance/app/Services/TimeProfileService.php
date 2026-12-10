@@ -265,8 +265,8 @@ final class TimeProfileService
         $early = $this->seconds($normalized['early_leave_from']);
         $end = $this->seconds($normalized['end_time']);
 
-        if (! ($start < $late && $late <= $morning && $morning < $half && $half < $early && $early < $end)) {
-            throw new InvalidTimeProfile('Times must be in order: start, late from, morning cut-off, half day from, early leave from, then end.');
+        if (! ($start <= $late && $late <= $morning && $morning < $half && $half < $early && $early < $end)) {
+            throw new InvalidTimeProfile('Times must be in order: start ≤ late from ≤ morning cut-off < half day from < early leave from < end.');
         }
 
         return $normalized;

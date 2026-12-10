@@ -118,8 +118,8 @@ final class ShiftService
         $early = $this->seconds($data['early_leave_from']);
         $end = $this->seconds($data['end_time']);
 
-        if (! ($start < $late && $late <= $morning && $morning < $half && $half < $early && $early < $end)) {
-            throw new InvalidShift('Shift times must be in order: start < late from ≤ morning cut-off < half day from < early leave from < end.');
+        if (! ($start <= $late && $late <= $morning && $morning < $half && $half < $early && $early < $end)) {
+            throw new InvalidShift('Shift times must be in order: start ≤ late from ≤ morning cut-off < half day from < early leave from < end.');
         }
     }
 

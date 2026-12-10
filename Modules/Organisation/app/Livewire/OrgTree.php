@@ -9,12 +9,15 @@ use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
 use Modules\Organisation\Enums\OrgUnitType;
+use Modules\Organisation\Livewire\Concerns\ShowsOrgEmployees;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Services\OrgUnitService;
 use Modules\Organisation\Support\OrganisationNav;
 
 class OrgTree extends Component
 {
+    use ShowsOrgEmployees;
+
     public string $search = '';
 
     public bool $showInactive = false;
@@ -197,6 +200,19 @@ class OrgTree extends Component
         OrgUnit::query()->findOrFail($unitId)->update(['is_active' => true]);
     }
 
+    public function openEmployees(int $unitId): void
+    {
+        $this->authorize('org.view');
+        $unit = OrgUnit::query()->findOrFail($unitId);
+        $employments = $this->constrainCurrentAssignment(
+            $this->nonExitedEmploymentsQuery(),
+            'org_unit_id',
+            $unit->id,
+        )->get();
+
+        $this->presentEmployees('Employees — '.$unit->code.' '.$unit->name, $employments);
+    }
+
     public function render(): View
     {
         $this->authorize('org.view');
@@ -208,6 +224,9 @@ class OrgTree extends Component
         if ($companyId !== null) {
             $all = OrgUnit::query()
                 ->where('company_id', $companyId)
+                ->withCount([
+                    'assignments as employees_count' => $this->currentAssignmentEmployeesCountConstraint(),
+                ])
                 ->when(! $this->showInactive, fn ($q) => $q->where('is_active', true))
                 ->when($this->search !== '', function ($query) {
                     $term = '%'.$this->search.'%';
@@ -299,6 +318,9 @@ class OrgTree extends Component
             $parents = OrgUnit::query()
                 ->where('company_id', $companyId)
                 ->whereIn('id', $missing)
+                ->withCount([
+                    'assignments as employees_count' => $this->currentAssignmentEmployeesCountConstraint(),
+                ])
                 ->get();
 
             foreach ($parents as $parent) {

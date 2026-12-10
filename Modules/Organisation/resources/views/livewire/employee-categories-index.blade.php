@@ -25,6 +25,7 @@
                     <th class="px-3 py-2">Late</th>
                     <th class="px-3 py-2">Breaks</th>
                     {{-- <th class="px-3 py-2">Active</th> --}}
+                    <th class="px-3 py-2">Employees</th>
                     <th class="px-3 py-2"></th>
                 </tr>
             </thead>
@@ -39,6 +40,12 @@
                         <td class="px-3 py-2">{{ $category->late_deduction ? 'Yes' : 'No' }}</td>
                         <td class="px-3 py-2">{{ $category->breaks->isEmpty() ? 'None' : $category->breaks->pluck('name')->join(', ') }}</td>
                         {{-- <td class="px-3 py-2">{{ $category->is_active ? 'Yes' : 'No' }}</td> --}}
+                        <td class="px-3 py-2">
+                            <button type="button" wire:click="openEmployees({{ $category->id }})"
+                                class="text-sm font-medium text-blue-600 hover:underline">
+                                {{ (int) $category->employees_count }}
+                            </button>
+                        </td>
                         <td class="whitespace-nowrap px-3 py-2 text-right">
                             @can('org.manage')
                                 <div class="inline-flex items-center gap-1.5">
@@ -53,11 +60,13 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="px-3 py-6 text-center text-slate-500">No categories found.</td></tr>
+                    <tr><td colspan="8" class="px-3 py-6 text-center text-slate-500">No categories found.</td></tr>
                 @endforelse
             </tbody>
         </table>
     </div>
+
+    @include('organisation::partials.employees-modal')
 
     @if ($showForm)
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

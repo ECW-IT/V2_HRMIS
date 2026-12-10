@@ -287,6 +287,7 @@
         <table class="w-full table-compact text-sm">
             <thead class="erp-thead border-b">
                 <tr>
+                    <th class="px-3 py-2 text-center text-xs font-semibold text-gray-600">NO</th>
                     <th class="px-3 py-2 text-center text-xs font-semibold text-gray-600">Profile</th>
 
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">
@@ -322,6 +323,8 @@
                 @forelse($employees as $employee)
                     <tr class="cursor-pointer hover:bg-[var(--color-erp-row-hover)]"
                         onclick="window.location='{{ route('employees.show', $employee) }}'">
+
+                        <td class="px-3 py-1.5 text-center text-xs text-gray-600">{{ $loop->iteration }}</td>
                         <td class="px-3 py-1.5 text-center" onclick="event.stopPropagation()">
                             <a href="{{ route('employees.show', $employee) }}" class="inline-flex" title="View profile">
                                 @if($employee->photo_path)

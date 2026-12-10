@@ -6,12 +6,15 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\Organisation\Livewire\Concerns\ShowsOrgEmployees;
 use Modules\Organisation\Models\StaffWorkCategory;
 use Modules\Organisation\Services\StaffWorkCategoryService;
 use Modules\Organisation\Support\OrganisationNav;
 
 class StaffWorkCategoriesIndex extends Component
 {
+    use ShowsOrgEmployees;
+
     public string $search = '';
 
     public bool $showForm = false;
@@ -92,11 +95,25 @@ class StaffWorkCategoriesIndex extends Component
         $service->update(StaffWorkCategory::query()->findOrFail($categoryId), ['is_active' => true]);
     }
 
+    public function openEmployees(int $categoryId): void
+    {
+        $this->authorize('org.view');
+        $category = StaffWorkCategory::query()->findOrFail($categoryId);
+        $employments = $this->nonExitedEmploymentsQuery()
+            ->where('staff_work_category_id', $category->id)
+            ->get();
+
+        $this->presentEmployees('Employees — '.$category->name, $employments);
+    }
+
     public function render(): View
     {
         $this->authorize('org.view');
 
         $rows = StaffWorkCategory::query()
+            ->withCount([
+                'employments as employees_count' => $this->nonExitedEmploymentsCountConstraint(),
+            ])
             ->when($this->search !== '', function ($query) {
                 $query->where(function ($inner) {
                     $inner->where('code', 'like', '%'.$this->search.'%')

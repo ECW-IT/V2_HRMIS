@@ -34,6 +34,7 @@
                     <th class="px-3 py-2">EPF</th>
                     <th class="px-3 py-2">ETF</th>
                     <th class="px-3 py-2">Status</th>
+                    <th class="px-3 py-2">Employees</th>
                     <th class="px-3 py-2"></th>
                 </tr>
             </thead>
@@ -56,6 +57,12 @@
                                 {{ $company->is_active ? 'Active' : 'Inactive' }}
                             </span>
                         </td>
+                        <td class="px-3 py-2">
+                            <button type="button" wire:click="openEmployees({{ $company->id }})"
+                                class="text-sm font-medium text-blue-600 hover:underline">
+                                {{ (int) $company->employees_count }}
+                            </button>
+                        </td>
                         <td class="px-3 py-2 text-right whitespace-nowrap">
                             @can('org.manage')
                                 <div class="inline-flex items-center gap-1.5">
@@ -71,12 +78,14 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9" class="px-3 py-6 text-center text-slate-500">No companies found.</td>
+                        <td colspan="10" class="px-3 py-6 text-center text-slate-500">No companies found.</td>
                     </tr>
                 @endforelse
             </tbody>
         </table>
     </div>
+
+    @include('organisation::partials.employees-modal')
 
     @if ($showForm)
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

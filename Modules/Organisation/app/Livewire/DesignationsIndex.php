@@ -6,12 +6,15 @@ use App\Exceptions\Domain\DomainException;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\Organisation\Livewire\Concerns\ShowsOrgEmployees;
 use Modules\Organisation\Models\Designation;
 use Modules\Organisation\Services\DesignationService;
 use Modules\Organisation\Support\OrganisationNav;
 
 class DesignationsIndex extends Component
 {
+    use ShowsOrgEmployees;
+
     public string $search = '';
 
     public bool $showForm = false;
@@ -81,11 +84,27 @@ class DesignationsIndex extends Component
         $designation->update(['is_active' => ! $designation->is_active]);
     }
 
+    public function openEmployees(int $designationId): void
+    {
+        $this->authorize('org.view');
+        $designation = Designation::query()->findOrFail($designationId);
+        $employments = $this->constrainCurrentAssignment(
+            $this->nonExitedEmploymentsQuery(),
+            'designation_id',
+            $designation->id,
+        )->get();
+
+        $this->presentEmployees('Employees — '.$designation->name, $employments);
+    }
+
     public function render(): View
     {
         $this->authorize('org.view');
 
         $rows = Designation::query()
+            ->withCount([
+                'assignments as employees_count' => $this->currentAssignmentEmployeesCountConstraint(),
+            ])
             ->when($this->search !== '', function ($query) {
                 $query->where(function ($inner) {
                     $inner->where('code', 'like', '%'.$this->search.'%')

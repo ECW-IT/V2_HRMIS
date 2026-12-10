@@ -5,12 +5,15 @@ namespace Modules\Organisation\Livewire;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\Organisation\Livewire\Concerns\ShowsOrgEmployees;
 use Modules\Organisation\Models\Company;
 use Modules\Organisation\Services\CompanyService;
 use Modules\Organisation\Support\OrganisationNav;
 
 class CompaniesIndex extends Component
 {
+    use ShowsOrgEmployees;
+
     public string $search = '';
 
     public bool $showForm = false;
@@ -134,9 +137,23 @@ class CompaniesIndex extends Component
         }
     }
 
+    public function openEmployees(int $companyId): void
+    {
+        $this->authorize('org.view');
+        $company = Company::query()->findOrFail($companyId);
+        $employments = $this->nonExitedEmploymentsQuery()
+            ->where('company_id', $company->id)
+            ->get();
+
+        $this->presentEmployees('Employees — '.$company->name, $employments);
+    }
+
     public function render(): View
     {
         $rows = Company::query()
+            ->withCount([
+                'employments as employees_count' => $this->nonExitedEmploymentsCountConstraint(),
+            ])
             ->when($this->search !== '', function ($query) {
                 $query->where(function ($inner) {
                     $inner->where('code', 'like', '%'.$this->search.'%')

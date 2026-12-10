@@ -5,11 +5,14 @@ namespace Modules\Organisation\Livewire;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\Organisation\Livewire\Concerns\ShowsOrgEmployees;
 use Modules\Organisation\Models\Location;
 use Modules\Organisation\Support\OrganisationNav;
 
 class LocationsIndex extends Component
 {
+    use ShowsOrgEmployees;
+
     public string $search = '';
 
     public bool $showForm = false;
@@ -93,11 +96,27 @@ class LocationsIndex extends Component
         $location->update(['is_active' => ! $location->is_active]);
     }
 
+    public function openEmployees(int $locationId): void
+    {
+        $this->authorize('org.view');
+        $location = Location::query()->findOrFail($locationId);
+        $employments = $this->constrainCurrentAssignment(
+            $this->nonExitedEmploymentsQuery(),
+            'location_id',
+            $location->id,
+        )->get();
+
+        $this->presentEmployees('Employees — '.$location->name, $employments);
+    }
+
     public function render(): View
     {
         $this->authorize('org.view');
 
         $rows = Location::query()
+            ->withCount([
+                'assignments as employees_count' => $this->currentAssignmentEmployeesCountConstraint(),
+            ])
             ->when($this->search !== '', function ($query) {
                 $query->where(function ($inner) {
                     $inner->where('code', 'like', '%'.$this->search.'%')

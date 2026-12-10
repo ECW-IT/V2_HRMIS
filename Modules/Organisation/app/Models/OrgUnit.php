@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\CoreHr\Models\Assignment;
 use Modules\Organisation\Database\Factories\OrgUnitFactory;
 use Modules\Organisation\Enums\OrgUnitType;
 
@@ -43,6 +44,11 @@ class OrgUnit extends Model
     public function children(): HasMany
     {
         return $this->hasMany(self::class, 'parent_id');
+    }
+
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(Assignment::class);
     }
 
     /** Sections directly under this department. */
