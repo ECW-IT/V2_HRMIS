@@ -5,6 +5,12 @@
     @if(session('error'))
         <div class="mb-4 rounded bg-red-100 px-4 py-2 text-sm text-red-700">{{ session('error') }}</div>
     @endif
+    @if($listMessage !== '')
+        <div class="mb-4 rounded bg-green-100 px-4 py-2 text-sm text-green-700">{{ $listMessage }}</div>
+    @endif
+    @if($listError !== '')
+        <div class="mb-4 rounded bg-red-100 px-4 py-2 text-sm text-red-700">{{ $listError }}</div>
+    @endif
 
     <div class="mb-4 flex flex-wrap items-end gap-3 rounded bg-white p-3 shadow">
         <div>
@@ -316,6 +322,10 @@
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Designation</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Category</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Type</th>
+                    @if($showModuleFlagActions)
+                        <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Attendance</th>
+                        <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Payroll</th>
+                    @endif
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Actions</th>
                 </tr>
             </thead>
@@ -358,6 +368,26 @@
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->designation_name ?: '—' }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->category_name ?: '—' }}</td>
                         <td class="px-3 py-1.5">@include('corehr::partials.type-badge', ['type' => $employee->type])</td>
+                        @if($showModuleFlagActions)
+                            <td class="px-3 py-1.5 text-xs">
+                                <span @class([
+                                    'rounded px-2 py-0.5 font-medium',
+                                    'bg-emerald-50 text-emerald-700' => $employee->attendance_active,
+                                    'bg-slate-100 text-slate-500' => ! $employee->attendance_active,
+                                ])>
+                                    {{ $employee->attendance_active ? 'On' : 'Off' }}
+                                </span>
+                            </td>
+                            <td class="px-3 py-1.5 text-xs">
+                                <span @class([
+                                    'rounded px-2 py-0.5 font-medium',
+                                    'bg-emerald-50 text-emerald-700' => $employee->payroll_active,
+                                    'bg-slate-100 text-slate-500' => ! $employee->payroll_active,
+                                ])>
+                                    {{ $employee->payroll_active ? 'On' : 'Off' }}
+                                </span>
+                            </td>
+                        @endif
                         <td class="px-3 py-1.5 text-right whitespace-nowrap" onclick="event.stopPropagation()">
                             <div class="inline-flex items-center gap-1.5">
                                 <x-action-icon-button
@@ -371,13 +401,27 @@
                                             wire:click="openEdit({{ $employee->id }})"
                                         />
                                     @endunless
+                                    @if($showModuleFlagActions)
+                                        <x-action-icon-button
+                                            variant="{{ $employee->attendance_active ? 'deactivate' : 'activate' }}"
+                                            :label="$employee->attendance_active ? 'Turn attendance off' : 'Turn attendance on'"
+                                            wire:click="toggleAttendanceActive({{ $employee->id }})"
+                                            wire:confirm="{{ $employee->attendance_active ? 'Turn attendance off for this employee? They will not be able to punch or have attendance entered.' : 'Turn attendance on for this employee?' }}"
+                                        />
+                                        <x-action-icon-button
+                                            variant="{{ $employee->payroll_active ? 'deactivate' : 'activate' }}"
+                                            :label="$employee->payroll_active ? 'Turn payroll off' : 'Turn payroll on'"
+                                            wire:click="togglePayrollActive({{ $employee->id }})"
+                                            wire:confirm="{{ $employee->payroll_active ? 'Turn payroll off for this employee? They will be excluded from payroll runs.' : 'Turn payroll on for this employee?' }}"
+                                        />
+                                    @endif
                                 @endcan
                             </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="11" class="px-3 py-6 text-center text-sm text-gray-500">{{ $emptyMessage }}</td>
+                        <td colspan="{{ $showModuleFlagActions ? 14 : 12 }}" class="px-3 py-6 text-center text-sm text-gray-500">{{ $emptyMessage }}</td>
                     </tr>
                 @endforelse
             </tbody>

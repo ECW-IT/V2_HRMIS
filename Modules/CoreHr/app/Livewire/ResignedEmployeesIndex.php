@@ -36,4 +36,9 @@ class ResignedEmployeesIndex extends EmployeesIndex
     {
         return false;
     }
+
+    protected function showModuleFlagActions(): bool
+    {
+        return true;
+    }
 }

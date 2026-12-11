@@ -346,6 +346,36 @@ class ModuleActiveFlagsTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_resigned_list_can_toggle_attendance_and_payroll_status(): void
+    {
+        $c = $this->company();
+        $e = $this->hired(c: $c, emp: [
+            'hrmis_active' => false,
+            'attendance_active' => false,
+            'payroll_active' => true,
+        ]);
+        $this->loginAs('hr-manager', $c);
+
+        Livewire::test(ResignedEmployeesIndex::class)
+            ->assertSee('Turn attendance on')
+            ->assertSee('Turn payroll off')
+            ->call('toggleAttendanceActive', $e->id)
+            ->assertSee('Sent for approval')
+            ->assertSee('Attendance will turn on.');
+
+        app(ApprovalService::class)->approve(ApprovalRequest::query()->latest('id')->first(), auth()->user());
+        $e->refresh();
+        $this->assertTrue($e->attendance_active);
+
+        Livewire::test(ResignedEmployeesIndex::class)
+            ->call('togglePayrollActive', $e->id)
+            ->assertSee('Payroll will turn off.');
+
+        app(ApprovalService::class)->approve(ApprovalRequest::query()->latest('id')->first(), auth()->user());
+        $e->refresh();
+        $this->assertFalse($e->payroll_active);
+    }
+
     public function test_resigned_list_filters_by_payroll_active(): void
     {
         $c = $this->company();

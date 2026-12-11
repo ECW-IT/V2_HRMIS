@@ -356,6 +356,37 @@ class PayRunServiceTest extends TestCase
         $this->assertSame(2, $again->events()->where('event', 'CALCULATED')->count());
     }
 
+    public function test_calculate_includes_only_payroll_active_employees(): void
+    {
+        $company = $this->company();
+        $officer = $this->officer($company);
+
+        $active = $this->fullMonth($company, $officer);
+        $inactive = $this->fullMonth($company, $officer);
+        $inactive->update(['payroll_active' => false]);
+
+        $period = $this->closedPeriod($company);
+        $this->summary($active, $period);
+        $this->summary($inactive->fresh(), $period);
+
+        $runs = app(PayRunService::class);
+        $run = $runs->calculate($runs->open($period, $officer), $officer)->fresh();
+
+        $this->assertSame(1, $run->employee_count);
+        $this->assertTrue(
+            PayRunEmployee::query()
+                ->where('pay_run_id', $run->id)
+                ->where('employment_id', $active->id)
+                ->exists()
+        );
+        $this->assertFalse(
+            PayRunEmployee::query()
+                ->where('pay_run_id', $run->id)
+                ->where('employment_id', $inactive->id)
+                ->exists()
+        );
+    }
+
     public function test_one_employee_in_error_does_not_stop_the_others(): void
     {
         [, $officer, $ok, $bad, $period] = $this->runWithOneEmployeeInError();

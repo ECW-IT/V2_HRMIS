@@ -22,6 +22,7 @@ use Modules\CoreHr\Imports\EmployeeHiresImport;
 use Modules\CoreHr\Imports\FingerprintEnrolmentsImport;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\EmployeeExcelHireService;
+use Modules\CoreHr\Services\EmploymentRequestService;
 use Modules\CoreHr\Services\FingerprintExcelEnrolService;
 use Modules\CoreHr\Support\EmployeesNav;
 use Modules\CoreHr\Support\Nic;
@@ -92,6 +93,10 @@ class EmployeesIndex extends Component
     public bool $showExitFromFlags = false;
 
     public string $exitFromFlagsMessage = '';
+
+    public string $listMessage = '';
+
+    public string $listError = '';
 
     public bool $showHireUpload = false;
 
@@ -604,6 +609,7 @@ class EmployeesIndex extends Component
             'emptyMessage' => $this->emptyMessage(),
             'showHireButton' => $this->showHireButton(),
             'showFingerprintActions' => $this->showFingerprintActions(),
+            'showModuleFlagActions' => $this->showModuleFlagActions(),
             'showPayrollActiveFilter' => ! $this->hrmisActiveFilter(),
             'editing' => $editing,
             'editSteps' => [
@@ -646,6 +652,77 @@ class EmployeesIndex extends Component
     protected function showFingerprintActions(): bool
     {
         return true;
+    }
+
+    protected function showModuleFlagActions(): bool
+    {
+        return false;
+    }
+
+    public function toggleAttendanceActive(int $employmentId): void
+    {
+        $this->authorize('employee.update');
+        abort_unless($this->showModuleFlagActions(), 403);
+
+        $this->listMessage = '';
+        $this->listError = '';
+
+        $employment = Employment::query()->findOrFail($employmentId);
+        abort_unless($employment->isResigned(), 403);
+
+        $turningOn = ! (bool) $employment->attendance_active;
+        $payload = [
+            'flags' => ['attendance_active' => $turningOn],
+        ];
+        if (! $turningOn) {
+            $payload['on'] = CarbonImmutable::now(config('app.timezone'))->toDateString();
+        }
+
+        try {
+            $request = app(EmploymentRequestService::class)->request(
+                auth()->user(),
+                'UPDATE_MODULE_FLAGS',
+                $employment,
+                $payload,
+            );
+        } catch (\Throwable $e) {
+            $this->listError = $e->getMessage();
+
+            return;
+        }
+
+        $this->listMessage = 'Sent for approval (request #'.$request->id.'). '
+            .($turningOn ? 'Attendance will turn on.' : 'Attendance will turn off.');
+    }
+
+    public function togglePayrollActive(int $employmentId): void
+    {
+        $this->authorize('employee.update');
+        abort_unless($this->showModuleFlagActions(), 403);
+
+        $this->listMessage = '';
+        $this->listError = '';
+
+        $employment = Employment::query()->findOrFail($employmentId);
+        abort_unless($employment->isResigned(), 403);
+
+        $turningOn = ! (bool) $employment->payroll_active;
+
+        try {
+            $request = app(EmploymentRequestService::class)->request(
+                auth()->user(),
+                'UPDATE_MODULE_FLAGS',
+                $employment,
+                ['flags' => ['payroll_active' => $turningOn]],
+            );
+        } catch (\Throwable $e) {
+            $this->listError = $e->getMessage();
+
+            return;
+        }
+
+        $this->listMessage = 'Sent for approval (request #'.$request->id.'). '
+            .($turningOn ? 'Payroll will turn on.' : 'Payroll will turn off.');
     }
 
     public function servicePeriod(Employment $employment): string
