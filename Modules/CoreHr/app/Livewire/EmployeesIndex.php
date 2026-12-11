@@ -89,6 +89,10 @@ class EmployeesIndex extends Component
 
     public string $editSaveError = '';
 
+    public bool $showExitFromFlags = false;
+
+    public string $exitFromFlagsMessage = '';
+
     public bool $showHireUpload = false;
 
     /** @var mixed */
@@ -135,6 +139,8 @@ class EmployeesIndex extends Component
         $this->editStep = 1;
         $this->editSaveMessage = '';
         $this->editSaveError = '';
+        $this->showExitFromFlags = false;
+        $this->exitFromFlagsMessage = '';
     }
 
     public function closeEdit(): void
@@ -143,6 +149,27 @@ class EmployeesIndex extends Component
         $this->editStep = 1;
         $this->editSaveMessage = '';
         $this->editSaveError = '';
+        $this->showExitFromFlags = false;
+        $this->exitFromFlagsMessage = '';
+    }
+
+    #[On('open-exit-action')]
+    public function openExitFromModuleFlags(): void
+    {
+        if ($this->editingEmploymentId === null) {
+            return;
+        }
+
+        $this->authorize('employee.exit');
+        $this->showExitFromFlags = true;
+        $this->exitFromFlagsMessage = 'Complete the exit form to deactivate HRMIS.';
+    }
+
+    #[On('close-action')]
+    public function closeExitFromFlags(): void
+    {
+        $this->showExitFromFlags = false;
+        $this->exitFromFlagsMessage = '';
     }
 
     public function setEditStep(int $step): void
@@ -178,6 +205,11 @@ class EmployeesIndex extends Component
     {
         if ($message === '') {
             return;
+        }
+
+        if ($this->showExitFromFlags) {
+            $this->showExitFromFlags = false;
+            $this->exitFromFlagsMessage = '';
         }
 
         if (! str_starts_with($message, 'Sent for approval')) {

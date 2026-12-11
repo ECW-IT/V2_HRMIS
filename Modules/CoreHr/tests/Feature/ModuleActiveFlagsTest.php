@@ -282,6 +282,27 @@ class ModuleActiveFlagsTest extends TestCase
             ->assertSee('Exit employee');
     }
 
+    public function test_turning_hrmis_off_from_list_edit_opens_the_exit_dialog(): void
+    {
+        $c = $this->company();
+        $e = $this->hired(c: $c);
+        $this->loginAs('hr-manager', $c);
+
+        Livewire::test(EmployeesIndex::class)
+            ->call('openEdit', $e->id)
+            ->set('editStep', 2)
+            ->assertSet('showExitFromFlags', false)
+            ->call('openExitFromModuleFlags')
+            ->assertSet('showExitFromFlags', true)
+            ->assertSee('Complete the exit form to deactivate HRMIS.')
+            ->assertSee('Exit employee');
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $e])
+            ->set('hrmisActive', false)
+            ->assertSet('hrmisActive', true)
+            ->assertDispatched('open-exit-action');
+    }
+
     public function test_resigned_employee_can_update_only_payroll_active(): void
     {
         $c = $this->company();

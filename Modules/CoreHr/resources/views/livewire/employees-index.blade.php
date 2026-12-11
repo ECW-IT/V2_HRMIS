@@ -489,4 +489,15 @@
             </div>
         </div>
     @endif
+
+    @if($editing && $showExitFromFlags)
+        <div class="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/40 p-6" wire:key="exit-from-flags-dialog">
+            <div class="popup mt-10 w-full max-w-2xl bg-white p-5 shadow-xl">
+                @if($exitFromFlagsMessage !== '')
+                    <p class="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{{ $exitFromFlagsMessage }}</p>
+                @endif
+                <livewire:corehr.actions.exit-employment :employment="$editing" :key="'list-exit-'.$editing->id" />
+            </div>
+        </div>
+    @endif
 </div>
