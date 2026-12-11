@@ -323,6 +323,7 @@
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Category</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Type</th>
                     @if($showModuleFlagActions)
+                        <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">HRMIS</th>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Attendance</th>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Payroll</th>
                     @endif
@@ -369,23 +370,41 @@
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->category_name ?: '—' }}</td>
                         <td class="px-3 py-1.5">@include('corehr::partials.type-badge', ['type' => $employee->type])</td>
                         @if($showModuleFlagActions)
-                            <td class="px-3 py-1.5 text-xs">
-                                <span @class([
-                                    'rounded px-2 py-0.5 font-medium',
-                                    'bg-emerald-50 text-emerald-700' => $employee->attendance_active,
-                                    'bg-slate-100 text-slate-500' => ! $employee->attendance_active,
-                                ])>
-                                    {{ $employee->attendance_active ? 'On' : 'Off' }}
-                                </span>
+                            <td class="px-3 py-1.5" onclick="event.stopPropagation()">
+                                @can('employee.update')
+                                    <x-status-toggle
+                                        :on="$employee->hrmis_active"
+                                        :label="$employee->hrmis_active ? 'Turn HRMIS off' : 'Turn HRMIS on'"
+                                        wire:click="toggleHrmisActive({{ $employee->id }})"
+                                        wire:confirm="{{ $employee->hrmis_active ? 'Turn HRMIS off for this employee?' : 'Turn HRMIS on for this employee? They will move back to the active employees list.' }}"
+                                    />
+                                @else
+                                    <x-status-toggle :on="$employee->hrmis_active" label="HRMIS status" disabled />
+                                @endcan
                             </td>
-                            <td class="px-3 py-1.5 text-xs">
-                                <span @class([
-                                    'rounded px-2 py-0.5 font-medium',
-                                    'bg-emerald-50 text-emerald-700' => $employee->payroll_active,
-                                    'bg-slate-100 text-slate-500' => ! $employee->payroll_active,
-                                ])>
-                                    {{ $employee->payroll_active ? 'On' : 'Off' }}
-                                </span>
+                            <td class="px-3 py-1.5" onclick="event.stopPropagation()">
+                                @can('employee.update')
+                                    <x-status-toggle
+                                        :on="$employee->attendance_active"
+                                        :label="$employee->attendance_active ? 'Turn attendance off' : 'Turn attendance on'"
+                                        wire:click="toggleAttendanceActive({{ $employee->id }})"
+                                        wire:confirm="{{ $employee->attendance_active ? 'Turn attendance off for this employee? They will not be able to punch or have attendance entered.' : 'Turn attendance on for this employee?' }}"
+                                    />
+                                @else
+                                    <x-status-toggle :on="$employee->attendance_active" label="Attendance status" disabled />
+                                @endcan
+                            </td>
+                            <td class="px-3 py-1.5" onclick="event.stopPropagation()">
+                                @can('employee.update')
+                                    <x-status-toggle
+                                        :on="$employee->payroll_active"
+                                        :label="$employee->payroll_active ? 'Turn payroll off' : 'Turn payroll on'"
+                                        wire:click="togglePayrollActive({{ $employee->id }})"
+                                        wire:confirm="{{ $employee->payroll_active ? 'Turn payroll off for this employee? They will be excluded from payroll runs.' : 'Turn payroll on for this employee?' }}"
+                                    />
+                                @else
+                                    <x-status-toggle :on="$employee->payroll_active" label="Payroll status" disabled />
+                                @endcan
                             </td>
                         @endif
                         <td class="px-3 py-1.5 text-right whitespace-nowrap" onclick="event.stopPropagation()">
@@ -401,27 +420,13 @@
                                             wire:click="openEdit({{ $employee->id }})"
                                         />
                                     @endunless
-                                    @if($showModuleFlagActions)
-                                        <x-action-icon-button
-                                            variant="{{ $employee->attendance_active ? 'deactivate' : 'activate' }}"
-                                            :label="$employee->attendance_active ? 'Turn attendance off' : 'Turn attendance on'"
-                                            wire:click="toggleAttendanceActive({{ $employee->id }})"
-                                            wire:confirm="{{ $employee->attendance_active ? 'Turn attendance off for this employee? They will not be able to punch or have attendance entered.' : 'Turn attendance on for this employee?' }}"
-                                        />
-                                        <x-action-icon-button
-                                            variant="{{ $employee->payroll_active ? 'deactivate' : 'activate' }}"
-                                            :label="$employee->payroll_active ? 'Turn payroll off' : 'Turn payroll on'"
-                                            wire:click="togglePayrollActive({{ $employee->id }})"
-                                            wire:confirm="{{ $employee->payroll_active ? 'Turn payroll off for this employee? They will be excluded from payroll runs.' : 'Turn payroll on for this employee?' }}"
-                                        />
-                                    @endif
                                 @endcan
                             </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $showModuleFlagActions ? 14 : 12 }}" class="px-3 py-6 text-center text-sm text-gray-500">{{ $emptyMessage }}</td>
+                        <td colspan="{{ $showModuleFlagActions ? 15 : 12 }}" class="px-3 py-6 text-center text-sm text-gray-500">{{ $emptyMessage }}</td>
                     </tr>
                 @endforelse
             </tbody>

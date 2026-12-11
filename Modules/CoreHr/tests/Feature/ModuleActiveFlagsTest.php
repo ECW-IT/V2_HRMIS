@@ -357,8 +357,11 @@ class ModuleActiveFlagsTest extends TestCase
         $this->loginAs('hr-manager', $c);
 
         Livewire::test(ResignedEmployeesIndex::class)
-            ->assertSee('Turn attendance on')
-            ->assertSee('Turn payroll off')
+            ->assertSeeHtml('wire:click="toggleHrmisActive('.$e->id.')"')
+            ->assertSeeHtml('wire:click="toggleAttendanceActive('.$e->id.')"')
+            ->assertSeeHtml('wire:click="togglePayrollActive('.$e->id.')"')
+            ->assertSeeHtml('aria-pressed="false"')
+            ->assertSeeHtml('aria-pressed="true"')
             ->call('toggleAttendanceActive', $e->id)
             ->assertSee('Sent for approval')
             ->assertSee('Attendance will turn on.');
@@ -374,6 +377,14 @@ class ModuleActiveFlagsTest extends TestCase
         app(ApprovalService::class)->approve(ApprovalRequest::query()->latest('id')->first(), auth()->user());
         $e->refresh();
         $this->assertFalse($e->payroll_active);
+
+        Livewire::test(ResignedEmployeesIndex::class)
+            ->call('toggleHrmisActive', $e->id)
+            ->assertSee('HRMIS will turn on.');
+
+        app(ApprovalService::class)->approve(ApprovalRequest::query()->latest('id')->first(), auth()->user());
+        $e->refresh();
+        $this->assertTrue($e->hrmis_active);
     }
 
     public function test_resigned_list_filters_by_payroll_active(): void

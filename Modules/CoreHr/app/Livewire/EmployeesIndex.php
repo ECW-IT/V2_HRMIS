@@ -659,7 +659,22 @@ class EmployeesIndex extends Component
         return false;
     }
 
+    public function toggleHrmisActive(int $employmentId): void
+    {
+        $this->submitResignedFlagToggle($employmentId, 'hrmis_active', 'HRMIS');
+    }
+
     public function toggleAttendanceActive(int $employmentId): void
+    {
+        $this->submitResignedFlagToggle($employmentId, 'attendance_active', 'Attendance');
+    }
+
+    public function togglePayrollActive(int $employmentId): void
+    {
+        $this->submitResignedFlagToggle($employmentId, 'payroll_active', 'Payroll');
+    }
+
+    private function submitResignedFlagToggle(int $employmentId, string $field, string $label): void
     {
         $this->authorize('employee.update');
         abort_unless($this->showModuleFlagActions(), 403);
@@ -670,11 +685,11 @@ class EmployeesIndex extends Component
         $employment = Employment::query()->findOrFail($employmentId);
         abort_unless($employment->isResigned(), 403);
 
-        $turningOn = ! (bool) $employment->attendance_active;
+        $turningOn = ! (bool) $employment->{$field};
         $payload = [
-            'flags' => ['attendance_active' => $turningOn],
+            'flags' => [$field => $turningOn],
         ];
-        if (! $turningOn) {
+        if ($field === 'attendance_active' && ! $turningOn) {
             $payload['on'] = CarbonImmutable::now(config('app.timezone'))->toDateString();
         }
 
@@ -692,37 +707,7 @@ class EmployeesIndex extends Component
         }
 
         $this->listMessage = 'Sent for approval (request #'.$request->id.'). '
-            .($turningOn ? 'Attendance will turn on.' : 'Attendance will turn off.');
-    }
-
-    public function togglePayrollActive(int $employmentId): void
-    {
-        $this->authorize('employee.update');
-        abort_unless($this->showModuleFlagActions(), 403);
-
-        $this->listMessage = '';
-        $this->listError = '';
-
-        $employment = Employment::query()->findOrFail($employmentId);
-        abort_unless($employment->isResigned(), 403);
-
-        $turningOn = ! (bool) $employment->payroll_active;
-
-        try {
-            $request = app(EmploymentRequestService::class)->request(
-                auth()->user(),
-                'UPDATE_MODULE_FLAGS',
-                $employment,
-                ['flags' => ['payroll_active' => $turningOn]],
-            );
-        } catch (\Throwable $e) {
-            $this->listError = $e->getMessage();
-
-            return;
-        }
-
-        $this->listMessage = 'Sent for approval (request #'.$request->id.'). '
-            .($turningOn ? 'Payroll will turn on.' : 'Payroll will turn off.');
+            .$label.' will turn '.($turningOn ? 'on.' : 'off.');
     }
 
     public function servicePeriod(Employment $employment): string
