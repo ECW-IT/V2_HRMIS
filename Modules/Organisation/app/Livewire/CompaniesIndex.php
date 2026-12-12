@@ -105,23 +105,30 @@ class CompaniesIndex extends Component
     {
         $this->authorize('org.manage');
 
-        $validated = $this->validate([
+        $rules = [
             'formCode' => ['required', 'string', 'max:10', Rule::unique('companies', 'code')->ignore($this->editingId)],
             'formName' => ['required', 'string', 'max:150'],
             'formAddress' => ['nullable', 'string', 'max:255'],
-            'formPrefix' => ['required', 'string', 'max:10', Rule::unique('companies', 'employee_no_prefix')->ignore($this->editingId)],
             'formEpf' => ['nullable', 'string', 'max:30'],
-        ]);
+        ];
+
+        if (! $this->prefixLocked) {
+            $rules['formPrefix'] = ['required', 'string', 'max:10', Rule::unique('companies', 'employee_no_prefix')->ignore($this->editingId)];
+        }
+
+        $validated = $this->validate($rules);
+        $address = trim((string) ($validated['formAddress'] ?? ''));
+        $epf = trim((string) ($validated['formEpf'] ?? ''));
 
         try {
             if ($this->editingId === null) {
                 $companies->create([
                     'code' => $validated['formCode'],
                     'name' => $validated['formName'],
-                    'address' => $validated['formAddress'] !== '' ? $validated['formAddress'] : null,
+                    'address' => $address !== '' ? $address : null,
                     'employee_no_prefix' => $validated['formPrefix'],
                     'employee_no_padding' => $this->formPadding > 0 ? $this->formPadding : 3,
-                    'epf_employer_no' => $validated['formEpf'] !== '' ? $validated['formEpf'] : null,
+                    'epf_employer_no' => $epf !== '' ? $epf : null,
                     'etf_employer_no' => null,
                     'tin' => null,
                     'is_active' => true,
@@ -131,17 +138,17 @@ class CompaniesIndex extends Component
                 $companies->update($company, [
                     'code' => $validated['formCode'],
                     'name' => $validated['formName'],
-                    'address' => $validated['formAddress'] !== '' ? $validated['formAddress'] : null,
-                    'employee_no_prefix' => $this->prefixLocked ? $company->employee_no_prefix : $validated['formPrefix'],
+                    'address' => $address !== '' ? $address : null,
+                    'employee_no_prefix' => $company->employee_no_prefix,
                     'employee_no_padding' => (int) $company->employee_no_padding,
-                    'epf_employer_no' => $validated['formEpf'] !== '' ? $validated['formEpf'] : null,
+                    'epf_employer_no' => $epf !== '' ? $epf : null,
                     'etf_employer_no' => $company->etf_employer_no,
                     'tin' => $company->tin,
                     'is_active' => (bool) $company->is_active,
                 ]);
             }
         } catch (DomainException $e) {
-            $this->addError('formPrefix', $e->getMessage());
+            $this->addError('formCode', $e->getMessage());
 
             return;
         }

@@ -108,7 +108,7 @@
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">Employee no. prefix</label>
-                        <input type="text" wire:model="formPrefix" @disabled($prefixLocked)
+                        <input type="text" wire:model="formPrefix" @readonly($prefixLocked)
                             class="w-full rounded border px-3 py-2 text-sm {{ $prefixLocked ? 'bg-slate-50 text-slate-500' : '' }}">
                         @error('formPrefix') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         @if($prefixLocked)
