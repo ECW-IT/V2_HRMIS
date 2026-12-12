@@ -108,36 +108,17 @@
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">Employee no. prefix</label>
-                        <input type="text" wire:model="formPrefix" class="w-full rounded border px-3 py-2 text-sm">
+                        <input type="text" wire:model="formPrefix" @disabled($prefixLocked)
+                            class="w-full rounded border px-3 py-2 text-sm {{ $prefixLocked ? 'bg-slate-50 text-slate-500' : '' }}">
                         @error('formPrefix') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        @if($prefixLocked)
+                            <p class="mt-1 text-xs text-slate-500">Cannot change once the company has employments.</p>
+                        @endif
                     </div>
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-slate-600">Padding</label>
-                        <input type="number" wire:model="formPadding" min="1" max="10" class="w-full rounded border px-3 py-2 text-sm">
-                        @error('formPadding') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
-                    @if ($editingId)
-                        <div class="sm:col-span-2">
-                            <label class="mb-1 block text-xs font-medium text-slate-600">Next employee number</label>
-                            <input type="text" value="{{ $formNextSeq }}" disabled class="w-full rounded border bg-slate-50 px-3 py-2 text-sm text-slate-500">
-                        </div>
-                    @endif
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">EPF employer no.</label>
                         <input type="text" wire:model="formEpf" class="w-full rounded border px-3 py-2 text-sm">
                     </div>
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-slate-600">ETF employer no.</label>
-                        <input type="text" wire:model="formEtf" class="w-full rounded border px-3 py-2 text-sm">
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="mb-1 block text-xs font-medium text-slate-600">TIN</label>
-                        <input type="text" wire:model="formTin" class="w-full rounded border px-3 py-2 text-sm">
-                    </div>
-                    <label class="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
-                        <input type="checkbox" wire:model="formIsActive">
-                        Active
-                    </label>
                 </div>
 
                 <div class="mt-4 flex justify-end gap-2">

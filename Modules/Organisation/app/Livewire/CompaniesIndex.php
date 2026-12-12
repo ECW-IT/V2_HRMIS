@@ -6,6 +6,7 @@ use App\Exceptions\Domain\DomainException;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Livewire\Concerns\ShowsOrgEmployees;
 use Modules\Organisation\Models\Company;
 use Modules\Organisation\Services\CompanyService;
@@ -41,6 +42,9 @@ class CompaniesIndex extends Component
 
     public ?int $formNextSeq = null;
 
+    /** Prefix/padding locked once the company has any employments. */
+    public bool $prefixLocked = false;
+
     public function mount(): void
     {
         abort_unless(auth()->user()?->hasRole('super-admin'), 403);
@@ -52,6 +56,7 @@ class CompaniesIndex extends Component
         $this->authorize('org.manage');
         $this->editingId = null;
         $this->resetForm();
+        $this->prefixLocked = false;
         $this->showForm = true;
     }
 
@@ -70,6 +75,7 @@ class CompaniesIndex extends Component
         $this->formTin = (string) ($company->tin ?? '');
         $this->formIsActive = (bool) $company->is_active;
         $this->formNextSeq = (int) $company->next_employee_seq;
+        $this->prefixLocked = Employment::query()->where('company_id', $company->id)->exists();
         $this->showForm = true;
     }
 
@@ -77,6 +83,7 @@ class CompaniesIndex extends Component
     {
         $this->showForm = false;
         $this->editingId = null;
+        $this->prefixLocked = false;
         $this->resetForm();
     }
 
@@ -103,30 +110,40 @@ class CompaniesIndex extends Component
             'formName' => ['required', 'string', 'max:150'],
             'formAddress' => ['nullable', 'string', 'max:255'],
             'formPrefix' => ['required', 'string', 'max:10', Rule::unique('companies', 'employee_no_prefix')->ignore($this->editingId)],
-            'formPadding' => ['required', 'integer', 'min:1', 'max:10'],
             'formEpf' => ['nullable', 'string', 'max:30'],
-            'formEtf' => ['nullable', 'string', 'max:30'],
-            'formTin' => ['nullable', 'string', 'max:30'],
-            'formIsActive' => ['boolean'],
         ]);
 
-        $payload = [
-            'code' => $validated['formCode'],
-            'name' => $validated['formName'],
-            'address' => $validated['formAddress'] !== '' ? $validated['formAddress'] : null,
-            'employee_no_prefix' => $validated['formPrefix'],
-            'employee_no_padding' => $validated['formPadding'],
-            'epf_employer_no' => $validated['formEpf'] !== '' ? $validated['formEpf'] : null,
-            'etf_employer_no' => $validated['formEtf'] !== '' ? $validated['formEtf'] : null,
-            'tin' => $validated['formTin'] !== '' ? $validated['formTin'] : null,
-            'is_active' => $validated['formIsActive'],
-        ];
+        try {
+            if ($this->editingId === null) {
+                $companies->create([
+                    'code' => $validated['formCode'],
+                    'name' => $validated['formName'],
+                    'address' => $validated['formAddress'] !== '' ? $validated['formAddress'] : null,
+                    'employee_no_prefix' => $validated['formPrefix'],
+                    'employee_no_padding' => $this->formPadding > 0 ? $this->formPadding : 3,
+                    'epf_employer_no' => $validated['formEpf'] !== '' ? $validated['formEpf'] : null,
+                    'etf_employer_no' => null,
+                    'tin' => null,
+                    'is_active' => true,
+                ]);
+            } else {
+                $company = Company::query()->findOrFail($this->editingId);
+                $companies->update($company, [
+                    'code' => $validated['formCode'],
+                    'name' => $validated['formName'],
+                    'address' => $validated['formAddress'] !== '' ? $validated['formAddress'] : null,
+                    'employee_no_prefix' => $this->prefixLocked ? $company->employee_no_prefix : $validated['formPrefix'],
+                    'employee_no_padding' => (int) $company->employee_no_padding,
+                    'epf_employer_no' => $validated['formEpf'] !== '' ? $validated['formEpf'] : null,
+                    'etf_employer_no' => $company->etf_employer_no,
+                    'tin' => $company->tin,
+                    'is_active' => (bool) $company->is_active,
+                ]);
+            }
+        } catch (DomainException $e) {
+            $this->addError('formPrefix', $e->getMessage());
 
-        if ($this->editingId === null) {
-            $companies->create($payload);
-        } else {
-            $company = Company::query()->findOrFail($this->editingId);
-            $companies->update($company, $payload);
+            return;
         }
 
         $this->closeForm();
