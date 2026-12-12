@@ -6,6 +6,8 @@ use App\Support\Company\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -56,7 +58,7 @@ class EmployeesIndex extends Component
     public string $search = '';
 
     /** Rows per page: 10, 20, 50, 100, or all. */
-    public string $perPage = '10';
+    public string $perPage = 'all';
 
     public string $filterEmployeeNo = '';
 
@@ -64,7 +66,7 @@ class EmployeesIndex extends Component
 
     public string $filterCallingName = '';
 
-    public string|int|null $orgUnitId = null;
+    public string|int|null $departmentId = null;
 
     public string|int|null $designationId = null;
 
@@ -132,6 +134,11 @@ class EmployeesIndex extends Component
 
     /** @var list<string> */
     public array $fingerprintImportErrors = [];
+
+    public function updatedDepartmentId(): void
+    {
+        $this->resetPage();
+    }
 
     public function openEdit(int $employmentId): void
     {
@@ -524,12 +531,26 @@ class EmployeesIndex extends Component
             ->select('employments.*')
             ->addSelect([
                 'p.name_with_initials as name_with_initials',
+                'p.calling_name as calling_name',
                 'p.first_name as first_name',
                 'p.last_name as last_name',
                 'p.photo_path as photo_path',
                 'p.nic as person_nic',
-                'ou.name as department_name',
-                'pou.name as parent_unit_name',
+                DB::raw("CASE
+                    WHEN ou.type = 'DEPARTMENT' THEN ou.name
+                    WHEN ou.type = 'SECTION' THEN pou.name
+                    WHEN ou.type = 'SUBSECTION' THEN gou.name
+                    ELSE COALESCE(gou.name, pou.name, ou.name)
+                END as department_name"),
+                DB::raw("CASE
+                    WHEN ou.type = 'SECTION' THEN ou.name
+                    WHEN ou.type = 'SUBSECTION' THEN pou.name
+                    ELSE NULL
+                END as section_name"),
+                DB::raw("CASE
+                    WHEN ou.type = 'SUBSECTION' THEN ou.name
+                    ELSE NULL
+                END as subsection_name"),
                 'j.name as designation_name',
                 'ec.name as category_name',
             ])
@@ -542,13 +563,14 @@ class EmployeesIndex extends Component
             })
             ->leftJoin('org_units as ou', 'ou.id', '=', 'a.org_unit_id')
             ->leftJoin('org_units as pou', 'pou.id', '=', 'ou.parent_id')
+            ->leftJoin('org_units as gou', 'gou.id', '=', 'pou.parent_id')
             ->leftJoin('designations as j', 'j.id', '=', 'a.designation_id')
             ->leftJoin('employee_categories as ec', 'ec.id', '=', 'employments.employee_category_id');
 
         $this->applySearch($query);
 
-        if ($this->orgUnitId !== null && $this->orgUnitId !== '') {
-            $unit = OrgUnit::query()->find((int) $this->orgUnitId);
+        if ($this->departmentId !== null && $this->departmentId !== '') {
+            $unit = OrgUnit::query()->find((int) $this->departmentId);
             if ($unit === null) {
                 $query->whereRaw('1 = 0');
             } else {
@@ -587,16 +609,18 @@ class EmployeesIndex extends Component
     {
         $this->authorize('employee.view');
 
-        $employees = $this->query()->paginate($this->perPageSize());
+        $employees = $this->pagedEmployees();
 
         $editing = $this->editingEmploymentId === null
             ? null
             : Employment::query()->with(['person', 'employeeCategory', 'staffWorkCategory'])->find($this->editingEmploymentId);
 
+        $companyId = CompanyContext::id();
+
         return view('corehr::livewire.employees-index', [
             'employees' => $employees,
             'perPageOptions' => self::PER_PAGE_OPTIONS,
-            'orgUnits' => OrgUnitOptions::forCompany(CompanyContext::id()),
+            'departments' => OrgUnitOptions::departments($companyId ?? CompanyContext::permittedIds()),
             'designations' => Designation::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'employeeCategories' => EmployeeCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'types' => EmploymentType::cases(),
@@ -793,16 +817,26 @@ class EmployeesIndex extends Component
         return '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
     }
 
-    private function perPageSize(): int
+    /** @return LengthAwarePaginator<int, Employment> */
+    private function pagedEmployees(): LengthAwarePaginator
     {
         if (! in_array($this->perPage, self::PER_PAGE_OPTIONS, true)) {
-            $this->perPage = '10';
+            $this->perPage = 'all';
         }
 
         if ($this->perPage === 'all') {
-            return max(1, (int) $this->query()->toBase()->getCountForPagination());
+            $rows = $this->query()->get();
+            $total = $rows->count();
+
+            return new LengthAwarePaginator(
+                $rows,
+                $total,
+                max(1, $total),
+                1,
+                ['path' => request()->url(), 'pageName' => 'page'],
+            );
         }
 
-        return max(1, (int) $this->perPage);
+        return $this->query()->paginate(max(1, (int) $this->perPage));
     }
 }

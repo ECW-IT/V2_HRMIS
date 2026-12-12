@@ -71,9 +71,15 @@ class EmployeesIndexTest extends TestCase
             ->assertSee('Service period')
             ->assertSee('Profile')
             ->assertSeeHtml('>Actions</th>')
-            ->assertSee('Department / subsection')
+            ->assertSee('Calling name')
+            ->assertSee('Department')
+            ->assertSee('Section')
+            ->assertSee('Subsection')
+            ->assertSee('Appointment date')
             ->assertSeeHtml('searchableSelect')
             ->assertSeeHtml('Search department')
+            ->assertDontSeeHtml('Search section')
+            ->assertDontSeeHtml('Search subsection')
             ->assertSeeHtml('Search designation')
             ->assertSeeHtml('for="employeeCategoryId"')
             ->assertSeeHtml('>Category</label>')
@@ -248,9 +254,9 @@ class EmployeesIndexTest extends TestCase
         $this->loginAs('hr-officer', $a);
 
         Livewire::test(EmployeesIndex::class)
-            ->set('orgUnitId', $prod->id)
+            ->set('departmentId', $prod->id)
             ->assertSee($inPaint->employee_no)
-            ->set('orgUnitId', $other->id)
+            ->set('departmentId', $other->id)
             ->assertDontSee($inPaint->employee_no);
     }
 
@@ -315,6 +321,9 @@ class EmployeesIndexTest extends TestCase
 
         Livewire::test(EmployeesIndex::class)
             ->assertSee('Show rows')
+            ->assertSee($employees[0]->employee_no)
+            ->assertSee($employees[10]->employee_no)
+            ->set('perPage', '10')
             ->assertSee($employees[0]->employee_no)
             ->assertDontSee($employees[10]->employee_no)
             ->set('perPage', '20')

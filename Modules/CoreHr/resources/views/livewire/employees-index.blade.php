@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-[1400px] px-6 py-4">
+<div class="w-full px-4 py-4">
     @if(session('success'))
         <div class="mb-4 rounded bg-green-100 px-4 py-2 text-sm text-green-700">{{ session('success') }}</div>
     @endif
@@ -25,15 +25,15 @@
                 class="w-40 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
         </div>
         <div>
-            <label class="mb-1 block text-xs font-medium text-gray-600">Department / section</label>
+            <label class="mb-1 block text-xs font-medium text-gray-600">Department</label>
             <x-searchable-select
-                model="orgUnitId"
-                :value="$orgUnitId"
-                :options="$orgUnits"
+                model="departmentId"
+                :value="$departmentId"
+                :options="$departments"
                 empty-label="All"
-                aria-label="Department / section"
+                aria-label="Department"
                 search-placeholder="Search department"
-                input-class="w-52 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                input-class="w-44 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
         </div>
         <div>
@@ -285,7 +285,8 @@
         </div>
     @endif
 
-    <div class="overflow-x-auto rounded bg-white shadow">
+    <div class="relative overflow-x-auto rounded bg-white shadow" wire:loading.class="opacity-60">
+        <div wire:loading.delay.shortest class="absolute inset-x-0 top-0 z-10 h-0.5 bg-blue-500"></div>
         <table class="w-full table-compact text-sm">
             <thead class="erp-thead border-b">
                 <tr>
@@ -298,26 +299,24 @@
                         </button>
                     </th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">EPF no</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">
-                        <button type="button" wire:click="sort('name')" class="hover:underline">
-                            Name @if($sortBy === 'name'){{ $sortDir === 'asc' ? '▲' : '▼' }}@endif
-                        </button>
-                    </th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Department / subsection</th>
+                    
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Calling name</th>
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Department</th>
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Section</th>
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Subsection</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">
                         <button type="button" wire:click="sort('hire_date')" class="hover:underline">
                             Hire date @if($sortBy === 'hire_date'){{ $sortDir === 'asc' ? '▲' : '▼' }}@endif
                         </button>
                     </th>
-                    {{-- <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">
                         <button type="button" wire:click="sort('appointment_date')" class="hover:underline">
-                            Date of appointment @if($sortBy === 'appointment_date'){{ $sortDir === 'asc' ? '▲' : '▼' }}@endif
+                            Appointment date @if($sortBy === 'appointment_date'){{ $sortDir === 'asc' ? '▲' : '▼' }}@endif
                         </button>
-                    </th> --}}
+                    </th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Service period</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Designation</th>
-                    {{-- <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Category</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Type</th> --}}
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Category</th>
                     @if($showModuleFlagActions)
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">HRMIS</th>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Attendance</th>
@@ -351,20 +350,15 @@
                             <a href="{{ route('employees.show', $employee) }}" class="text-blue-600 hover:underline">{{ $employee->employee_no }}</a>
                         </td>
                         <td class="px-3 py-1.5 font-mono text-xs text-gray-600">{{ $employee->epf_no ?: '—' }}</td>
-                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $employee->calling_name?: '—' }}</td>
-                        <td class="px-3 py-1.5 text-xs text-gray-600">
-                            @if($employee->parent_unit_name)
-                                {{ $employee->parent_unit_name }} / {{ $employee->department_name }}
-                            @else
-                                {{ $employee->department_name ?: '—' }}
-                            @endif
-                        </td>
+                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $employee->calling_name ?: '—' }}</td>
+                        <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->department_name ?: '—' }}</td>
+                        <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->section_name ?: '—' }}</td>
+                        <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->subsection_name ?: '—' }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->hire_date->format('Y-m-d') }}</td>
-                        {{-- <td class="px-3 py-1.5 text-xs text-gray-600">{{ ($employee->appointment_date ?? $employee->hire_date)->format('Y-m-d') }}</td> --}}
+                        <td class="px-3 py-1.5 text-xs text-gray-600">{{ ($employee->appointment_date ?? $employee->hire_date)->format('Y-m-d') }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $this->servicePeriod($employee) }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->designation_name ?: '—' }}</td>
-                        {{-- <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->category_name ?: '—' }}</td>
-                        <td class="px-3 py-1.5">@include('corehr::partials.type-badge', ['type' => $employee->type])</td> --}}
+                        <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->category_name ?: '—' }}</td>
                         @if($showModuleFlagActions)
                             <td class="px-3 py-1.5" onclick="event.stopPropagation()">
                                 @can('employee.update')
@@ -422,7 +416,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $showModuleFlagActions ? 15 : 12 }}" class="px-3 py-6 text-center text-sm text-gray-500">{{ $emptyMessage }}</td>
+                        <td colspan="{{ $showModuleFlagActions ? 17 : 14 }}" class="px-3 py-6 text-center text-sm text-gray-500">{{ $emptyMessage }}</td>
                     </tr>
                 @endforelse
             </tbody>

@@ -22,14 +22,76 @@ final class OrgUnitOptions
 
     /**
      * Active departments for a company, for cascading hire pickers.
+     * When more than one company is in scope, the company name is appended so labels stay unique.
      *
      * @return list<array{id: int, label: string}>
      */
     public static function departments(array|int|null $companyIds = null): array
     {
-        return OrgUnit::query()
+        $ids = $companyIds === null ? null : array_values(array_unique(array_map('intval', (array) $companyIds)));
+        $multiCompany = $ids === null || count($ids) > 1;
+
+        $units = OrgUnit::query()
             ->where('is_active', true)
             ->departments()
+            ->when($ids !== null, fn ($q) => $q->whereIn('company_id', $ids))
+            ->when($multiCompany, fn ($q) => $q->with('company:id,name'))
+            ->orderBy('code')
+            ->orderBy('id')
+            ->get(['id', 'name', 'company_id']);
+
+        return $units
+            ->map(function (OrgUnit $unit) use ($multiCompany) {
+                $label = $unit->name;
+                if ($multiCompany) {
+                    $companyName = $unit->company?->name;
+                    if (is_string($companyName) && $companyName !== '') {
+                        $label .= ' — '.$companyName;
+                    }
+                }
+
+                return [
+                    'id' => (int) $unit->id,
+                    'label' => $label,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Active sections directly under a department.
+     *
+     * @return list<array{id: int, label: string}>
+     */
+    public static function sections(int $departmentId, array|int|null $companyIds = null): array
+    {
+        return OrgUnit::query()
+            ->where('is_active', true)
+            ->sections()
+            ->where('parent_id', $departmentId)
+            ->when($companyIds !== null, fn ($q) => $q->whereIn('company_id', (array) $companyIds))
+            ->orderBy('code')
+            ->get(['id', 'name'])
+            ->map(fn (OrgUnit $unit) => [
+                'id' => (int) $unit->id,
+                'label' => $unit->name,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Active subsections directly under a section.
+     *
+     * @return list<array{id: int, label: string}>
+     */
+    public static function subsections(int $sectionId, array|int|null $companyIds = null): array
+    {
+        return OrgUnit::query()
+            ->where('is_active', true)
+            ->subSections()
+            ->where('parent_id', $sectionId)
             ->when($companyIds !== null, fn ($q) => $q->whereIn('company_id', (array) $companyIds))
             ->orderBy('code')
             ->get(['id', 'name'])

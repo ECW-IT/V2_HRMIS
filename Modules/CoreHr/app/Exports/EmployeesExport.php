@@ -23,12 +23,16 @@ final class EmployeesExport implements FromQuery, WithHeadings, WithMapping
         return [
             'Employee no.',
             'Name with initials',
+            'Calling name',
             'NIC',
-            'Department / section',
+            'Department',
+            'Section',
+            'Subsection',
             'Designation',
             'Category',
             'Type',
             'Hire date',
+            'Appointment date',
             'Status',
             'EPF no.',
         ];
@@ -42,19 +46,19 @@ final class EmployeesExport implements FromQuery, WithHeadings, WithMapping
     /** @return list<string|null> */
     public function map($row): array
     {
-        $department = $row->parent_unit_name !== null
-            ? $row->parent_unit_name.' / '.$row->department_name
-            : $row->department_name;
-
         return [
             $row->employee_no,
             $row->name_with_initials,
+            $row->calling_name,
             $row->person_nic,
-            $department,
+            $row->department_name,
+            $row->section_name,
+            $row->subsection_name,
             $row->designation_name,
             $row->category_name,
             $row->type->value,
             $row->hire_date?->toDateString(),
+            ($row->appointment_date ?? $row->hire_date)?->toDateString(),
             $row->status->value,
             $row->epf_no,
         ];
