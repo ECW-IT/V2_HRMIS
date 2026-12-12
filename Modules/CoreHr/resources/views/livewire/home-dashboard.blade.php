@@ -11,6 +11,9 @@
     ];
     $total = (int) ($metrics['total_employees']['count'] ?? 0);
     $deptMax = max(1, ...(array_column($overviewDepts, 'count') ?: [1]));
+    $absentBreakdown = $detailKey === 'today_absent' ? $deptCounts : [];
+    $absentTotal = (int) ($metrics['today_absent']['count'] ?? 0);
+    $presentTotal = (int) ($metrics['today_present']['count'] ?? 0);
 @endphp
 
 <div>
@@ -63,7 +66,120 @@
         </div>
     @endif
 
-    @if ($showDetails && $detailKey !== 'total_employees')
+    @if ($detailKey === 'today_absent' && $showDetails)
+        <div class="att-trend" style="margin-top:0.55rem;">
+            <div class="att-trend-head" style="background:linear-gradient(90deg,#dc2626,#f97316);">
+                <div style="display:flex;align-items:center;gap:0.5rem;">
+                    <span style="display:inline-flex;height:1.6rem;width:1.6rem;align-items:center;justify-content:center;border-radius:0.4rem;background:rgb(255 255 255 / 0.12);font-size:0.75rem;">🚫</span>
+                    <h2>Today Absent — All Subsections</h2>
+                </div>
+                <div style="display:flex;align-items:center;gap:0.35rem;">
+                    <span class="att-trend-badge">{{ $presentTotal }} present</span>
+                    <span class="att-trend-badge">{{ $absentTotal }} absent</span>
+                    <x-action-icon-button variant="excel" wire:click="downloadExcel" />
+                    <x-action-icon-button variant="pdf" wire:click="downloadPdf" />
+                    <x-action-icon-button variant="close" wire:click="closeDetails" />
+                </div>
+            </div>
+            <div class="att-trend-body att-trend-body--dept">
+                @if (count($absentBreakdown) === 0)
+                    <p class="sub">No subsections found.</p>
+                @else
+                    <div class="dash-absent-table">
+                        <table class="min-w-full text-sm">
+                            <thead class="erp-thead sticky top-0 z-10 bg-white text-left text-xs">
+                                <tr>
+                                    <th class="px-2 py-2">Department</th>
+                                    <th class="px-2 py-2">Section</th>
+                                    <th class="px-2 py-2">Subsection</th>
+                                    <th class="px-2 py-2 text-right">Present</th>
+                                    <th class="px-2 py-2 text-right">Absent</th>
+                                    <th class="px-2 py-2 text-right">Absent %</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($absentBreakdown as $row)
+                                    @php
+                                        $present = (int) ($row['present'] ?? 0);
+                                        $absent = (int) ($row['absent'] ?? 0);
+                                        $rate = (float) ($row['rate'] ?? round(($absent / max(1, $present + $absent)) * 100, 1));
+                                        $fullAbsent = $absent > 0 && $present === 0;
+                                    @endphp
+                                    <tr class="border-t {{ $fullAbsent ? 'bg-red-50' : '' }}">
+                                        <td class="px-2 py-2 {{ $fullAbsent ? 'font-semibold text-red-800' : '' }}">{{ $row['department'] !== '' ? $row['department'] : '—' }}</td>
+                                        <td class="px-2 py-2 {{ $fullAbsent ? 'font-semibold text-red-800' : '' }}">{{ $row['section'] !== '' ? $row['section'] : '—' }}</td>
+                                        <td class="px-2 py-2 {{ $fullAbsent ? 'font-semibold text-red-800' : '' }}">{{ $row['subsection'] !== '' ? $row['subsection'] : '—' }}</td>
+                                        <td class="px-2 py-2 text-right font-semibold text-emerald-600">{{ $present }}</td>
+                                        <td class="px-2 py-2 text-right font-semibold text-red-600">
+                                            @if ($absent > 0)
+                                                <button
+                                                    type="button"
+                                                    wire:click="openAbsentPeople(@js($row['department']), @js($row['section']), @js($row['subsection']))"
+                                                    class="text-red-600 underline decoration-red-300 hover:text-red-700"
+                                                >
+                                                    {{ $absent }}
+                                                </button>
+                                            @else
+                                                {{ $absent }}
+                                            @endif
+                                        </td>
+                                        <td class="px-2 py-2 text-right font-semibold {{ $fullAbsent ? 'rounded bg-red-600 px-2 py-1 text-white' : 'text-slate-700' }}">
+                                            {{ $rate }}%
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
+        </div>
+
+        @if ($showAbsentModal)
+            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" wire:click.self="closeAbsentModal">
+                <div class="flex max-h-[90vh] w-full max-w-lg flex-col rounded-lg bg-white p-4 shadow-xl">
+                    <div class="flex items-center justify-between gap-3">
+                        <h2 class="text-base font-semibold text-slate-800">{{ $absentModalTitle }}</h2>
+                        <button type="button" wire:click="closeAbsentModal" class="rounded border px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
+                            Close
+                        </button>
+                    </div>
+                    <div class="mt-3 overflow-y-auto">
+                        <table class="min-w-full text-left text-sm">
+                            <thead class="erp-thead text-xs uppercase">
+                                <tr>
+                                    <th class="px-3 py-2">Employee no.</th>
+                                    <th class="px-3 py-2">Calling name</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse ($absentModalPeople as $person)
+                                    <tr class="border-t" wire:key="absent-emp-{{ $person['employment_id'] }}">
+                                        <td class="px-3 py-2 font-mono text-xs">
+                                            <a href="{{ route('employees.show', $person['employment_id']) }}" class="text-blue-600 hover:underline">
+                                                {{ $person['employee_no'] }}
+                                            </a>
+                                        </td>
+                                        <td class="px-3 py-2">
+                                            <a href="{{ route('employees.show', $person['employment_id']) }}" class="text-slate-800 hover:underline">
+                                                {{ $person['name'] !== '' ? $person['name'] : '—' }}
+                                            </a>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="2" class="px-3 py-6 text-center text-slate-500">No absent employees.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        @endif
+    @endif
+
+    @if ($showDetails && $detailKey !== 'total_employees' && $detailKey !== 'today_absent')
         <div class="dash-card" style="margin-top:0.55rem;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem;">
                 <h2>{{ $detailTitle }}</h2>

@@ -11,11 +11,14 @@ use Livewire\Livewire;
 use Modules\Attendance\Models\Timecard;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Livewire\HomeDashboard;
+use Modules\CoreHr\Services\EmploymentService;
 use Modules\CoreHr\Services\HomeDashboardService;
 use Modules\Leave\Enums\LeavePortion;
 use Modules\Leave\Enums\LeaveStatus;
 use Modules\Leave\Models\LeaveRequest;
 use Modules\Leave\Models\LeaveType;
+use Modules\Organisation\Enums\OrgUnitType;
+use Modules\Organisation\Models\OrgUnit;
 use Spatie\Permission\Models\Permission;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
@@ -246,6 +249,72 @@ class HomeDashboardTest extends TestCase
             ->assertSet('detailKey', 'total_employees')
             ->assertSee('Total Employees — Department Wise')
             ->assertDontSee('Emp no.');
+    }
+
+    public function test_absent_card_shows_subsection_chart_and_count_table(): void
+    {
+        $c = $this->company();
+        $dept = OrgUnit::factory()->create([
+            'company_id' => $c->id,
+            'type' => OrgUnitType::DEPARTMENT,
+            'name' => 'Production',
+        ]);
+        $section = OrgUnit::factory()->create([
+            'company_id' => $c->id,
+            'type' => OrgUnitType::SECTION,
+            'parent_id' => $dept->id,
+            'name' => 'Line A',
+        ]);
+        $subsection = OrgUnit::factory()->create([
+            'company_id' => $c->id,
+            'type' => OrgUnitType::SUBSECTION,
+            'parent_id' => $section->id,
+            'name' => 'Cell 1',
+        ]);
+        OrgUnit::factory()->create([
+            'company_id' => $c->id,
+            'type' => OrgUnitType::SUBSECTION,
+            'parent_id' => $section->id,
+            'name' => 'Cell 2',
+        ]);
+
+        $employment = app(EmploymentService::class)->hire(
+            $this->person([
+                'name_with_initials' => 'A. Absent',
+                'calling_name' => 'Absent Caller',
+            ]),
+            $c,
+            $this->emp(['hire_date' => '2026-01-01']),
+            $this->asg($c, ['org_unit_id' => $subsection->id]),
+        );
+
+        $user = User::factory()
+            ->forCompanies([$c])
+            ->withPermissions('employee.view', 'timecard.view')
+            ->create(['must_change_password' => false]);
+
+        $this->actingAs($user);
+        CompanyContext::set($c->id);
+
+        Livewire::actingAs($user)
+            ->test(HomeDashboard::class)
+            ->call('openDetails', 'today_absent')
+            ->assertSet('showDetails', true)
+            ->assertSet('detailKey', 'today_absent')
+            ->assertSee('Today Absent — All Subsections')
+            ->assertSee('Cell 1')
+            ->assertSee('Cell 2')
+            ->assertSee('Production')
+            ->assertSee('Line A')
+            ->assertSee('Present')
+            ->assertSee('Absent')
+            ->assertSee('Absent %')
+            ->call('openAbsentPeople', 'Production', 'Line A', 'Cell 1')
+            ->assertSet('showAbsentModal', true)
+            ->assertSee('Absent — Cell 1')
+            ->assertSee('Calling name')
+            ->assertSee('Absent Caller')
+            ->assertSee($employment->employee_no);
     }
 
     public function test_clicking_a_card_opens_details_modal_with_name_emp_no_department(): void

@@ -17,6 +17,8 @@ use Modules\CoreHr\Exports\HrReportExport;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\BirthdayWishImageService;
 use Modules\CoreHr\Services\HomeDashboardService;
+use Modules\Organisation\Enums\OrgUnitType;
+use Modules\Organisation\Models\OrgUnit;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -35,6 +37,13 @@ class HomeDashboard extends Component
     public array $deptCounts = [];
 
     public bool $showPeopleList = false;
+
+    public bool $showAbsentModal = false;
+
+    public string $absentModalTitle = '';
+
+    /** @var list<array{employment_id: int, employee_no: string, name: string}> */
+    public array $absentModalPeople = [];
 
     /** @return array<string, string> */
     private function titles(): array
@@ -80,6 +89,20 @@ class HomeDashboard extends Component
             return;
         }
 
+        if ($key === 'today_absent') {
+            $this->detailKey = $key;
+            $this->detailTitle = $titles[$key];
+            $this->detailPeople = $block['people'];
+            $this->deptCounts = $this->subsectionAttendanceBreakdown(
+                $metrics['today_absent']['people'] ?? [],
+                $metrics['today_present']['people'] ?? [],
+            );
+            $this->showDetails = true;
+            $this->showPeopleList = true;
+
+            return;
+        }
+
         $this->detailKey = $key;
         $this->detailTitle = $titles[$key];
         $this->detailPeople = $block['people'];
@@ -101,11 +124,53 @@ class HomeDashboard extends Component
         $this->detailPeople = [];
         $this->deptCounts = [];
         $this->showPeopleList = false;
+        $this->closeAbsentModal();
+    }
+
+    public function openAbsentPeople(string $department, string $section, string $subsection): void
+    {
+        $this->authorize('employee.view');
+        abort_unless($this->detailKey === 'today_absent', 404);
+
+        $department = trim($department);
+        $section = trim($section);
+        $subsection = trim($subsection);
+
+        $people = array_values(array_filter(
+            $this->detailPeople,
+            function (array $person) use ($department, $section, $subsection): bool {
+                return trim((string) ($person['department'] ?? '')) === $department
+                    && trim((string) ($person['section'] ?? '')) === $section
+                    && trim((string) ($person['subsection'] ?? '')) === $subsection;
+            },
+        ));
+
+        $label = $subsection !== ''
+            ? $subsection
+            : ($section !== '' ? $section : ($department !== '' ? $department : 'Unassigned'));
+
+        $this->absentModalTitle = 'Absent — '.$label;
+        $this->absentModalPeople = array_map(
+            fn (array $person): array => [
+                'employment_id' => (int) $person['employment_id'],
+                'employee_no' => (string) $person['employee_no'],
+                'name' => (string) ($person['name'] ?? ''),
+            ],
+            $people,
+        );
+        $this->showAbsentModal = true;
+    }
+
+    public function closeAbsentModal(): void
+    {
+        $this->showAbsentModal = false;
+        $this->absentModalTitle = '';
+        $this->absentModalPeople = [];
     }
 
     /**
      * @param  list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>  $people
-     * @return list<array{label: string, count: int, pct: float}>
+     * @return list<array{label: string, count: int, pct: float, department?: string, section?: string, subsection?: string}>
      */
     private function departmentCounts(array $people): array
     {
@@ -123,6 +188,115 @@ class HomeDashboard extends Component
                 'label' => $label,
                 'count' => $count,
                 'pct' => round(($count / $total) * 100, 1),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * All company subsections with today's present and absent counts.
+     *
+     * @param  list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>  $absentPeople
+     * @param  list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>  $presentPeople
+     * @return list<array{label: string, count: int, pct: float, department: string, section: string, subsection: string, present: int, absent: int}>
+     */
+    private function subsectionAttendanceBreakdown(array $absentPeople, array $presentPeople): array
+    {
+        $companyIds = CompanyContext::id() !== null
+            ? [(int) CompanyContext::id()]
+            : CompanyContext::permittedIds();
+
+        $buckets = [];
+        $subsections = OrgUnit::query()
+            ->whereIn('company_id', $companyIds)
+            ->where('type', OrgUnitType::SUBSECTION)
+            ->where('is_active', true)
+            ->with(['parent.parent'])
+            ->orderBy('name')
+            ->get();
+
+        foreach ($subsections as $unit) {
+            $section = $unit->parent;
+            $department = $section?->parent;
+            $deptName = trim((string) ($department?->name ?? ''));
+            $sectionName = trim((string) ($section?->name ?? ''));
+            $subName = trim((string) $unit->name);
+            $key = mb_strtolower($deptName.'|'.$sectionName.'|'.$subName);
+
+            $buckets[$key] = [
+                'label' => $subName !== '' ? $subName : 'Unassigned',
+                'department' => $deptName,
+                'section' => $sectionName,
+                'subsection' => $subName,
+                'present' => 0,
+                'absent' => 0,
+            ];
+        }
+
+        $tally = function (array $people, string $field) use (&$buckets): void {
+            foreach ($people as $person) {
+                $department = trim((string) ($person['department'] ?? ''));
+                $section = trim((string) ($person['section'] ?? ''));
+                $subsection = trim((string) ($person['subsection'] ?? ''));
+                $key = mb_strtolower($department.'|'.$section.'|'.$subsection);
+
+                if (! isset($buckets[$key])) {
+                    $label = $subsection !== ''
+                        ? $subsection
+                        : ($section !== '' ? $section : ($department !== '' ? $department : 'Unassigned'));
+
+                    $buckets[$key] = [
+                        'label' => $label,
+                        'department' => $department,
+                        'section' => $section,
+                        'subsection' => $subsection,
+                        'present' => 0,
+                        'absent' => 0,
+                    ];
+                }
+
+                $buckets[$key][$field]++;
+            }
+        };
+
+        $tally($absentPeople, 'absent');
+        $tally($presentPeople, 'present');
+
+        uasort($buckets, function (array $a, array $b): int {
+            $aHead = max(1, $a['present'] + $a['absent']);
+            $bHead = max(1, $b['present'] + $b['absent']);
+            $aRate = $a['absent'] / $aHead;
+            $bRate = $b['absent'] / $bHead;
+
+            $byRate = $bRate <=> $aRate;
+            if ($byRate !== 0) {
+                return $byRate;
+            }
+
+            $byAbsent = $b['absent'] <=> $a['absent'];
+            if ($byAbsent !== 0) {
+                return $byAbsent;
+            }
+
+            return strcasecmp($a['label'], $b['label']);
+        });
+
+        $absentTotal = max(1, array_sum(array_column($buckets, 'absent')));
+
+        $rows = [];
+        foreach ($buckets as $bucket) {
+            $headcount = max(1, $bucket['present'] + $bucket['absent']);
+            $rows[] = [
+                'label' => $bucket['label'],
+                'department' => $bucket['department'],
+                'section' => $bucket['section'],
+                'subsection' => $bucket['subsection'],
+                'present' => $bucket['present'],
+                'absent' => $bucket['absent'],
+                'count' => $bucket['absent'],
+                'rate' => round(($bucket['absent'] / $headcount) * 100, 1),
+                'pct' => round(($bucket['absent'] / $absentTotal) * 100, 1),
             ];
         }
 

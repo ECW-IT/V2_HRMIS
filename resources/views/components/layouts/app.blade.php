@@ -121,8 +121,13 @@
             </header>
         @endif
 
-        <div class="{{ $withSidebar ? 'dash-main-scroll' : 'min-h-0 flex-1' }}">
-            {{ $slot }}
+        <div class="{{ $withSidebar ? 'dash-main-scroll' : 'min-h-0 flex-1 relative' }}">
+            <div class="page-watermark" aria-hidden="true">
+                <img src="{{ asset('images/edirisingha-logo.png') }}" alt="">
+            </div>
+            <div class="relative z-[1]">
+                {{ $slot }}
+            </div>
         </div>
     </div>
 </div>

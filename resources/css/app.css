@@ -97,10 +97,6 @@
         height: 100vh;
         overflow: hidden;
         background-color: var(--color-erp-page);
-        background-image: url('/images/logo-icon.png');
-        background-repeat: no-repeat;
-        background-position: center 120px;
-        background-size: min(420px, 55vw);
     }
     .dash-shell::before {
         content: '';
@@ -109,6 +105,27 @@
         background: color-mix(in srgb, var(--color-erp-page) 88%, transparent);
         pointer-events: none;
         z-index: 0;
+    }
+    .page-watermark {
+        pointer-events: none;
+        position: sticky;
+        top: 0;
+        z-index: 0;
+        height: 0;
+        display: flex;
+        justify-content: center;
+        overflow: visible;
+    }
+    .page-watermark img {
+        position: absolute;
+        top: min(62vh, 20rem);
+        left: 50%;
+        width: min(36rem, 70%);
+        max-width: 560px;
+        transform: translate(-50%, -50%);
+        opacity: 0.16;
+        mix-blend-mode: multiply;
+        user-select: none;
     }
     .dash-shell > * { position: relative; z-index: 1; }
     .dash-shell .dash-main {
@@ -219,12 +236,13 @@
         overflow: hidden;
     }
     .dash-main-scroll {
+        position: relative;
         flex: 1;
         overflow: auto;
         padding: 0;
         margin: 0;
         border-radius: 0;
-        background: rgb(255 255 255 / 0.72);
+        background: rgb(255 255 255 / 0.55);
     }
     .dash-main-scroll > * {
         margin: 0;
@@ -383,6 +401,73 @@
         min-height: 0.25rem;
         border-radius: 0.2rem 0.2rem 0 0;
         background: var(--color-erp-accent);
+    }
+    .dash-dept-bar--absent {
+        background: linear-gradient(180deg, #f87171, #dc2626);
+    }
+    .dash-dept-bar--present {
+        background: linear-gradient(180deg, #34d399, #059669);
+    }
+    .dash-dept-plot--pair {
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 0.2rem;
+    }
+    .dash-dept-plot--pair .dash-dept-bar {
+        position: relative;
+        left: auto;
+        transform: none;
+        width: 0.55rem;
+    }
+    .dash-pair-n {
+        height: 1rem;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 0.25rem;
+        font-size: 0.58rem;
+        font-weight: 700;
+        line-height: 1;
+    }
+    .dash-pair-n--present { color: #059669; }
+    .dash-pair-n--absent { color: #dc2626; }
+    .dash-pair-legend {
+        display: flex;
+        gap: 0.85rem;
+        margin-bottom: 0.35rem;
+        font-size: 0.7rem;
+        font-weight: 600;
+        color: #64748b;
+    }
+    .dash-pair-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+    }
+    .dash-pair-swatch {
+        display: inline-block;
+        width: 0.55rem;
+        height: 0.55rem;
+        border-radius: 0.12rem;
+    }
+    .dash-pair-swatch--present { background: #059669; }
+    .dash-pair-swatch--absent { background: #dc2626; }
+    .dash-pair-rate {
+        margin-top: 0.15rem;
+        font-size: 0.62rem;
+        font-weight: 700;
+        color: #dc2626;
+        line-height: 1;
+    }
+    /* Header + ~10 body rows visible; scroll for the rest */
+    .dash-absent-table {
+        max-height: calc(2.25rem + (10 * 2.35rem));
+        overflow: auto;
+    }
+    .dash-absent-table tbody tr td {
+        height: 2.35rem;
+        vertical-align: middle;
     }
     .dash-dept-m {
         height: 2.35rem;

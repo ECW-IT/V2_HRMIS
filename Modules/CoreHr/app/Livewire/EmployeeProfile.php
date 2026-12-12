@@ -77,14 +77,14 @@ class EmployeeProfile extends Component
         $user = auth()->user();
         $tabs = [
             'summary' => 'Summary',
-            'history' => 'Employment and history',
+            'history' => 'Employment history',
         ];
 
         // if ($user->can('leave.view')) {
         //     $tabs['leave'] = 'Leave';
         // }
 
-        $tabs['time'] = 'Time';
+        // $tabs['time'] = 'Time';
         // $tabs['readiness'] = 'Readiness';
 
         // if ($user->can('audit.view')) {

@@ -39,6 +39,9 @@
             @endif
 
             <div class="min-w-0 flex-1">
+                <p class="mt-1 text-sm text-slate-600">
+                    {{ $employment->person->calling_name ?: '—' }}
+                </p>
                 <div class="flex flex-wrap items-center gap-2">
                     <h1 class="text-xl font-semibold text-slate-800">{{ $employment->person->name_with_initials }}</h1>
                     @include('corehr::partials.type-badge', ['type' => $employment->type])
@@ -49,9 +52,7 @@
                     <span class="text-slate-300">|</span>
                     {{ $assignment?->orgUnit?->name ?? '—' }}
                 </p> --}}
-                <p class="mt-1 text-sm text-slate-600">
-                    {{ $employment->person->calling_name ?: '—' }}
-                </p>
+                
                 <p class="mt-1 text-sm text-slate-600">
                     EMP No. <span class="font-mono text-xs font-medium text-slate-800">{{ $employment->employee_no }}</span>
                     <span class="text-slate-300">|</span>
