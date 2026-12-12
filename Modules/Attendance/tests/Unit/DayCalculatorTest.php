@@ -16,7 +16,7 @@ class DayCalculatorTest extends TestCase
 {
     private string $workDate = '2026-12-01';
 
-    private function calc(array $times, OtMode $ot = OtMode::NONE, bool $late = false, ?array $breaks = null, array $shift = []): DayResult
+    private function calc(array $times, OtMode $ot = OtMode::NONE, bool $late = false, ?array $breaks = null, array $shift = [], bool $eveningLate = true): DayResult
     {
         $defaults = [
             'start_time' => '08:00:00',
@@ -38,7 +38,7 @@ class DayCalculatorTest extends TestCase
             }
         }
 
-        return (new DayCalculator)->calculate($this->workDate, $s, $breakRows, $ot, $late, $punches);
+        return (new DayCalculator)->calculate($this->workDate, $s, $breakRows, $ot, $late, $punches, $eveningLate);
     }
 
     public function test_no_punches_is_absent_without_exception(): void
@@ -132,20 +132,29 @@ class DayCalculatorTest extends TestCase
     public static function earlyOutProvider(): array
     {
         return [
-            ['17:00:00', true, 0],
-            ['16:59:30', true, 1],
-            ['16:30:00', true, 30],
-            ['15:00:00', true, 120],
-            ['14:59:00', true, 0],
-            ['16:30:00', false, 30],
+            ['17:00:00', true, true, 0],
+            ['16:59:30', true, true, 1],
+            ['16:30:00', true, true, 30],
+            ['15:00:00', true, true, 120],
+            ['14:59:00', true, true, 0],
+            ['16:30:00', false, true, 30],
+            ['16:30:00', true, false, 0],
+            ['16:30:00', false, false, 0],
         ];
     }
 
     #[DataProvider('earlyOutProvider')]
-    public function test_early_out(string $out, bool $lateDeduction, int $expected): void
+    public function test_early_out(string $out, bool $lateDeduction, bool $eveningLate, int $expected): void
     {
-        $r = $this->calc(['08:00', $out], late: $lateDeduction);
+        $r = $this->calc(['08:00', $out], late: $lateDeduction, eveningLate: $eveningLate);
         $this->assertSame($expected, $r->earlyOutMinutes);
+    }
+
+    public function test_morning_and_evening_late_can_overlap(): void
+    {
+        $r = $this->calc(['08:36', '16:30'], late: true, eveningLate: true);
+        $this->assertSame(31, $r->lateInMinutes);
+        $this->assertSame(30, $r->earlyOutMinutes);
     }
 
     public static function eveningOtProvider(): array

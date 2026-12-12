@@ -14,11 +14,12 @@ All tokens are defined in `resources/css/app.css` inside `@theme { }`.
 |---|---|---|
 | `--spacing-navbar` | `2.5rem` (40px) | Height of the fixed top navbar |
 | `--spacing-subnav` | `2.25rem` (36px) | Reserved for future sub-navigation |
-| `--color-erp-navbar` | `#0f2744` | Dark navy navbar background |
+| `--color-erp-navbar` | `#b2c8f2` | Sidebar + top navbar (legacy ECW) |
+| `--color-erp-page` | `#dae7ff` | Page background (legacy ECW) |
 | `--color-erp-row-hover` | `#eef6fc` | Editable table cell hover fill |
-| `--color-erp-accent` | `#0088cc` | Primary accent / buttons |
+| `--color-erp-accent` / `--color-primary` | `#0088cc` | System main color (Sign in button) |
 | `--color-erp-accent-soft` | `#e6f5fc` | Soft accent backgrounds |
-| `--color-erp-cyan` | `#00aaff` | Secondary highlight (legacy header cyan) |
+| `--color-erp-cyan` | `#0077b3` | Darker shade for hover states |
 | `--radius-popup` | `0.25rem` (4px) | Corner radius for all dropdowns and menus |
 | `--color-erp-border` | `#d1d5db` | Default border color (gray-300); applied globally |
 

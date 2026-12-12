@@ -19,6 +19,7 @@ class CompanyFactory extends Factory
         return [
             'code' => $code,
             'name' => fake()->company(),
+            'address' => null,
             'employee_no_prefix' => $code,
             'employee_no_padding' => 3,
             'next_employee_seq' => 1,

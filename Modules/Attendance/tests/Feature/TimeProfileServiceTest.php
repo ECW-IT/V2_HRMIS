@@ -81,8 +81,32 @@ class TimeProfileServiceTest extends TestCase
 
     public function test_no_punch_mode_switches_off_ot_and_late(): void
     {
-        $p = $this->svc->set($this->hired('2026-01-01'), ['effective_from' => '2026-01-01', 'shift_id' => $this->shift()->id, 'attendance_mode' => 'NO_PUNCH', 'ot_mode' => 'BOTH', 'late_deduction' => true]);
-        $this->assertSame([OtMode::NONE, false], [$p->ot_mode, $p->late_deduction]);
+        $p = $this->svc->set($this->hired('2026-01-01'), [
+            'effective_from' => '2026-01-01',
+            'shift_id' => $this->shift()->id,
+            'attendance_mode' => 'NO_PUNCH',
+            'ot_mode' => 'BOTH',
+            'late_deduction' => true,
+            'evening_late' => true,
+        ]);
+        $this->assertSame([OtMode::NONE, false, false], [$p->ot_mode, $p->late_deduction, $p->evening_late]);
+        $employment = Employment::query()->findOrFail($p->employment_id);
+        $resolved = $this->svc->resolve($employment, $p);
+        $this->assertFalse($resolved['late_deduction']);
+        $this->assertFalse($resolved['evening_late']);
+    }
+
+    public function test_evening_late_defaults_to_on_when_null(): void
+    {
+        $employment = $this->hired('2026-01-01');
+        $p = $this->svc->set($employment, [
+            'effective_from' => '2026-01-01',
+            'shift_id' => $this->shift()->id,
+            'evening_late' => null,
+        ]);
+        $this->assertNull($p->evening_late);
+        $resolved = $this->svc->resolve($employment->fresh(), $p);
+        $this->assertTrue($resolved['evening_late']);
     }
 
     public function test_profile_before_hire_date_is_refused(): void
@@ -153,6 +177,7 @@ class TimeProfileServiceTest extends TestCase
             'early_ot' => true,
             'evening_ot' => false,
             'late_deduction' => true,
+            'evening_late' => false,
         ]);
         $category->breaks()->create([
             'name' => 'Lunch',
@@ -170,12 +195,14 @@ class TimeProfileServiceTest extends TestCase
             'shift_id' => $shift->id,
             'ot_mode' => null,
             'late_deduction' => null,
+            'evening_late' => null,
             'break_available' => null,
         ]);
 
         $resolved = $this->svc->resolve($employment->fresh(), $default);
         $this->assertSame(OtMode::MORNING, $resolved['ot_mode']);
         $this->assertTrue($resolved['late_deduction']);
+        $this->assertFalse($resolved['evening_late']);
         $this->assertCount(1, $resolved['breaks']);
         $this->assertStringStartsWith('12:00', $resolved['breaks'][0]['start']);
 
@@ -184,12 +211,14 @@ class TimeProfileServiceTest extends TestCase
             'shift_id' => $shift->id,
             'ot_mode' => 'NONE',
             'late_deduction' => false,
+            'evening_late' => true,
             'break_available' => 'NO',
         ]);
 
         $overridden = $this->svc->resolve($employment->fresh(), $explicit);
         $this->assertSame(OtMode::NONE, $overridden['ot_mode']);
         $this->assertFalse($overridden['late_deduction']);
+        $this->assertTrue($overridden['evening_late']);
         $this->assertSame([], $overridden['breaks']);
     }
 

@@ -18,11 +18,7 @@
             <input id="filterEmployeeNo" type="text" wire:model.live.debounce.400ms="filterEmployeeNo" placeholder="Employee no."
                 class="w-36 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
         </div>
-        <div>
-            <label class="mb-1 block text-xs font-medium text-gray-600" for="filterEmployeeName">Emp name</label>
-            <input id="filterEmployeeName" type="text" wire:model.live.debounce.400ms="filterEmployeeName" placeholder="Name"
-                class="w-44 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
-        </div>
+       
         <div>
             <label class="mb-1 block text-xs font-medium text-gray-600" for="filterCallingName">Calling name</label>
             <input id="filterCallingName" type="text" wire:model.live.debounce.400ms="filterCallingName" placeholder="Calling name"
@@ -62,7 +58,7 @@
             </select>
         </div>
         <div>
-            <label class="mb-1 block text-xs font-medium text-gray-600" for="type">Type</label>
+            <label class="mb-1 block text-xs font-medium text-gray-600" for="type">confirmation Types</label>
             <select id="type" wire:model.live="type" class="w-32 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
                 <option value="">All</option>
                 @foreach($types as $employmentType)
@@ -70,14 +66,14 @@
                 @endforeach
             </select>
         </div>
-        <div>
+        {{-- <div>
             <label class="mb-1 block text-xs font-medium text-gray-600" for="status">Status</label>
             <select id="status" wire:model.live="status" class="w-32 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
                 @foreach($statuses as $value => $label)
                     <option value="{{ $value }}">{{ $label }}</option>
                 @endforeach
             </select>
-        </div>
+        </div> --}}
         @if($showPayrollActiveFilter)
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600" for="payrollActive">Payroll active</label>
@@ -90,42 +86,42 @@
         @endif
 
         <div class="ml-auto flex items-center gap-2">
-            <button type="button" wire:click="export" wire:loading.attr="disabled" wire:target="export"
+            {{-- <button type="button" wire:click="export" wire:loading.attr="disabled" wire:target="export"
                 class="rounded bg-green-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50">
                 Export to Excel
-            </button>
+            </button> --}}
             @if($showFingerprintActions)
                 @can('attendance.device.manage')
-                    <button type="button" wire:click="downloadFingerprintTemplate" wire:loading.attr="disabled" wire:target="downloadFingerprintTemplate"
+                    {{-- <button type="button" wire:click="downloadFingerprintTemplate" wire:loading.attr="disabled" wire:target="downloadFingerprintTemplate"
                         class="rounded border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
                         Fingerprint template
                     </button>
                     <button type="button" wire:click="openFingerprintUpload"
                         class="rounded border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
                         Upload fingerprint Excel
-                    </button>
+                    </button> --}}
                 @endcan
             @endif
             @can('compensation.manage')
-                <button type="button" wire:click="downloadPayrollTemplate" wire:loading.attr="disabled" wire:target="downloadPayrollTemplate"
+                {{-- <button type="button" wire:click="downloadPayrollTemplate" wire:loading.attr="disabled" wire:target="downloadPayrollTemplate"
                     class="rounded border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
                     Payroll template
                 </button>
                 <button type="button" wire:click="openPayrollUpload"
                     class="rounded border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
                     Upload payroll Excel
-                </button>
+                </button> --}}
             @endcan
             @if($showHireButton)
                 @can('employee.create')
-                    <button type="button" wire:click="downloadHireTemplate" wire:loading.attr="disabled" wire:target="downloadHireTemplate"
+                    {{-- <button type="button" wire:click="downloadHireTemplate" wire:loading.attr="disabled" wire:target="downloadHireTemplate"
                         class="rounded border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
                         Download template
                     </button>
                     <button type="button" wire:click="openHireUpload"
                         class="rounded border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
                         Upload Excel
-                    </button>
+                    </button> --}}
                     <a href="{{ route('employees.create') }}" class="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
                         Add employee
                     </a>
@@ -320,8 +316,8 @@
                     </th> --}}
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Service period</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Designation</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Category</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Type</th>
+                    {{-- <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Category</th>
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Type</th> --}}
                     @if($showModuleFlagActions)
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">HRMIS</th>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Attendance</th>
@@ -355,7 +351,7 @@
                             <a href="{{ route('employees.show', $employee) }}" class="text-blue-600 hover:underline">{{ $employee->employee_no }}</a>
                         </td>
                         <td class="px-3 py-1.5 font-mono text-xs text-gray-600">{{ $employee->epf_no ?: '—' }}</td>
-                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $employee->name_with_initials }}</td>
+                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $employee->calling_name?: '—' }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-600">
                             @if($employee->parent_unit_name)
                                 {{ $employee->parent_unit_name }} / {{ $employee->department_name }}
@@ -367,8 +363,8 @@
                         {{-- <td class="px-3 py-1.5 text-xs text-gray-600">{{ ($employee->appointment_date ?? $employee->hire_date)->format('Y-m-d') }}</td> --}}
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $this->servicePeriod($employee) }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->designation_name ?: '—' }}</td>
-                        <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->category_name ?: '—' }}</td>
-                        <td class="px-3 py-1.5">@include('corehr::partials.type-badge', ['type' => $employee->type])</td>
+                        {{-- <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->category_name ?: '—' }}</td>
+                        <td class="px-3 py-1.5">@include('corehr::partials.type-badge', ['type' => $employee->type])</td> --}}
                         @if($showModuleFlagActions)
                             <td class="px-3 py-1.5" onclick="event.stopPropagation()">
                                 @can('employee.update')

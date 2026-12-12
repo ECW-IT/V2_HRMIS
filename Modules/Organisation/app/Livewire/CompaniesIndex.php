@@ -2,6 +2,7 @@
 
 namespace Modules\Organisation\Livewire;
 
+use App\Exceptions\Domain\DomainException;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -23,6 +24,8 @@ class CompaniesIndex extends Component
     public string $formCode = '';
 
     public string $formName = '';
+
+    public string $formAddress = '';
 
     public string $formPrefix = '';
 
@@ -59,6 +62,7 @@ class CompaniesIndex extends Component
         $this->editingId = $company->id;
         $this->formCode = $company->code;
         $this->formName = $company->name;
+        $this->formAddress = (string) ($company->address ?? '');
         $this->formPrefix = $company->employee_no_prefix;
         $this->formPadding = (int) $company->employee_no_padding;
         $this->formEpf = (string) ($company->epf_employer_no ?? '');
@@ -80,6 +84,7 @@ class CompaniesIndex extends Component
     {
         $this->formCode = '';
         $this->formName = '';
+        $this->formAddress = '';
         $this->formPrefix = '';
         $this->formPadding = 3;
         $this->formEpf = '';
@@ -96,6 +101,7 @@ class CompaniesIndex extends Component
         $validated = $this->validate([
             'formCode' => ['required', 'string', 'max:10', Rule::unique('companies', 'code')->ignore($this->editingId)],
             'formName' => ['required', 'string', 'max:150'],
+            'formAddress' => ['nullable', 'string', 'max:255'],
             'formPrefix' => ['required', 'string', 'max:10', Rule::unique('companies', 'employee_no_prefix')->ignore($this->editingId)],
             'formPadding' => ['required', 'integer', 'min:1', 'max:10'],
             'formEpf' => ['nullable', 'string', 'max:30'],
@@ -107,6 +113,7 @@ class CompaniesIndex extends Component
         $payload = [
             'code' => $validated['formCode'],
             'name' => $validated['formName'],
+            'address' => $validated['formAddress'] !== '' ? $validated['formAddress'] : null,
             'employee_no_prefix' => $validated['formPrefix'],
             'employee_no_padding' => $validated['formPadding'],
             'epf_employer_no' => $validated['formEpf'] !== '' ? $validated['formEpf'] : null,
@@ -125,15 +132,25 @@ class CompaniesIndex extends Component
         $this->closeForm();
     }
 
+    public function dismissError(string $key = 'deactivate'): void
+    {
+        $this->resetErrorBag($key);
+    }
+
     public function toggleActive(int $companyId, CompanyService $companies): void
     {
         $this->authorize('org.manage');
+        $this->resetErrorBag('deactivate');
         $company = Company::query()->findOrFail($companyId);
 
-        if ($company->is_active) {
-            $companies->deactivate($company);
-        } else {
-            $companies->activate($company);
+        try {
+            if ($company->is_active) {
+                $companies->deactivate($company);
+            } else {
+                $companies->activate($company);
+            }
+        } catch (DomainException $e) {
+            $this->addError('deactivate', $e->getMessage());
         }
     }
 
@@ -158,6 +175,7 @@ class CompaniesIndex extends Component
                 $query->where(function ($inner) {
                     $inner->where('code', 'like', '%'.$this->search.'%')
                         ->orWhere('name', 'like', '%'.$this->search.'%')
+                        ->orWhere('address', 'like', '%'.$this->search.'%')
                         ->orWhere('employee_no_prefix', 'like', '%'.$this->search.'%');
                 });
             })

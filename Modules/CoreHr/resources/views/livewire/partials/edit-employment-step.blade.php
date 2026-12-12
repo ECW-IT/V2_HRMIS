@@ -152,13 +152,22 @@
                 @error('otMode')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">Late deduction <span class="text-red-500">*</span></label>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Morning late <span class="text-red-500">*</span></label>
                 <select wire:model="lateDeduction" class="{{ $input }} @error('lateDeduction') border-red-400 @enderror">
                     <option value="DEFAULT">Default</option>
                     <option value="YES">Yes</option>
                     <option value="NO">No</option>
                 </select>
                 @error('lateDeduction')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Evening late <span class="text-red-500">*</span></label>
+                <select wire:model="eveningLate" class="{{ $input }} @error('eveningLate') border-red-400 @enderror">
+                    <option value="DEFAULT">Default</option>
+                    <option value="YES">Yes</option>
+                    <option value="NO">No</option>
+                </select>
+                @error('eveningLate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Break available <span class="text-red-500">*</span></label>
@@ -216,7 +225,7 @@
                         tabindex="-1"
                         class="{{ $input }} bg-gray-100 font-mono"
                     >
-                    {{-- <p class="mt-1 text-xs text-gray-500">EPF number is locked once issued.</p> --}}
+                    <p class="mt-1 text-xs text-gray-500">EPF number is locked once issued.</p>
                 @else
                     <input
                         type="text"

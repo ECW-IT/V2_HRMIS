@@ -20,8 +20,8 @@
                             @click.outside="open = false"
                             class="flex items-center gap-1 rounded px-3 py-1 text-xs font-medium transition-colors
                                 {{ ($item['active'] ?? false)
-                                    ? 'bg-white/15 text-white'
-                                    : 'text-white/80 hover:bg-white/10 hover:text-white' }}"
+                                    ? 'bg-[var(--color-erp-accent)] text-white'
+                                    : 'text-white/85 hover:bg-white/15 hover:text-white' }}"
                         >
                             @isset($item['icon'])
                                 <span class="leading-none">{{ $item['icon'] }}</span>
@@ -63,8 +63,8 @@
                         href="{{ $item['route'] ?? '#' }}"
                         class="flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium transition-colors
                             {{ ($item['active'] ?? false)
-                                ? 'bg-white/15 text-white'
-                                : 'text-white/80 hover:bg-white/10 hover:text-white' }}"
+                                ? 'bg-[var(--color-erp-accent)] text-white'
+                                : 'text-white/85 hover:bg-white/15 hover:text-white' }}"
                     >
                         @isset($item['icon'])
                             <span class="leading-none">{{ $item['icon'] }}</span>
@@ -76,7 +76,7 @@
         </nav>
     </x-slot:moduleMenu>
 
-    <main class="flex flex-1 flex-col">
+    <main class="flex flex-1 flex-col m-0 p-0">
         {{ $slot }}
     </main>
 

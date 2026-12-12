@@ -1,54 +1,72 @@
 @php
-    $input = 'w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500';
-    $steps = [1 => 'Identity', 2 => 'Personal details', 3 => 'Employment', 4 => 'Pay and bank', 5 => 'Review'];
+    $input = 'w-full rounded border border-slate-300 bg-white px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500';
 @endphp
 
-<div class="mx-auto max-w-4xl">
-    <h2 class="mb-4 text-lg font-semibold text-gray-800">Add employee</h2>
+<style>
+    .hire-sheet { font-size: 0.8125rem; color: #111; }
+    .hire-sheet .sheet-section { margin: 0 0 0.65rem; border: 1px solid #c5d0dc; overflow: hidden; border-radius: 2px; background: #fff; }
+    .hire-sheet .sheet-title { background: #2A527A; color: #fff; font-weight: 700; font-size: 0.75rem; padding: 0.4rem 0.55rem; margin: 0; }
+    .hire-sheet .sheet-body { padding: 0.75rem; }
+    .hire-sheet .sheet-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.65rem 0.75rem; }
+    @media (max-width: 1024px) { .hire-sheet .sheet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .hire-sheet .sheet-grid { grid-template-columns: 1fr; } }
+    .hire-sheet .sheet-field label { display: block; margin-bottom: 0.2rem; font-size: 0.7rem; font-weight: 700; color: #334155; }
+    .hire-sheet .sheet-span-2 { grid-column: span 2; }
+    .hire-sheet .sheet-span-4 { grid-column: 1 / -1; }
+</style>
 
-    <ol class="mb-6 flex flex-wrap gap-2 text-xs">
-        @foreach($steps as $number => $label)
-            <li class="rounded-full px-3 py-1 {{ $step === $number ? 'bg-blue-600 text-white' : ($step > $number ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-500') }}">
-                {{ $number }}. {{ $label }}
-            </li>
-        @endforeach
-    </ol>
+<div class="hire-sheet mx-auto max-w-[1280px]">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-lg font-semibold text-slate-800">{{ $step === 5 ? 'Review employee' : 'Add employee' }}</h2>
+        <p class="text-xs text-slate-500">
+            {{ $step === 5 ? 'Check the details, then submit.' : 'Fill all details, then open the review page.' }}
+        </p>
+    </div>
 
-    <div class="rounded border bg-white p-5 shadow-sm">
-        {{-- Step 1 --}}
-        @if($step === 1)
-            <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Identity</h3>
+    @error('companyId')
+        <div class="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">{{ $message }}</div>
+    @enderror
 
-            @error('companyId')
-                <div class="mb-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">{{ $message }}</div>
-            @enderror
+    @if($domainError !== '')
+        <div class="mb-3 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">{{ $domainError }}</div>
+    @endif
 
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">NIC</label>
+    @if($step < 5)
+    <div class="sheet-section">
+        <h3 class="sheet-title">Identity</h3>
+        <div class="sheet-body">
+            <div class="sheet-grid">
+                <div class="sheet-field">
+                    <label>NIC</label>
                     <input wire:model="nic" type="text" maxlength="20" class="{{ $input }} @error('nic') border-red-400 @enderror" />
                     @error('nic')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Passport no. (if no NIC)</label>
+                <div class="sheet-field">
+                    <label>Passport no. (if no NIC)</label>
                     <input wire:model="passportNo" type="text" maxlength="20" class="{{ $input }} @error('passportNo') border-red-400 @enderror" />
                     @error('passportNo')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                </div>
+                <div class="sheet-field flex items-end">
+                    <button type="button" wire:click="lookupIdentity" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
+                        Look up
+                    </button>
                 </div>
             </div>
 
             @if($alreadyEmployedMessage !== '')
-                <div class="mt-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <div class="mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                     {{ $alreadyEmployedMessage }}
                     @if($alreadyEmployedId)
                         <a href="{{ route('employees.show', $alreadyEmployedId) }}" class="font-medium text-blue-700 underline">Open profile</a>
                     @endif
                 </div>
             @endif
-        @endif
+        </div>
+    </div>
 
-        {{-- Step 2 --}}
-        @if($step === 2)
-            <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Personal details</h3>
+    <div class="sheet-section">
+        <h3 class="sheet-title">Personal details</h3>
+        <div class="sheet-body">
 
             @if($mode === 'REJOIN')
                 <p class="mb-3 rounded bg-blue-50 px-3 py-2 text-xs text-blue-800">This person worked here before. They will be rejoined with a new employee number.</p>
@@ -84,34 +102,34 @@
                 </div>
             @endif
 
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <div class="md:col-span-2">
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Full name <span class="text-red-500">*</span></label>
+            <div class="sheet-grid">
+                <div class="sheet-field sheet-span-2">
+                    <label>Full name <span class="text-red-500">*</span></label>
                     <input wire:model.live.debounce.400ms="fullName" type="text" maxlength="150" class="{{ $input }} @error('fullName') border-red-400 @enderror" />
                     @error('fullName')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Name with initials <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>Name with initials <span class="text-red-500">*</span></label>
                     <input wire:model="nameWithInitials" type="text" maxlength="150" class="{{ $input }} @error('nameWithInitials') border-red-400 @enderror" />
                     @error('nameWithInitials')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Calling name <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>Calling name <span class="text-red-500">*</span></label>
                     <input wire:model="callingName" type="text" maxlength="100" class="{{ $input }} @error('callingName') border-red-400 @enderror" />
                     @error('callingName')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Date of birth <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>Date of birth <span class="text-red-500">*</span></label>
                     <input wire:model.live="dateOfBirth" type="date" @readonly($identityLocked)
                         class="{{ $input }} {{ $identityLocked ? 'bg-gray-100' : '' }} @error('dateOfBirth') border-red-400 @enderror" />
                     @error('dateOfBirth')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Planned resign date</label>
+                <div class="sheet-field">
+                    <label>Planned resign date</label>
                     <input type="text" value="{{ $plannedResignDate }}" readonly class="{{ $input }} bg-gray-100" />
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Gender <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>Gender <span class="text-red-500">*</span></label>
                     <select wire:model="gender" @disabled($identityLocked) class="{{ $input }} {{ $identityLocked ? 'bg-gray-100' : '' }} @error('gender') border-red-400 @enderror">
                         <option value="">Select</option>
                         @foreach($genders as $option)
@@ -120,8 +138,8 @@
                     </select>
                     @error('gender')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Marital status <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>Marital status <span class="text-red-500">*</span></label>
                     <select wire:model="maritalStatus" class="{{ $input }} @error('maritalStatus') border-red-400 @enderror">
                         <option value="">Select</option>
                         @foreach($maritalStatuses as $option)
@@ -130,8 +148,8 @@
                     </select>
                     @error('maritalStatus')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Nationality <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>Nationality <span class="text-red-500">*</span></label>
                     <select wire:model="nationality" class="{{ $input }} @error('nationality') border-red-400 @enderror">
                         @foreach($nationalities as $option)
                             <option value="{{ $option }}">{{ $option }}</option>
@@ -139,8 +157,8 @@
                     </select>
                     @error('nationality')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Region <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>Region <span class="text-red-500">*</span></label>
                     <select wire:model="region" class="{{ $input }} @error('region') border-red-400 @enderror">
                         <option value="">Select</option>
                         @foreach($regions as $option)
@@ -149,8 +167,8 @@
                     </select>
                     @error('region')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Arrive from <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>Arrive from <span class="text-red-500">*</span></label>
                     <select wire:model="arriveWorkFrom" class="{{ $input }} @error('arriveWorkFrom') border-red-400 @enderror">
                         <option value="">Select</option>
                         @foreach($arriveWorkFromOptions as $option)
@@ -159,55 +177,43 @@
                     </select>
                     @error('arriveWorkFrom')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Driving licence no.</label>
+                <div class="sheet-field">
+                    <label>Driving licence no.</label>
                     <input wire:model="drivingLicenceNo" type="text" maxlength="50" class="{{ $input }} @error('drivingLicenceNo') border-red-400 @enderror" />
                     @error('drivingLicenceNo')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Mobile <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>Mobile <span class="text-red-500">*</span></label>
                     <input wire:model="mobile" type="text" maxlength="10" class="{{ $input }} @error('mobile') border-red-400 @enderror" />
                     @error('mobile')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Landline no.</label>
+                <div class="sheet-field">
+                    <label>Landline no.</label>
                     <input wire:model="landlineNo" type="text" maxlength="10" class="{{ $input }} @error('landlineNo') border-red-400 @enderror" />
                     @error('landlineNo')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Office no.</label>
+                <div class="sheet-field">
+                    <label>Office no.</label>
                     <input wire:model="officeNo" type="text" maxlength="10" class="{{ $input }} @error('officeNo') border-red-400 @enderror" />
                     @error('officeNo')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Email</label>
+                <div class="sheet-field">
+                    <label>Email</label>
                     <input wire:model="email" type="email" maxlength="150" class="{{ $input }} @error('email') border-red-400 @enderror" />
                     @error('email')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-            </div>
-            <br>
-            <hr class="my-2">
-<br>
-            {{-- <h4 class="mb-2 mt-6 text-xs font-semibold uppercase tracking-wide text-gray-500">Permanent address</h4> --}}
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <div class="md:col-span-2">
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Address <span class="text-red-500">*</span></label>
+                <div class="sheet-field sheet-span-2">
+                    <label>Address <span class="text-red-500">*</span></label>
                     <input wire:model="addressLine1" type="text" maxlength="150" class="{{ $input }} @error('addressLine1') border-red-400 @enderror" />
                     @error('addressLine1')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">City <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>City <span class="text-red-500">*</span></label>
                     <input wire:model="city" type="text" maxlength="80" class="{{ $input }} @error('city') border-red-400 @enderror" />
                     @error('city')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-            </div>
-<br>
-<hr class="my-2">
-<br>
-            {{-- <h4 class="mb-2 mt-6 text-xs font-semibold uppercase tracking-wide text-gray-500">Electorate information</h4> --}}
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Province <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>Province <span class="text-red-500">*</span></label>
                     <select wire:model.live="province" class="{{ $input }} @error('province') border-red-400 @enderror">
                         <option value="">Select</option>
                         @foreach($provinces as $option)
@@ -216,8 +222,8 @@
                     </select>
                     @error('province')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">District <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>District <span class="text-red-500">*</span></label>
                     <x-searchable-select
                         model="electorateDistrict"
                         :value="$electorateDistrict"
@@ -229,8 +235,8 @@
                     />
                     @error('electorateDistrict')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">GN division <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>GN division <span class="text-red-500">*</span></label>
                     <x-gn-division-picker
                         :suggestions="$gnDivisionSuggestions"
                         :value="$gnDivision"
@@ -239,30 +245,33 @@
                     />
                     @error('gnDivision')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Distance (km)</label>
+                <div class="sheet-field">
+                    <label>Distance (km)</label>
                     <input wire:model="distanceKm" type="number" min="0" step="0.1" class="{{ $input }} @error('distanceKm') border-red-400 @enderror" />
                     @error('distanceKm')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
             </div>
-<br>
-<hr class="my-2">
+        </div>
+    </div>
 
-            <div class="mb-2 mt-6 flex items-center justify-between">
-                <h4 class="text-xs font-semibold uppercase tracking-wide text-gray-500">Emergency contacts <span class="text-red-500">*</span></h4>
+    <div class="sheet-section">
+        <h3 class="sheet-title">Emergency contact details</h3>
+        <div class="sheet-body">
+            <div class="mb-2 flex items-center justify-between">
+                <p class="text-xs text-slate-500">At least one contact is required.</p>
                 <x-action-icon-button variant="add" label="Add emergency contact" wire:click="addEmergencyContact" />
             </div>
             @error('emergencyContacts')<p class="mb-2 text-xs text-red-500">{{ $message }}</p>@enderror
             <div class="space-y-3">
                 @foreach($emergencyContacts as $index => $contact)
-                    <div class="grid grid-cols-1 gap-4 md:grid-cols-3" wire:key="emergency-contact-{{ $index }}">
-                        <div>
-                            <label class="mb-1 block text-xs font-medium text-gray-600">Name @if($index === 0)<span class="text-red-500">*</span>@endif</label>
+                    <div class="sheet-grid" wire:key="emergency-contact-{{ $index }}">
+                        <div class="sheet-field">
+                            <label>Name @if($index === 0)<span class="text-red-500">*</span>@endif</label>
                             <input wire:model="emergencyContacts.{{ $index }}.name" type="text" maxlength="150" class="{{ $input }} @error('emergencyContacts.'.$index.'.name') border-red-400 @enderror" />
                             @error('emergencyContacts.'.$index.'.name')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                         </div>
-                        <div>
-                            <label class="mb-1 block text-xs font-medium text-gray-600">Relationship @if($index === 0)<span class="text-red-500">*</span>@endif</label>
+                        <div class="sheet-field">
+                            <label>Relationship @if($index === 0)<span class="text-red-500">*</span>@endif</label>
                             <select wire:model="emergencyContacts.{{ $index }}.relationship" class="{{ $input }} @error('emergencyContacts.'.$index.'.relationship') border-red-400 @enderror">
                                 <option value="">Select</option>
                                 @foreach($relationships as $option)
@@ -271,28 +280,26 @@
                             </select>
                             @error('emergencyContacts.'.$index.'.relationship')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                         </div>
-                        <div class="flex gap-2">
-                            <div class="min-w-0 flex-1">
-                                <label class="mb-1 block text-xs font-medium text-gray-600">Phone @if($index === 0)<span class="text-red-500">*</span>@endif</label>
-                                <input wire:model="emergencyContacts.{{ $index }}.phone" type="text" maxlength="10" class="{{ $input }} @error('emergencyContacts.'.$index.'.phone') border-red-400 @enderror" />
-                                @error('emergencyContacts.'.$index.'.phone')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-                            </div>
+                        <div class="sheet-field">
+                            <label>Phone @if($index === 0)<span class="text-red-500">*</span>@endif</label>
+                            <input wire:model="emergencyContacts.{{ $index }}.phone" type="text" maxlength="10" class="{{ $input }} @error('emergencyContacts.'.$index.'.phone') border-red-400 @enderror" />
+                            @error('emergencyContacts.'.$index.'.phone')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sheet-field flex items-end">
                             @if(count($emergencyContacts) > 1)
-                                <div class="flex items-end pb-0.5">
-                                    <x-action-icon-button variant="remove" label="Remove emergency contact" wire:click="removeEmergencyContact({{ $index }})" />
-                                </div>
+                                <x-action-icon-button variant="remove" label="Remove emergency contact" wire:click="removeEmergencyContact({{ $index }})" />
                             @endif
                         </div>
                     </div>
                 @endforeach
             </div>
-        @endif
+        </div>
+    </div>
 
-        {{-- Step 3 --}}
-        @if($step === 3)
-            <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Employment</h3>
-
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+    <div class="sheet-section">
+        <h3 class="sheet-title">Employment details</h3>
+        <div class="sheet-body">
+            <div class="sheet-grid">
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Employee no.</label>
                     <input type="text" value="{{ $employeeNoPreview }}" readonly class="{{ $input }} bg-gray-100 font-mono" />
@@ -435,13 +442,22 @@
                     @endif
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Late deduction</label>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Morning late</label>
                     <select wire:model="lateDeduction" class="{{ $input }} @error('lateDeduction') border-red-400 @enderror">
                         <option value="DEFAULT">Default</option>
                         <option value="YES">Yes</option>
                         <option value="NO">No</option>
                     </select>
                     @error('lateDeduction')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Evening late</label>
+                    <select wire:model="eveningLate" class="{{ $input }} @error('eveningLate') border-red-400 @enderror">
+                        <option value="DEFAULT">Default</option>
+                        <option value="YES">Yes</option>
+                        <option value="NO">No</option>
+                    </select>
+                    @error('eveningLate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Break available</label>
@@ -453,16 +469,15 @@
                     @error('breakAvailable')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
             </div>
-        @endif
+        </div>
+    </div>
 
-        {{-- Step 4 --}}
-        @if($step === 4)
-            <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Pay and bank</h3>
-
-            <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Payroll details</h4>
-            <div class="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Basic salary <span class="text-red-500">*</span></label>
+    <div class="sheet-section">
+        <h3 class="sheet-title">Salary details</h3>
+        <div class="sheet-body">
+            <div class="sheet-grid mb-4">
+                <div class="sheet-field">
+                    <label>Basic salary <span class="text-red-500">*</span></label>
                     <input wire:model.live="basicSalary" type="text" maxlength="25" inputmode="decimal" @readonly($type === 'INTERN')
                         class="{{ $input }} {{ $type === 'INTERN' ? 'bg-gray-100' : '' }} @error('basicSalary') border-red-400 @enderror" />
                     @if($type === 'INTERN')
@@ -470,8 +485,8 @@
                     @endif
                     @error('basicSalary')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">OT rate mode <span class="text-red-500">*</span></label>
+                <div class="sheet-field">
+                    <label>OT rate mode <span class="text-red-500">*</span></label>
                     <select wire:model.live="otRateMode" class="{{ $input }} @error('otRateMode') border-red-400 @enderror">
                         @foreach($otRateModes as $mode)
                             <option value="{{ $mode->value }}">{{ $mode->value }}</option>
@@ -480,14 +495,14 @@
                     @error('otRateMode')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
                 @if($otRateMode === 'FIXED')
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Fixed OT rate <span class="text-red-500">*</span></label>
+                    <div class="sheet-field">
+                        <label>Fixed OT rate <span class="text-red-500">*</span></label>
                         <input wire:model.live="otRate" type="text" maxlength="25" inputmode="decimal" class="{{ $input }} @error('otRate') border-red-400 @enderror" />
                         @error('otRate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                     </div>
                 @endif
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Attendance tier</label>
+                <div class="sheet-field">
+                    <label>Attendance tier</label>
                     <select wire:model.live="attendanceTierCode" class="{{ $input }} @error('attendanceTierCode') border-red-400 @enderror">
                         <option value="">None</option>
                         @foreach($attendanceTiers as $tier)
@@ -495,6 +510,10 @@
                         @endforeach
                     </select>
                     @error('attendanceTierCode')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                </div>
+                <div class="sheet-field">
+                    <label>Total salary</label>
+                    <input type="text" value="{{ $totalSalaryPreview }}" readonly class="{{ $input }} bg-gray-100 font-mono" />
                 </div>
             </div>
 
@@ -535,12 +554,6 @@
                         </div>
                     </div>
                 @endforeach
-            </div>
-
-            <div class="mb-6 max-w-xs">
-                <label class="mb-1 block text-xs font-medium text-gray-600">Total salary</label>
-                <input type="text" value="{{ $totalSalaryPreview }}" readonly class="{{ $input }} bg-gray-100 font-mono" />
-                {{-- <p class="mt-1 text-xs text-gray-500">Basic salary plus earnings and attendance amount.</p> --}}
             </div>
 
             <div class="mb-2 mt-2 flex items-center justify-between">
@@ -688,44 +701,37 @@
                     </div>
                 </div>
             @endif
-        @endif
+        </div>
+    </div>
 
-        {{-- Step 5 --}}
-        @if($step === 5)
-            <h3 class="mb-4 border-b pb-2 text-sm font-semibold text-gray-700">Review</h3>
-
-            @if($domainError !== '')
-                <div class="mb-4 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">{{ $domainError }}</div>
-            @endif
-
-            <p class="mb-4 rounded bg-blue-50 px-3 py-2 text-xs text-blue-800">The employee number will be issued when you save.</p>
-
-            <dl class="grid grid-cols-1 gap-x-6 gap-y-2 text-sm md:grid-cols-2">
+    <div class="mt-4 flex flex-wrap items-center justify-end gap-3 rounded border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <a href="{{ route('employees.index') }}" class="rounded border px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Cancel</a>
+        <button type="button" wire:click="goToReview" wire:loading.attr="disabled" wire:target="goToReview"
+            class="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">Review</button>
+    </div>
+    @else
+    <div class="sheet-section">
+        <h3 class="sheet-title">Review</h3>
+        <div class="sheet-body">
+            <p class="mb-3 rounded bg-blue-50 px-3 py-2 text-xs text-blue-800">The employee number will be issued when you save.</p>
+            <div class="sheet-grid">
                 @foreach($review as $label => $value)
-                    <div class="flex gap-2">
-                        <dt class="w-40 shrink-0 text-gray-500">{{ $label }}</dt>
-                        <dd class="text-gray-800">{{ $value }}</dd>
+                    <div class="sheet-field">
+                        <label>{{ $label }}</label>
+                        <div class="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-sm text-slate-800">{{ $value }}</div>
                     </div>
                 @endforeach
-            </dl>
-        @endif
-
-        <div class="mt-6 flex justify-between border-t pt-4">
-            <div>
-                @if($step > 1)
-                    <button type="button" wire:click="back" class="rounded border px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Back</button>
-                @endif
-            </div>
-            <div class="flex gap-2">
-                <a href="{{ route('employees.index') }}" class="rounded border px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Cancel</a>
-                @if($step < 5)
-                    <button type="button" wire:click="next" wire:loading.attr="disabled" wire:target="next"
-                        class="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">Next</button>
-                @else
-                    <button type="button" wire:click="hire" wire:loading.attr="disabled" wire:target="hire"
-                        class="rounded bg-green-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50">Add</button>
-                @endif
             </div>
         </div>
     </div>
+
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <button type="button" wire:click="back" class="rounded border px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Back</button>
+        <div class="flex gap-2">
+            <a href="{{ route('employees.index') }}" class="rounded border px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Cancel</a>
+            <button type="button" wire:click="hire" wire:loading.attr="disabled" wire:target="hire"
+                class="rounded bg-green-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50">Submit</button>
+        </div>
+    </div>
+    @endif
 </div>

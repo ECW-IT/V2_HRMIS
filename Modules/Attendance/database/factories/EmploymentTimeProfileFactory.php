@@ -26,6 +26,7 @@ class EmploymentTimeProfileFactory extends Factory
             'attendance_mode' => AttendanceMode::PUNCH,
             'ot_mode' => OtMode::NONE,
             'late_deduction' => false,
+            'evening_late' => null,
             'break_available' => null,
             'uses_custom_times' => false,
         ];

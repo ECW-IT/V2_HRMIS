@@ -33,6 +33,8 @@ class EmployeeCategoriesIndex extends Component
 
     public bool $lateDeduction = false;
 
+    public bool $eveningLate = true;
+
     /** @var list<array{name: string, start_time: string, end_time: string, is_paid: bool}> */
     public array $breaks = [];
 
@@ -55,6 +57,7 @@ class EmployeeCategoriesIndex extends Component
         $this->earlyOt = (bool) $category->early_ot;
         $this->eveningOt = (bool) $category->evening_ot;
         $this->lateDeduction = (bool) $category->late_deduction;
+        $this->eveningLate = (bool) $category->evening_late;
         $this->breaks = $category->breaks->map(fn ($break) => [
             'name' => $break->name,
             'start_time' => substr((string) $break->start_time, 0, 5),
@@ -82,6 +85,7 @@ class EmployeeCategoriesIndex extends Component
             'earlyOt' => ['boolean'],
             'eveningOt' => ['boolean'],
             'lateDeduction' => ['boolean'],
+            'eveningLate' => ['boolean'],
             'breaks' => ['array'],
         ]);
 
@@ -97,6 +101,7 @@ class EmployeeCategoriesIndex extends Component
             'early_ot' => $validated['earlyOt'],
             'evening_ot' => $validated['eveningOt'],
             'late_deduction' => $validated['lateDeduction'],
+            'evening_late' => $validated['eveningLate'],
             'breaks' => $breaks,
         ];
 
@@ -118,11 +123,26 @@ class EmployeeCategoriesIndex extends Component
         $this->closeForm();
     }
 
-    public function toggleActive(int $categoryId): void
+    public function dismissError(string $key = 'deactivate'): void
+    {
+        $this->resetErrorBag($key);
+    }
+
+    public function toggleActive(int $categoryId, EmployeeCategoryService $categories): void
     {
         $this->authorize('org.manage');
+        $this->resetErrorBag('deactivate');
         $category = EmployeeCategory::query()->findOrFail($categoryId);
-        $category->update(['is_active' => ! $category->is_active]);
+
+        try {
+            if ($category->is_active) {
+                $categories->deactivate($category);
+            } else {
+                $category->update(['is_active' => true]);
+            }
+        } catch (DomainException $e) {
+            $this->addError('deactivate', $e->getMessage());
+        }
     }
 
     public function openEmployees(int $categoryId): void
@@ -173,6 +193,7 @@ class EmployeeCategoriesIndex extends Component
         $this->earlyOt = false;
         $this->eveningOt = false;
         $this->lateDeduction = false;
+        $this->eveningLate = true;
         $this->breaks = [];
     }
 

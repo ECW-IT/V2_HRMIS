@@ -1,0 +1,14 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <rect width="120" height="120" fill="#d6e8f7"/>
+  <g fill="none" stroke="#b7d4ee" stroke-width="1.2" opacity="0.9">
+    <path d="M0 20h120M0 40h120M0 60h120M0 80h120M0 100h120"/>
+    <path d="M20 0v120M40 0v120M60 0v120M80 0v120M100 0v120"/>
+    <path d="M0 0l120 120M20 0l100 100M0 20l100 100M0 40l80 80M0 60l60 60"/>
+    <path d="M120 0L0 120M100 0L0 100M80 0L0 80M60 0L0 60"/>
+  </g>
+  <g fill="#9ec4e6" opacity="0.35">
+    <rect x="8" y="8" width="14" height="14" transform="rotate(45 15 15)"/>
+    <rect x="88" y="28" width="12" height="12" transform="rotate(45 94 34)"/>
+    <rect x="38" y="78" width="16" height="16" transform="rotate(45 46 86)"/>
+  </g>
+</svg>

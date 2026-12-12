@@ -134,7 +134,8 @@ class ReadinessDashboard extends Component
                 $assignment = $employment->assignments->first();
                 $rows[] = [
                     'employee_no' => $employment->employee_no,
-                    'name' => trim($employment->person->first_name.' '.$employment->person->last_name),
+                    'name' => (string) ($employment->person->calling_name
+                        ?: trim($employment->person->first_name.' '.$employment->person->last_name)),
                     'department' => $assignment?->orgUnit?->name ?? '—',
                     'job' => $assignment?->designation?->name ?? '—',
                 ];

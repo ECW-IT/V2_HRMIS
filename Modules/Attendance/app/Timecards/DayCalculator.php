@@ -14,7 +14,7 @@ final class DayCalculator
      * @param  array<int, array{start: string, end: string, paid: bool}>  $breaks  times as 'H:i' or 'H:i:s'
      * @param  array<int, \DateTimeInterface>  $punches  any order; duplicates allowed
      */
-    public function calculate(string $workDate, Shift $shift, array $breaks, OtMode $otMode, bool $lateDeduction, array $punches): DayResult
+    public function calculate(string $workDate, Shift $shift, array $breaks, OtMode $otMode, bool $lateDeduction, array $punches, bool $eveningLate = true): DayResult
     {
         $unique = $this->uniqueSorted($punches);
         $count = count($unique);
@@ -54,10 +54,10 @@ final class DayCalculator
             $lateIn = intdiv($first->getTimestamp() - $lateFrom->getTimestamp(), 60) + 1;
         }
 
-        // Evening late: any short-leave day (out from early_leave_from up to before end).
-        // Not gated by late_deduction — that flag only controls morning late-in.
+        // Evening late: short-leave day (out from early_leave_from up to before end).
+        // Gated by evening_late; late_deduction only controls morning late-in.
         $earlyOut = 0;
-        if ($shortLeave) {
+        if ($eveningLate && $shortLeave) {
             $earlyOut = (int) ceil(($end->getTimestamp() - $last->getTimestamp()) / 60);
         }
 

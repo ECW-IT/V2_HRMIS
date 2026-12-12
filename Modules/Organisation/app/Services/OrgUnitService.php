@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Assignment;
 use Modules\Organisation\Enums\OrgUnitType;
+use Modules\Organisation\Exceptions\CannotDeactivate;
 use Modules\Organisation\Exceptions\DuplicateName;
 use Modules\Organisation\Exceptions\InvalidOrgMove;
 use Modules\Organisation\Exceptions\OrgUnitInUse;
@@ -103,7 +104,7 @@ final class OrgUnitService
         }
 
         if ($this->hasCurrentAssignments($this->descendantIds($unit))) {
-            throw new OrgUnitInUse('Employees are still assigned here.');
+            throw new CannotDeactivate('Cannot deactivate. Active employees are still assigned to this unit.');
         }
 
         $unit->update(['is_active' => false]);
@@ -145,7 +146,7 @@ final class OrgUnitService
         return Assignment::query()
             ->current()
             ->whereIn('org_unit_id', $orgUnitIds)
-            ->whereHas('employment', fn ($q) => $q->where('status', '!=', EmploymentStatus::EXITED))
+            ->whereHas('employment', fn ($q) => $q->where('status', EmploymentStatus::ACTIVE))
             ->exists();
     }
 

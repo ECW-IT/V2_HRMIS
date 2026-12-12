@@ -35,6 +35,8 @@ class TimeProfile extends Component
 
     public string $late_deduction = 'DEFAULT';
 
+    public string $evening_late = 'DEFAULT';
+
     public string $break_available = 'DEFAULT';
 
     public bool $use_custom_times = false;
@@ -77,6 +79,7 @@ class TimeProfile extends Component
         $this->attendance_mode = $current?->attendance_mode->value ?? AttendanceMode::PUNCH->value;
         $this->ot_mode = $current?->ot_mode?->value ?? 'DEFAULT';
         $this->late_deduction = $current?->late_deduction === null ? 'DEFAULT' : ($current->late_deduction ? 'YES' : 'NO');
+        $this->evening_late = $current?->evening_late === null ? 'DEFAULT' : ($current->evening_late ? 'YES' : 'NO');
         $this->break_available = $current?->break_available === null ? 'DEFAULT' : ($current->break_available ? 'YES' : 'NO');
         $this->effective_from = now(config('app.timezone'))->toDateString();
         $this->pay_period_id = null;
@@ -137,6 +140,7 @@ class TimeProfile extends Component
             'attendance_mode' => ['required'],
             'ot_mode' => ['required', 'in:DEFAULT,NONE,MORNING,EVENING,BOTH'],
             'late_deduction' => ['required', 'in:DEFAULT,YES,NO'],
+            'evening_late' => ['required', 'in:DEFAULT,YES,NO'],
             'break_available' => ['required', 'in:DEFAULT,YES,NO'],
         ];
 
@@ -152,6 +156,7 @@ class TimeProfile extends Component
             'attendance_mode' => $validated['attendance_mode'],
             'ot_mode' => $validated['ot_mode'],
             'late_deduction' => $validated['late_deduction'],
+            'evening_late' => $validated['evening_late'],
             'break_available' => $validated['break_available'],
             'times' => null,
         ];

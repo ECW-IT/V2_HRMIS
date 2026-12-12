@@ -29,6 +29,7 @@ class EmploymentTimeProfile extends Model
         'attendance_mode',
         'ot_mode',
         'late_deduction',
+        'evening_late',
         'break_available',
         'uses_custom_times',
         'start_time',
@@ -47,6 +48,7 @@ class EmploymentTimeProfile extends Model
             'attendance_mode' => AttendanceMode::class,
             'ot_mode' => OtMode::class,
             'late_deduction' => NullableBoolean::class,
+            'evening_late' => NullableBoolean::class,
             'break_available' => NullableBoolean::class,
             'uses_custom_times' => 'boolean',
         ];

@@ -172,6 +172,8 @@ class HireWizard extends Component
 
     public string $lateDeduction = 'DEFAULT';
 
+    public string $eveningLate = 'DEFAULT';
+
     public string $breakAvailable = 'DEFAULT';
 
     // Step 4: payroll, bank and fingerprint
@@ -438,6 +440,36 @@ class HireWizard extends Component
         $this->step = max(1, $this->step - 1);
     }
 
+    public function lookupIdentity(): void
+    {
+        $this->authorize('employee.create');
+        $this->domainError = '';
+        $this->completeIdentify();
+    }
+
+    public function goToReview(): void
+    {
+        $this->authorize('employee.create');
+        $this->domainError = '';
+
+        $this->completeIdentify();
+        if ($this->alreadyEmployedMessage !== '' || $this->getErrorBag()->isNotEmpty()) {
+            return;
+        }
+
+        $this->attendanceMode = AttendanceMode::PUNCH->value;
+        $this->ensureDefaultLocation();
+        if (trim($this->accountName) === '') {
+            $this->accountName = $this->nameWithInitials;
+        }
+
+        foreach ([2, 3, 4] as $step) {
+            $this->validateStep($step);
+        }
+
+        $this->step = 5;
+    }
+
     public function hire(
         PersonService $persons,
         EmploymentService $employments,
@@ -448,6 +480,17 @@ class HireWizard extends Component
     ): void {
         $this->authorize('employee.create');
         $this->domainError = '';
+
+        $this->completeIdentify();
+        if ($this->alreadyEmployedMessage !== '' || $this->getErrorBag()->isNotEmpty()) {
+            return;
+        }
+
+        $this->attendanceMode = AttendanceMode::PUNCH->value;
+        $this->ensureDefaultLocation();
+        if (trim($this->accountName) === '') {
+            $this->accountName = $this->nameWithInitials;
+        }
 
         foreach ([2, 3, 4] as $step) {
             $this->validateStep($step);
@@ -496,6 +539,7 @@ class HireWizard extends Component
                     'attendance_mode' => AttendanceMode::PUNCH->value,
                     'ot_mode' => $this->otMode,
                     'late_deduction' => $this->lateDeduction,
+                    'evening_late' => $this->eveningLate,
                     'break_available' => $this->breakAvailable,
                 ]);
 
@@ -804,6 +848,7 @@ class HireWizard extends Component
                 'shiftId' => ['required', 'integer', Rule::exists('shifts', 'id')->where('is_active', true)],
                 'otMode' => ['required', 'in:DEFAULT,NONE,MORNING,EVENING,BOTH'],
                 'lateDeduction' => ['required', 'in:DEFAULT,YES,NO'],
+                'eveningLate' => ['required', 'in:DEFAULT,YES,NO'],
                 'breakAvailable' => ['required', 'in:DEFAULT,YES,NO'],
             ],
             4 => [

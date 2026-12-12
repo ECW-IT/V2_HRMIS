@@ -3,6 +3,9 @@
 namespace Modules\Organisation\Services;
 
 use Illuminate\Support\Facades\DB;
+use Modules\CoreHr\Enums\EmploymentStatus;
+use Modules\CoreHr\Models\Assignment;
+use Modules\Organisation\Exceptions\CannotDeactivate;
 use Modules\Organisation\Exceptions\DuplicateName;
 use Modules\Organisation\Models\Designation;
 
@@ -48,6 +51,21 @@ final class DesignationService
 
             return $designation->fresh();
         });
+    }
+
+    public function deactivate(Designation $designation): void
+    {
+        $hasActiveEmployees = Assignment::query()
+            ->current()
+            ->where('designation_id', $designation->id)
+            ->whereHas('employment', fn ($q) => $q->where('status', EmploymentStatus::ACTIVE))
+            ->exists();
+
+        if ($hasActiveEmployees) {
+            throw new CannotDeactivate('Cannot deactivate. Active employees are still assigned to this designation.');
+        }
+
+        $designation->update(['is_active' => false]);
     }
 
     public static function nameKey(string $name): string

@@ -17,6 +17,7 @@ class Company extends Model
     protected $fillable = [
         'code',
         'name',
+        'address',
         'employee_no_prefix',
         'employee_no_padding',
         'next_employee_seq',

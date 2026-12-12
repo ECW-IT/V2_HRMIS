@@ -179,19 +179,29 @@ trait HrFixtures
         return $shift->fresh(['breaks']);
     }
 
-    /** hired() + time profile from the hire date. $profile keys override: shift_id, attendance_mode, ot_mode, late_deduction (defaults: new shift(), PUNCH, NONE, false). */
+    /** hired() + time profile from the hire date. $profile keys override: shift_id, attendance_mode, ot_mode, late_deduction, evening_late (defaults: new shift(), PUNCH, NONE, false, null). */
     protected function profiled(string $hireDate = '2026-01-01', ?Company $c = null, array $profile = [], array $emp = []): Employment
     {
         $e = $this->hired($hireDate, $c, $emp);
         $shiftId = $profile['shift_id'] ?? $this->shift()->id;
 
-        app(TimeProfileService::class)->set($e, [
+        $payload = [
             'effective_from' => $hireDate,
             'shift_id' => $shiftId,
             'attendance_mode' => $profile['attendance_mode'] ?? AttendanceMode::PUNCH,
             'ot_mode' => $profile['ot_mode'] ?? OtMode::NONE,
             'late_deduction' => $profile['late_deduction'] ?? false,
-        ]);
+        ];
+
+        if (array_key_exists('evening_late', $profile)) {
+            $payload['evening_late'] = $profile['evening_late'];
+        }
+
+        if (array_key_exists('break_available', $profile)) {
+            $payload['break_available'] = $profile['break_available'];
+        }
+
+        app(TimeProfileService::class)->set($e, $payload);
 
         return $e->fresh();
     }

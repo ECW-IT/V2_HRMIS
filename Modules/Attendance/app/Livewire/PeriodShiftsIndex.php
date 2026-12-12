@@ -46,6 +46,8 @@ class PeriodShiftsIndex extends Component
 
     public bool $late_deduction = false;
 
+    public bool $evening_late = true;
+
     public bool $breaks_apply = true;
 
     public string $start_time = '';
@@ -133,6 +135,7 @@ class PeriodShiftsIndex extends Component
             'shift_id' => ['required', 'integer', 'exists:shifts,id'],
             'ot_mode' => ['required', 'in:NONE,MORNING,EVENING,BOTH'],
             'late_deduction' => ['boolean'],
+            'evening_late' => ['boolean'],
             'breaks_apply' => ['boolean'],
             'start_time' => ['required'],
             'end_time' => ['required'],
@@ -173,6 +176,7 @@ class PeriodShiftsIndex extends Component
             'shift_id' => (int) $validated['shift_id'],
             'ot_mode' => $validated['ot_mode'],
             'late_deduction' => (bool) $validated['late_deduction'],
+            'evening_late' => (bool) $validated['evening_late'],
             'break_available' => $this->breaks_apply ? 'YES' : 'NO',
             'times' => [
                 'start_time' => $validated['start_time'],

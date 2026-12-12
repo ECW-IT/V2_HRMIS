@@ -11,6 +11,13 @@
         @endcan
     </div>
 
+    @error('deactivate')
+        <div class="mb-3 flex items-start justify-between gap-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p class="min-w-0">{{ $message }}</p>
+            <button type="button" wire:click="dismissError('deactivate')" class="shrink-0 text-red-500 hover:text-red-700" aria-label="Close">×</button>
+        </div>
+    @enderror
+
     <input type="search" wire:model.live.debounce.300ms="search" placeholder="Search categories" class="mb-3 w-full max-w-sm rounded border border-slate-300 px-3 py-2 text-sm">
 
     <div class="overflow-hidden rounded border bg-white">
@@ -22,7 +29,8 @@
                     <th class="px-3 py-2">Name</th>
                     <th class="px-3 py-2">Early OT</th>
                     <th class="px-3 py-2">Evening OT</th>
-                    <th class="px-3 py-2">Late</th>
+                    <th class="px-3 py-2">Morning late</th>
+                    <th class="px-3 py-2">Evening late</th>
                     <th class="px-3 py-2">Breaks</th>
                     {{-- <th class="px-3 py-2">Active</th> --}}
                     <th class="px-3 py-2">Employees</th>
@@ -38,6 +46,7 @@
                         <td class="px-3 py-2">{{ $category->early_ot ? 'Yes' : 'No' }}</td>
                         <td class="px-3 py-2">{{ $category->evening_ot ? 'Yes' : 'No' }}</td>
                         <td class="px-3 py-2">{{ $category->late_deduction ? 'Yes' : 'No' }}</td>
+                        <td class="px-3 py-2">{{ $category->evening_late ? 'Yes' : 'No' }}</td>
                         <td class="px-3 py-2">{{ $category->breaks->isEmpty() ? 'None' : $category->breaks->pluck('name')->join(', ') }}</td>
                         {{-- <td class="px-3 py-2">{{ $category->is_active ? 'Yes' : 'No' }}</td> --}}
                         <td class="px-3 py-2">
@@ -60,7 +69,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="8" class="px-3 py-6 text-center text-slate-500">No categories found.</td></tr>
+                    <tr><td colspan="9" class="px-3 py-6 text-center text-slate-500">No categories found.</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -95,7 +104,10 @@
                         <input type="checkbox" wire:model="eveningOt" class="rounded border"> Evening OT
                     </label>
                     <label class="flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" wire:model="lateDeduction" class="rounded border"> Late deduction
+                        <input type="checkbox" wire:model="lateDeduction" class="rounded border"> Morning late
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" wire:model="eveningLate" class="rounded border"> Evening late
                     </label>
                     <div>
                         <div class="mb-2 flex items-center justify-between">

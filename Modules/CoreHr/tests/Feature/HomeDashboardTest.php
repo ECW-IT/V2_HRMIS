@@ -225,10 +225,10 @@ class HomeDashboardTest extends TestCase
         $this->assertSame(1, $metrics['today_late']['count']);
     }
 
-    public function test_clicking_a_card_opens_details_modal_with_name_emp_no_department(): void
+    public function test_total_employees_card_shows_department_chart_only(): void
     {
         $c = $this->company();
-        $e = $this->hired('2026-01-01', $c, [], $this->person(['name_with_initials' => 'T. Modal']));
+        $this->hired('2026-01-01', $c, [], $this->person(['name_with_initials' => 'T. Modal']));
 
         $user = User::factory()
             ->forCompanies([$c])
@@ -240,9 +240,32 @@ class HomeDashboardTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(HomeDashboard::class)
+            ->assertSee('Total Employees — Department Wise')
             ->call('openDetails', 'total_employees')
+            ->assertSet('showDetails', false)
+            ->assertSet('detailKey', 'total_employees')
+            ->assertSee('Total Employees — Department Wise')
+            ->assertDontSee('Emp no.');
+    }
+
+    public function test_clicking_a_card_opens_details_modal_with_name_emp_no_department(): void
+    {
+        $c = $this->company();
+        $e = $this->hired('2026-08-15', $c, [], $this->person(['name_with_initials' => 'T. Modal']));
+
+        $user = User::factory()
+            ->forCompanies([$c])
+            ->withPermissions('employee.view', 'timecard.view')
+            ->create(['must_change_password' => false]);
+
+        $this->actingAs($user);
+        CompanyContext::set($c->id);
+
+        Livewire::actingAs($user)
+            ->test(HomeDashboard::class)
+            ->call('openDetails', 'three_month')
             ->assertSet('showDetails', true)
-            ->assertSet('detailTitle', 'Total employees')
+            ->assertSet('detailTitle', '3 months completed')
             ->assertSee('T. Modal')
             ->assertSee($e->employee_no)
             ->assertSee('Emp no.')
@@ -254,7 +277,7 @@ class HomeDashboardTest extends TestCase
         ini_set('memory_limit', '512M');
 
         $c = $this->company();
-        $this->hired('2026-01-01', $c, [], $this->person(['name_with_initials' => 'T. Export']));
+        $this->hired('2026-08-15', $c, [], $this->person(['name_with_initials' => 'T. Export']));
 
         $user = User::factory()
             ->forCompanies([$c])
@@ -266,15 +289,15 @@ class HomeDashboardTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(HomeDashboard::class)
-            ->call('openDetails', 'total_employees')
+            ->call('openDetails', 'three_month')
             ->call('downloadExcel')
-            ->assertFileDownloaded('home-total-employees.xlsx');
+            ->assertFileDownloaded('home-3-months-completed.xlsx');
 
         Livewire::actingAs($user)
             ->test(HomeDashboard::class)
-            ->call('openDetails', 'total_employees')
+            ->call('openDetails', 'three_month')
             ->call('downloadPdf')
-            ->assertFileDownloaded('home-total-employees.pdf');
+            ->assertFileDownloaded('home-3-months-completed.pdf');
     }
 
     public function test_today_birthday_wish_image_can_be_downloaded(): void

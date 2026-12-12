@@ -3,7 +3,6 @@
 namespace Modules\Organisation\Livewire;
 
 use App\Exceptions\Domain\DomainException;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
 use Modules\Organisation\Livewire\Concerns\ShowsOrgEmployees;
@@ -57,16 +56,23 @@ class DesignationsIndex extends Component
         $this->authorize('org.manage');
 
         $validated = $this->validate([
-            'code' => ['required', 'string', 'max:20', Rule::unique('designations', 'code')->ignore($this->editingId)],
             'name' => ['required', 'string', 'max:150'],
         ]);
 
         try {
             if ($this->editingId === null) {
-                $designations->create($validated);
+                $designations->create([
+                    'code' => $this->code !== ''
+                        ? $this->code
+                        : $this->uniqueCodeFromName($validated['name']),
+                    'name' => $validated['name'],
+                ]);
             } else {
                 $designation = Designation::query()->findOrFail($this->editingId);
-                $designations->update($designation, $validated);
+                $designations->update($designation, [
+                    'code' => $designation->code,
+                    'name' => $validated['name'],
+                ]);
             }
         } catch (DomainException $e) {
             $this->addError('name', $e->getMessage());
@@ -77,11 +83,45 @@ class DesignationsIndex extends Component
         $this->closeForm();
     }
 
-    public function toggleActive(int $designationId): void
+    private function uniqueCodeFromName(string $name): string
+    {
+        $base = strtoupper((string) preg_replace('/[^A-Za-z0-9]+/', '', $name));
+        $base = substr($base !== '' ? $base : 'DESIG', 0, 16);
+
+        $code = $base;
+        $n = 2;
+        while (Designation::query()->where('code', $code)->exists()) {
+            $suffix = (string) $n;
+            $code = substr($base, 0, max(1, 20 - strlen($suffix))).$suffix;
+            $n++;
+            if ($n > 9999) {
+                break;
+            }
+        }
+
+        return $code;
+    }
+
+    public function dismissError(string $key = 'deactivate'): void
+    {
+        $this->resetErrorBag($key);
+    }
+
+    public function toggleActive(int $designationId, DesignationService $designations): void
     {
         $this->authorize('org.manage');
+        $this->resetErrorBag('deactivate');
         $designation = Designation::query()->findOrFail($designationId);
-        $designation->update(['is_active' => ! $designation->is_active]);
+
+        try {
+            if ($designation->is_active) {
+                $designations->deactivate($designation);
+            } else {
+                $designation->update(['is_active' => true]);
+            }
+        } catch (DomainException $e) {
+            $this->addError('deactivate', $e->getMessage());
+        }
     }
 
     public function openEmployees(int $designationId): void
@@ -102,6 +142,7 @@ class DesignationsIndex extends Component
         $this->authorize('org.view');
 
         $rows = Designation::query()
+            ->where('is_active', true)
             ->withCount([
                 'assignments as employees_count' => $this->currentAssignmentEmployeesCountConstraint(),
             ])
@@ -111,7 +152,7 @@ class DesignationsIndex extends Component
                         ->orWhere('name', 'like', '%'.$this->search.'%');
                 });
             })
-            ->orderBy('code')
+            ->orderBy('name')
             ->get();
 
         return view('organisation::livewire.designations-index', [

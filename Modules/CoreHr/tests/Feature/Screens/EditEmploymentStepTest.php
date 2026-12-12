@@ -311,7 +311,8 @@ class EditEmploymentStepTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
-            ->assertSee('Late deduction')
+            ->assertSee('Morning late')
+            ->assertSee('Evening late')
             ->set('lateDeduction', 'YES')
             ->set('lateEffectiveFrom', '2026-06-01')
             ->call('save')
@@ -330,6 +331,36 @@ class EditEmploymentStepTest extends TestCase
         $this->assertSame($shiftId, $after->shift_id);
         $this->assertSame($otMode, $after->ot_mode);
         $this->assertSame($before->attendance_mode, $after->attendance_mode);
+    }
+
+    public function test_evening_late_sends_for_approval_without_changing_shift(): void
+    {
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, ['evening_late' => true]);
+        $shiftId = $employment->timeProfiles()->sole()->shift_id;
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
+            ->set('eveningLate', 'NO')
+            ->set('shiftEffectiveFrom', '2026-06-01')
+            ->call('saveTimeProfileSection')
+            ->assertHasNoErrors()
+            ->assertSee('Sent for approval');
+
+        $request = ApprovalRequest::sole();
+        $this->assertSame('NO', $request->payload['profile']['evening_late']);
+        $this->assertArrayNotHasKey('late_deduction', $request->payload['profile']);
+
+        app(ApprovalService::class)->approve($request, auth()->user());
+
+        $profiles = app(TimeProfileService::class);
+        $before = $profiles->on($employment, '2026-05-31');
+        $after = $profiles->on($employment, '2026-06-01');
+
+        $this->assertTrue($before->evening_late ?? true);
+        $this->assertFalse($after->evening_late);
+        $this->assertSame($shiftId, $after->shift_id);
     }
 
     public function test_shift_sends_for_approval_from_a_date_without_changing_ot_or_late(): void
@@ -408,6 +439,7 @@ class EditEmploymentStepTest extends TestCase
             'early_ot' => true,
             'evening_ot' => false,
             'late_deduction' => true,
+            'evening_late' => false,
         ]);
         $category->breaks()->create([
             'name' => 'Lunch',
@@ -422,7 +454,8 @@ class EditEmploymentStepTest extends TestCase
             ->set('employeeCategoryId', $category->id)
             ->assertSee('early OT on')
             ->assertSee('evening OT off')
-            ->assertSee('late on')
+            ->assertSee('morning late on')
+            ->assertSee('evening late off')
             ->assertSee('Lunch');
     }
 
@@ -448,6 +481,7 @@ class EditEmploymentStepTest extends TestCase
         $this->assertSame(OtMode::EVENING->value, $request->payload['profile']['ot_mode']);
         $this->assertSame($shiftId, (int) $request->payload['profile']['shift_id']);
         $this->assertArrayNotHasKey('late_deduction', $request->payload['profile']);
+        $this->assertArrayNotHasKey('evening_late', $request->payload['profile']);
         $this->assertArrayNotHasKey('break_available', $request->payload['profile']);
 
         $profiles = app(TimeProfileService::class);

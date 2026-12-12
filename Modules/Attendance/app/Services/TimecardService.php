@@ -161,6 +161,7 @@ final class TimecardService
                 $resolved['ot_mode'],
                 $resolved['late_deduction'],
                 $punches,
+                $resolved['evening_late'],
             );
 
             $engine = [

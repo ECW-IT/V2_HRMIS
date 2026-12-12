@@ -23,6 +23,7 @@ class EmployeeCategory extends Model
         'early_ot',
         'evening_ot',
         'late_deduction',
+        'evening_late',
     ];
 
     protected function casts(): array
@@ -33,6 +34,7 @@ class EmployeeCategory extends Model
             'early_ot' => 'boolean',
             'evening_ot' => 'boolean',
             'late_deduction' => 'boolean',
+            'evening_late' => 'boolean',
         ];
     }
 
@@ -53,10 +55,11 @@ class EmployeeCategory extends Model
         $breakText = $names->isEmpty() ? 'none' : $names->join(', ', ' and ');
 
         return sprintf(
-            'Category: early OT %s, evening OT %s, late %s, breaks %s',
+            'Category: early OT %s, evening OT %s, morning late %s, evening late %s, breaks %s',
             $this->early_ot ? 'on' : 'off',
             $this->evening_ot ? 'on' : 'off',
             $this->late_deduction ? 'on' : 'off',
+            $this->evening_late ? 'on' : 'off',
             $breakText,
         );
     }

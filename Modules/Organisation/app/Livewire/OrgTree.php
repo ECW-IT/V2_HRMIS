@@ -150,32 +150,32 @@ class OrgTree extends Component
                 $units->move($unit, $newParent);
             } elseif ($this->formMode === 'edit') {
                 $validated = $this->validate([
-                    'code' => ['required', 'string', 'max:20'],
                     'name' => ['required', 'string', 'max:150'],
                     'type' => ['required', Rule::enum(OrgUnitType::class)],
                 ]);
                 $unit = OrgUnit::query()->findOrFail($this->editingId);
                 $units->update($unit, [
-                    'code' => $validated['code'],
+                    'code' => $unit->code,
                     'name' => $validated['name'],
                     'type' => OrgUnitType::from($validated['type']),
                 ]);
             } else {
                 $validated = $this->validate([
-                    'code' => ['required', 'string', 'max:20'],
                     'name' => ['required', 'string', 'max:150'],
                     'type' => ['required', Rule::enum(OrgUnitType::class)],
                 ]);
                 $units->create([
                     'company_id' => $companyId,
                     'parent_id' => $this->parentId,
-                    'code' => $validated['code'],
+                    'code' => $this->code !== ''
+                        ? $this->code
+                        : $this->uniqueCodeFromName($validated['name'], $companyId),
                     'name' => $validated['name'],
                     'type' => OrgUnitType::from($validated['type']),
                 ]);
             }
         } catch (DomainException $e) {
-            $this->addError('code', $e->getMessage());
+            $this->addError('name', $e->getMessage());
 
             return;
         }
@@ -183,9 +183,15 @@ class OrgTree extends Component
         $this->closeForm();
     }
 
+    public function dismissError(string $key = 'tree'): void
+    {
+        $this->resetErrorBag($key);
+    }
+
     public function deactivate(int $unitId, OrgUnitService $units): void
     {
         $this->authorize('org.manage');
+        $this->resetErrorBag('tree');
 
         try {
             $units->deactivate(OrgUnit::query()->findOrFail($unitId));
@@ -288,6 +294,25 @@ class OrgTree extends Component
             OrgUnitType::SUBSECTION->value => 'Add sub section',
             default => 'Add department',
         };
+    }
+
+    private function uniqueCodeFromName(string $name, int $companyId): string
+    {
+        $base = strtoupper((string) preg_replace('/[^A-Za-z0-9]+/', '', $name));
+        $base = substr($base !== '' ? $base : 'UNIT', 0, 16);
+
+        $code = $base;
+        $n = 2;
+        while (OrgUnit::query()->where('company_id', $companyId)->where('code', $code)->exists()) {
+            $suffix = (string) $n;
+            $code = substr($base, 0, max(1, 20 - strlen($suffix))).$suffix;
+            $n++;
+            if ($n > 9999) {
+                break;
+            }
+        }
+
+        return $code;
     }
 
     protected function typeLabel(string $type): string

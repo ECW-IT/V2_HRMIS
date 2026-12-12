@@ -37,6 +37,8 @@ class TimeProfilesBulk extends Component
 
     public bool $late_deduction = false;
 
+    public bool $evening_late = true;
+
     public bool $showChangeModal = false;
 
     public string $selectionError = '';
@@ -78,6 +80,7 @@ class TimeProfilesBulk extends Component
         $this->attendance_mode = AttendanceMode::PUNCH->value;
         $this->ot_mode = OtMode::NONE->value;
         $this->late_deduction = false;
+        $this->evening_late = true;
         $this->showChangeModal = true;
     }
 
@@ -99,6 +102,7 @@ class TimeProfilesBulk extends Component
             'attendance_mode' => ['required'],
             'ot_mode' => ['required'],
             'late_deduction' => ['boolean'],
+            'evening_late' => ['boolean'],
         ]);
 
         $raw = $service->setMany($validated['selected'], [
@@ -107,6 +111,7 @@ class TimeProfilesBulk extends Component
             'attendance_mode' => $validated['attendance_mode'],
             'ot_mode' => $validated['ot_mode'],
             'late_deduction' => $validated['late_deduction'],
+            'evening_late' => $validated['evening_late'],
         ]);
 
         foreach ($raw as $employmentId => $result) {

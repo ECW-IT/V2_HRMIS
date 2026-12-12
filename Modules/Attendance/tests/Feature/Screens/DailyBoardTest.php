@@ -9,11 +9,14 @@ use Database\Seeders\ApprovalDefinitionSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Modules\Attendance\Enums\DayType;
 use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Livewire\DailyBoard;
 use Modules\Attendance\Models\Punch;
+use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Services\DailyAttendanceReportService;
 use Modules\Attendance\Services\TimecardService;
+use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
 use Modules\Leave\Database\Seeders\LeaveSeeder;
 use Modules\Leave\Enums\LeavePortion;
@@ -391,6 +394,33 @@ class DailyBoardTest extends TestCase
         ]);
     }
 
+    public function test_board_hides_evening_late_when_evening_late_is_off(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, [
+            'late_deduction' => true,
+            'evening_late' => false,
+        ]);
+        $this->punch($employment, '2026-12-01 08:36:00');
+        $this->punch($employment, '2026-12-01 16:30:00');
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('date', '2026-12-01')
+            ->assertSeeHtml('>31</td>');
+
+        $this->assertDatabaseHas('timecards', [
+            'employment_id' => $employment->id,
+            'work_date' => '2026-12-01',
+            'late_in_minutes' => 31,
+            'early_out_minutes' => 0,
+            'short_leave' => 1,
+        ]);
+    }
+
     public function test_board_sync_computes_timecard_when_punches_exist_without_card(): void
     {
         Carbon::setTestNow('2026-12-10 09:00:00');
@@ -439,8 +469,8 @@ class DailyBoardTest extends TestCase
         $this->punch($employment, '2026-12-01 08:30:00');
         $this->punch($employment, '2026-12-01 17:00:00');
 
-        $period = app(\Modules\Calendar\Services\PayPeriodService::class)->ensure($company, 2026, 12);
-        \Modules\Attendance\Models\Timecard::factory()->create([
+        $period = app(PayPeriodService::class)->ensure($company, 2026, 12);
+        Timecard::factory()->create([
             'company_id' => $company->id,
             'employment_id' => $employment->id,
             'work_date' => '2026-12-01',
@@ -449,7 +479,7 @@ class DailyBoardTest extends TestCase
             'first_in' => '2026-12-01 08:30:00',
             'last_out' => '2026-12-01 17:00:00',
             'punch_count' => 2,
-            'day_type' => \Modules\Attendance\Enums\DayType::FULL,
+            'day_type' => DayType::FULL,
             'day_value' => 1,
             'short_leave' => true,
             'late_in_minutes' => 0,

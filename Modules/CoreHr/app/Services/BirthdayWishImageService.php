@@ -135,7 +135,7 @@ final class BirthdayWishImageService
 
         $this->paintDetails(
             $canvas,
-            (string) ($employment->person?->name_with_initials ?? ''),
+            (string) ($employment->person?->calling_name ?: $employment->person?->name_with_initials ?? ''),
             (string) $employment->employee_no,
             $this->departmentName($employment),
             $detailsY,

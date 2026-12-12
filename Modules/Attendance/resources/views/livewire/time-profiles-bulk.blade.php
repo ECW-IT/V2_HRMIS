@@ -129,9 +129,12 @@
                             @endforeach
                         </select>
                     </div>
-                    <div class="flex items-end md:col-span-2">
+                    <div class="flex items-end gap-4 md:col-span-2">
                         <label class="flex items-center gap-2 text-sm">
-                            <input type="checkbox" wire:model="late_deduction"> Late deduction
+                            <input type="checkbox" wire:model="late_deduction"> Morning late
+                        </label>
+                        <label class="flex items-center gap-2 text-sm">
+                            <input type="checkbox" wire:model="evening_late"> Evening late
                         </label>
                     </div>
                 </div>

@@ -121,6 +121,8 @@ class EditEmploymentStep extends Component
 
     public string $lateDeduction = 'DEFAULT';
 
+    public string $eveningLate = 'DEFAULT';
+
     public string $lateEffectiveFrom = '';
 
     public string $lateDeductionMessage = '';
@@ -178,6 +180,7 @@ class EditEmploymentStep extends Component
         $this->shiftId = $profile?->shift_id;
         $this->otMode = $profile?->ot_mode instanceof OtMode ? $profile->ot_mode->value : 'DEFAULT';
         $this->lateDeduction = $this->yesNo($profile?->late_deduction);
+        $this->eveningLate = $this->yesNo($profile?->evening_late);
         $this->breakAvailable = $this->yesNo($profile?->break_available);
 
         $this->loadAssignmentFields();
@@ -713,6 +716,7 @@ class EditEmploymentStep extends Component
         $this->validate([
             'lateEffectiveFrom' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->employment->hire_date->toDateString()],
             'lateDeduction' => ['required', 'string', 'in:DEFAULT,YES,NO'],
+            'eveningLate' => ['required', 'string', 'in:DEFAULT,YES,NO'],
         ], [
             'lateEffectiveFrom.after_or_equal' => 'The date cannot be before the hire date.',
         ]);
@@ -720,23 +724,33 @@ class EditEmploymentStep extends Component
         $current = $profiles->on($this->employment, $this->lateEffectiveFrom);
 
         if ($current === null) {
-            $this->lateDeductionError = 'No time profile is in force. Set a shift on the time profile before changing late deduction.';
+            $this->lateDeductionError = 'No time profile is in force. Set a shift on the time profile before changing late settings.';
 
             return;
         }
 
-        if ($this->yesNo($current->late_deduction) === $this->lateDeduction) {
+        $morningChanged = $this->yesNo($current->late_deduction) !== $this->lateDeduction;
+        $eveningChanged = $this->yesNo($current->evening_late) !== $this->eveningLate;
+
+        if (! $morningChanged && ! $eveningChanged) {
             $this->lateDeductionError = 'Nothing was changed.';
 
             return;
         }
 
+        $profile = [
+            'effective_from' => $this->lateEffectiveFrom,
+            'shift_id' => $current->shift_id,
+        ];
+        if ($morningChanged) {
+            $profile['late_deduction'] = $this->lateDeduction;
+        }
+        if ($eveningChanged) {
+            $profile['evening_late'] = $this->eveningLate;
+        }
+
         if ($this->submitRequest('SET_TIME_PROFILE', [
-            'profile' => [
-                'effective_from' => $this->lateEffectiveFrom,
-                'shift_id' => $current->shift_id,
-                'late_deduction' => $this->lateDeduction,
-            ],
+            'profile' => $profile,
         ])) {
             $this->lateDeductionMessage = $this->message;
             if ($this->errorMessage !== '') {
@@ -872,6 +886,7 @@ class EditEmploymentStep extends Component
             'shiftId' => ['required', 'integer', 'exists:shifts,id'],
             'otMode' => ['required', 'string', 'in:DEFAULT,'.implode(',', array_column(OtMode::cases(), 'value'))],
             'lateDeduction' => ['required', 'string', 'in:DEFAULT,YES,NO'],
+            'eveningLate' => ['required', 'string', 'in:DEFAULT,YES,NO'],
             'breakAvailable' => ['required', 'string', 'in:DEFAULT,YES,NO'],
         ], [
             'shiftEffectiveFrom.after_or_equal' => 'The date cannot be before the hire date.',
@@ -882,16 +897,17 @@ class EditEmploymentStep extends Component
         $shiftChanged = $current === null || (int) $current->shift_id !== (int) $this->shiftId;
         $otChanged = $current !== null && $this->otMode !== $currentOt;
         $lateChanged = $current !== null && $this->lateDeduction !== $this->yesNo($current->late_deduction);
+        $eveningChanged = $current !== null && $this->eveningLate !== $this->yesNo($current->evening_late);
         $breakChanged = $current !== null && $this->breakAvailable !== $this->yesNo($current->break_available);
 
-        if (! $shiftChanged && ! $otChanged && ! $lateChanged && ! $breakChanged) {
+        if (! $shiftChanged && ! $otChanged && ! $lateChanged && ! $eveningChanged && ! $breakChanged) {
             $this->timeProfileError = 'Nothing was changed.';
 
             return;
         }
 
         if ($current === null && ! $shiftChanged) {
-            $this->timeProfileError = 'No time profile is in force. Set a shift before changing OT, late deduction or break.';
+            $this->timeProfileError = 'No time profile is in force. Set a shift before changing OT, late or break.';
 
             return;
         }
@@ -909,6 +925,9 @@ class EditEmploymentStep extends Component
         }
         if ($lateChanged) {
             $profile['late_deduction'] = $this->lateDeduction;
+        }
+        if ($eveningChanged) {
+            $profile['evening_late'] = $this->eveningLate;
         }
         if ($breakChanged) {
             $profile['break_available'] = $this->breakAvailable;
@@ -1131,7 +1150,10 @@ class EditEmploymentStep extends Component
         $lateProfile = $this->lateEffectiveFrom !== ''
             ? $profiles->on($employment, $this->lateEffectiveFrom)
             : null;
-        if ($lateProfile !== null && $this->lateDeduction !== $this->yesNo($lateProfile->late_deduction)) {
+        if ($lateProfile !== null && (
+            $this->lateDeduction !== $this->yesNo($lateProfile->late_deduction)
+            || $this->eveningLate !== $this->yesNo($lateProfile->evening_late)
+        )) {
             $this->saveLateDeduction($profiles);
             if ($this->lateDeductionError !== '') {
                 $this->errorMessage = $this->lateDeductionError;

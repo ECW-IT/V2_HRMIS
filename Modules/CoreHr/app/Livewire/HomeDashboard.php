@@ -4,10 +4,14 @@ namespace Modules\CoreHr\Livewire;
 
 use App\Support\Company\CompanyContext;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\Attendance\Enums\PunchResolution;
+use Modules\Attendance\Models\Punch;
+use Modules\Attendance\Timecards\WorkDate;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Exports\HrReportExport;
 use Modules\CoreHr\Models\Employment;
@@ -24,8 +28,13 @@ class HomeDashboard extends Component
 
     public string $detailTitle = '';
 
-    /** @var list<array{employment_id: int, employee_no: string, name: string, department: string}> */
+    /** @var list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}> */
     public array $detailPeople = [];
+
+    /** @var list<array{label: string, count: int, pct: float}> */
+    public array $deptCounts = [];
+
+    public bool $showPeopleList = false;
 
     /** @return array<string, string> */
     private function titles(): array
@@ -60,10 +69,28 @@ class HomeDashboard extends Component
             return;
         }
 
+        if ($key === 'total_employees') {
+            $this->detailKey = $key;
+            $this->detailTitle = $titles[$key];
+            $this->detailPeople = [];
+            $this->deptCounts = $this->departmentCounts($block['people']);
+            $this->showDetails = false;
+            $this->showPeopleList = false;
+
+            return;
+        }
+
         $this->detailKey = $key;
         $this->detailTitle = $titles[$key];
         $this->detailPeople = $block['people'];
         $this->showDetails = true;
+        $this->showPeopleList = true;
+        $this->deptCounts = [];
+    }
+
+    public function showDetailedReport(): void
+    {
+        $this->showPeopleList = true;
     }
 
     public function closeDetails(): void
@@ -72,6 +99,91 @@ class HomeDashboard extends Component
         $this->detailKey = '';
         $this->detailTitle = '';
         $this->detailPeople = [];
+        $this->deptCounts = [];
+        $this->showPeopleList = false;
+    }
+
+    /**
+     * @param  list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>  $people
+     * @return list<array{label: string, count: int, pct: float}>
+     */
+    private function departmentCounts(array $people): array
+    {
+        $counts = [];
+        foreach ($people as $person) {
+            $label = $person['department'] !== '' ? $person['department'] : 'Unassigned';
+            $counts[$label] = ($counts[$label] ?? 0) + 1;
+        }
+        arsort($counts);
+        $total = max(1, array_sum($counts));
+
+        $rows = [];
+        foreach ($counts as $label => $count) {
+            $rows[] = [
+                'label' => $label,
+                'count' => $count,
+                'pct' => round(($count / $total) * 100, 1),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Present / absent counts for Mon–Sun of the current week.
+     *
+     * @return list<array{label: string, present: int|null, absent: int|null}>
+     */
+    private function weeklyAttendance(bool $includeAttendance): array
+    {
+        $tz = config('app.timezone');
+        $monday = CarbonImmutable::now($tz)->startOfWeek(CarbonImmutable::MONDAY);
+        $labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        $companyIds = CompanyContext::id() !== null
+            ? [CompanyContext::id()]
+            : CompanyContext::permittedIds();
+        $rows = [];
+
+        for ($i = 0; $i < 7; $i++) {
+            $day = $monday->addDays($i);
+            $present = null;
+            $absent = null;
+
+            if ($includeAttendance) {
+                $date = $day->toDateString();
+                [$from, $to] = WorkDate::window($date);
+
+                $roster = Employment::query()
+                    ->whereIn('company_id', $companyIds)
+                    ->where('status', EmploymentStatus::ACTIVE)
+                    ->whereDate('hire_date', '<=', $date)
+                    ->where(function ($q) use ($date): void {
+                        $q->whereNull('exit_date')->orWhereDate('exit_date', '>', $date);
+                    })
+                    ->count();
+
+                $present = Punch::query()
+                    ->where('resolution', PunchResolution::RESOLVED)
+                    ->where('punched_at', '>=', $from)
+                    ->where('punched_at', '<', $to)
+                    ->whereHas('employment', fn ($q) => $q->whereIn('company_id', $companyIds))
+                    ->selectRaw('employment_id, COUNT(*) as punch_count')
+                    ->groupBy('employment_id')
+                    ->havingRaw('COUNT(*) >= 2')
+                    ->pluck('employment_id')
+                    ->count();
+
+                $absent = max(0, $roster - $present);
+            }
+
+            $rows[] = [
+                'label' => $labels[$i],
+                'present' => $present,
+                'absent' => $absent,
+            ];
+        }
+
+        return $rows;
     }
 
     public function downloadExcel(): BinaryFileResponse
@@ -84,12 +196,14 @@ class HomeDashboard extends Component
                 $person['employee_no'],
                 $person['name'],
                 $person['department'],
+                $person['section'] ?? '',
+                $person['subsection'] ?? '',
             ],
             $this->detailPeople,
         );
 
         return Excel::download(
-            new HrReportExport($this->detailTitle, ['Emp no.', 'Name', 'Department'], $rows),
+            new HrReportExport($this->detailTitle, ['Emp no.', 'Name', 'Department', 'Section', 'Subsection'], $rows),
             'home-'.Str::slug($this->detailTitle).'.xlsx',
         );
     }
@@ -150,8 +264,11 @@ class HomeDashboard extends Component
 
         $includeAttendance = auth()->user()?->can('timecard.view') ?? false;
 
+        $metrics = $dashboard->summary($includeAttendance);
+
         return view('corehr::livewire.home-dashboard', [
-            'metrics' => $dashboard->summary($includeAttendance),
+            'metrics' => $metrics,
+            'overviewDepts' => $this->departmentCounts($metrics['total_employees']['people'] ?? []),
             'birthdayTemplates' => $wishes->templates(),
         ]);
     }

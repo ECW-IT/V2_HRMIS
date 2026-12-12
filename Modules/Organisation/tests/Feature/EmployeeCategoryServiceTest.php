@@ -78,7 +78,7 @@ class EmployeeCategoryServiceTest extends TestCase
         sort($cols);
 
         $this->assertSame(
-            ['code', 'created_at', 'early_ot', 'evening_ot', 'id', 'is_active', 'late_deduction', 'level', 'name', 'name_key', 'updated_at'],
+            ['code', 'created_at', 'early_ot', 'evening_late', 'evening_ot', 'id', 'is_active', 'late_deduction', 'level', 'name', 'name_key', 'updated_at'],
             $cols,
         );
     }
@@ -135,6 +135,7 @@ class EmployeeCategoryServiceTest extends TestCase
             'early_ot' => true,
             'evening_ot' => false,
             'late_deduction' => true,
+            'evening_late' => false,
             'breaks' => [
                 ['name' => 'Lunch', 'start_time' => '12:00', 'end_time' => '12:30', 'is_paid' => false],
                 ['name' => 'Tea', 'start_time' => '15:00', 'end_time' => '15:15', 'is_paid' => true],
@@ -144,6 +145,7 @@ class EmployeeCategoryServiceTest extends TestCase
         $this->assertTrue($category->early_ot);
         $this->assertFalse($category->evening_ot);
         $this->assertTrue($category->late_deduction);
+        $this->assertFalse($category->evening_late);
         $this->assertSame(['Lunch', 'Tea'], $category->breaks->pluck('name')->all());
     }
 

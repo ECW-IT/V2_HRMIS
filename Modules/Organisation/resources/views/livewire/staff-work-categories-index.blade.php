@@ -1,8 +1,8 @@
 <div class="p-4">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="text-lg font-semibold text-slate-800">Office / shop categories</h1>
-            <p class="text-sm text-slate-500">Groups such as office staff and shop and office (separate from payroll employee categories).</p>
+            <h1 class="text-lg font-semibold text-slate-800">Employment Regulations</h1>
+            {{-- <p class="text-sm text-slate-500">Groups such as office staff and shop and office (separate from payroll employee categories).</p> --}}
         </div>
         @can('org.manage')
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
@@ -10,6 +10,13 @@
             </button>
         @endcan
     </div>
+
+    @error('deactivate')
+        <div class="mb-3 flex items-start justify-between gap-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p class="min-w-0">{{ $message }}</p>
+            <button type="button" wire:click="dismissError('deactivate')" class="shrink-0 text-red-500 hover:text-red-700" aria-label="Close">×</button>
+        </div>
+    @enderror
 
     <input type="search" wire:model.live.debounce.300ms="search" placeholder="Search categories" class="mb-3 w-full max-w-sm rounded border border-slate-300 px-3 py-2 text-sm">
 
@@ -40,11 +47,11 @@
                             @can('org.manage')
                                 <div class="inline-flex items-center gap-1.5">
                                     <x-action-icon-button variant="edit" wire:click="openEdit({{ $category->id }})" />
-                                    @if ($category->is_active)
+                                    {{-- @if ($category->is_active)
                                         <x-action-icon-button variant="deactivate" wire:click="deactivate({{ $category->id }})" />
                                     @else
                                         <x-action-icon-button variant="activate" wire:click="activate({{ $category->id }})" />
-                                    @endif
+                                    @endif --}}
                                 </div>
                             @endcan
                         </td>

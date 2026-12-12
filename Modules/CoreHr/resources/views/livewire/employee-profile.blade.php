@@ -27,11 +27,11 @@
     @endif
 
     {{-- Header --}}
-    <div class="mb-4 rounded bg-white p-5 shadow">
+    <div class="mb-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
         <div class="flex flex-wrap items-start gap-4">
             @if($employment->person->photo_path)
                 <img src="{{ route('persons.photo', $employment->person) }}" alt="{{ $employment->person->name_with_initials }}"
-                    class="h-16 w-16 shrink-0 rounded-full object-cover ring-1 ring-gray-200" />
+                    class="h-16 w-16 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />
             @else
                 <div class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[var(--color-erp-accent-soft)] text-xl font-semibold text-[var(--color-erp-accent)]">
                     {{ mb_strtoupper(mb_substr($employment->person->first_name, 0, 1).mb_substr($employment->person->last_name, 0, 1)) }}
@@ -40,22 +40,27 @@
 
             <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
-                    <h1 class="text-lg font-semibold text-gray-800">{{ $employment->person->name_with_initials }}</h1>
+                    <h1 class="text-xl font-semibold text-slate-800">{{ $employment->person->name_with_initials }}</h1>
                     @include('corehr::partials.type-badge', ['type' => $employment->type])
                     @include('corehr::partials.status-badge', ['status' => $employment->status])
                 </div>
-                <p class="mt-1 text-sm text-gray-600">
-                    <span class="font-mono text-xs">{{ $employment->employee_no }}</span>
-                    @if($employment->epf_liable && $employment->epf_no)
-                        · EPF <span class="font-mono text-xs">{{ $employment->epf_no }}</span>
-                    @endif
-                    · {{ $employment->company->name }}
-                </p>
-                <p class="text-sm text-gray-600">
+                <p class="mt-1.5 text-sm text-slate-600">
                     {{ $assignment?->designation?->name ?? '—' }}
-                    · {{ $assignment?->orgUnit?->name ?? '—' }}
+                    <span class="text-slate-300">|</span>
+                    {{ $assignment?->orgUnit?->name ?? '—' }}
                 </p>
-                <p class="mt-1 text-xs text-gray-500">
+                <p class="mt-1 text-sm text-slate-600">
+                    Employee no. <span class="font-mono text-xs font-medium text-slate-800">{{ $employment->employee_no }}</span>
+                    <span class="text-slate-300">|</span>
+                    Join date {{ $employment->hire_date->format('Y-m-d') }}
+                    @if($employment->epf_liable && $employment->epf_no)
+                        <span class="text-slate-300">|</span>
+                        EPF <span class="font-mono text-xs">{{ $employment->epf_no }}</span>
+                    @endif
+                    <span class="text-slate-300">|</span>
+                    {{ $employment->company->name }}
+                </p>
+                <p class="mt-1 text-xs text-slate-500">
                     Hired {{ $employment->hire_date->format('Y-m-d') }} · Service Period {{ $service }}
                     @if($employment->exit_date)
                         · Left {{ $employment->exit_date->format('Y-m-d') }}
@@ -65,7 +70,8 @@
 
             <div class="flex flex-wrap items-center gap-2">
                 <a href="{{ route('employees.personal-sheet', $employment) }}"
-                    class="rounded border border-blue-600 px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50">
+                    class="inline-flex items-center gap-1.5 rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                     Download personal sheet
                 </a>
             </div>
@@ -73,13 +79,13 @@
     </div>
 
     {{-- Tabs --}}
-    <div class="mb-4 flex flex-wrap gap-1 border-b">
+    <div class="mb-4 flex flex-wrap gap-1 border-b border-slate-200">
         @foreach($tabs as $key => $label)
             <button type="button" wire:click="selectTab('{{ $key }}')"
                 @class([
-                    'border-b-2 px-4 py-2 text-sm font-medium',
-                    'border-blue-600 text-blue-700' => $tab === $key,
-                    'border-transparent text-gray-600 hover:text-gray-800' => $tab !== $key,
+                    'border-b-2 px-4 py-2.5 text-sm font-medium transition-colors',
+                    'border-[var(--color-erp-accent)] text-[var(--color-erp-accent)]' => $tab === $key,
+                    'border-transparent text-slate-600 hover:text-slate-800' => $tab !== $key,
                 ])>
                 {{ $label }}
             </button>

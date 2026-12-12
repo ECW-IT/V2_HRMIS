@@ -101,7 +101,8 @@ final class ApprovalReviewPresenter
         'effective_from' => 'Effective from',
         'shift_id' => 'Shift',
         'ot_mode' => 'OT mode',
-        'late_deduction' => 'Late deduction',
+        'late_deduction' => 'Morning late',
+        'evening_late' => 'Evening late',
         'break_available' => 'Break available',
         'attendance_mode' => 'Attendance mode',
         'epf_liable' => 'EPF liable',
@@ -775,6 +776,7 @@ final class ApprovalReviewPresenter
                 'shift_id' => self::shiftLabel($current?->shift_id),
                 'ot_mode' => self::otModeLabel($current?->ot_mode),
                 'late_deduction' => self::triStateLabel($current?->late_deduction),
+                'evening_late' => self::triStateLabel($current?->evening_late),
                 'break_available' => self::triStateLabel($current?->break_available),
                 'attendance_mode' => self::display($current?->attendance_mode),
                 default => self::display($current?->getAttribute($field)),
@@ -783,7 +785,7 @@ final class ApprovalReviewPresenter
             $requestedDisplay = match ($field) {
                 'shift_id' => self::shiftLabel($requested),
                 'ot_mode' => self::otModeLabel($requested),
-                'late_deduction', 'break_available' => self::triStateLabel($requested),
+                'late_deduction', 'evening_late', 'break_available' => self::triStateLabel($requested),
                 default => self::display($requested),
             };
 

@@ -18,7 +18,10 @@
     </div>
 
     @error('tree')
-        <p class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $message }}</p>
+        <div class="mb-3 flex items-start justify-between gap-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p class="min-w-0">{{ $message }}</p>
+            <button type="button" wire:click="dismissError('tree')" class="shrink-0 text-red-500 hover:text-red-700" aria-label="Close">×</button>
+        </div>
     @enderror
 
     @unless ($companySelected)
@@ -57,7 +60,7 @@
                                     @else
                                         <span class="inline-block w-4"></span>
                                     @endif
-                                    <span class="font-medium">{{ $unit->code }}</span>
+                                    
                                     <span class="text-slate-600">{{ $unit->name }}</span>
                                 </div>
                             </td>
@@ -94,11 +97,8 @@
                                             <x-action-icon-button variant="add" label="Add sub section" wire:click="openAddChild({{ $unit->id }})" />
                                         @endif
                                         <x-action-icon-button variant="edit" wire:click="openEdit({{ $unit->id }})" />
-                                        <x-action-icon-button variant="move" wire:click="openMove({{ $unit->id }})" />
                                         @if ($unit->is_active)
                                             <x-action-icon-button variant="deactivate" wire:click="deactivate({{ $unit->id }})" />
-                                        @else
-                                            <x-action-icon-button variant="activate" wire:click="activate({{ $unit->id }})" />
                                         @endif
                                     </div>
                                 @endcan
@@ -187,34 +187,32 @@
                             @error('code') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
                     @else
-                        @if ($parentLabel !== '')
+                        @if ($parentLabel !== '' && $type !== \Modules\Organisation\Enums\OrgUnitType::DEPARTMENT->value)
                             <div>
                                 <label class="mb-1 block text-xs font-medium text-slate-600">Parent</label>
                                 <p class="rounded border bg-slate-50 px-3 py-2 text-sm text-slate-700">{{ $parentLabel }}</p>
                             </div>
                         @endif
                         <div>
-                            <label class="mb-1 block text-xs font-medium text-slate-600">Code</label>
-                            <input type="text" wire:model="code" class="w-full rounded border px-3 py-2 text-sm">
+                            <label class="mb-1 block text-xs font-medium text-slate-600">
+                                @if ($type === \Modules\Organisation\Enums\OrgUnitType::DEPARTMENT->value)
+                                    Department name
+                                @elseif ($type === \Modules\Organisation\Enums\OrgUnitType::SECTION->value)
+                                    Section name
+                                @elseif ($type === \Modules\Organisation\Enums\OrgUnitType::SUBSECTION->value)
+                                    Subsection name
+                                @else
+                                    Name
+                                @endif
+                            </label>
+                            <input type="text" wire:model="name" class="w-full rounded border px-3 py-2 text-sm" placeholder="Enter name">
+                            @error('name') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                             @error('code') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
                         <div>
-                            <label class="mb-1 block text-xs font-medium text-slate-600">Name</label>
-                            <input type="text" wire:model="name" class="w-full rounded border px-3 py-2 text-sm">
-                            @error('name') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                        </div>
-                        <div>
                             <label class="mb-1 block text-xs font-medium text-slate-600">Type</label>
-                            @if ($formMode === 'create')
-                                <p class="rounded border bg-slate-50 px-3 py-2 text-sm capitalize text-slate-700">{{ $typeLabel }}</p>
-                                <input type="hidden" wire:model="type">
-                            @else
-                                <select wire:model="type" class="w-full rounded border px-3 py-2 text-sm">
-                                    @foreach ($types as $case)
-                                        <option value="{{ $case->value }}">{{ $case->value }}</option>
-                                    @endforeach
-                                </select>
-                            @endif
+                            <p class="rounded border bg-slate-50 px-3 py-2 text-sm capitalize text-slate-700">{{ $typeLabel }}</p>
+                            <input type="hidden" wire:model="type">
                             @error('type') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
                     @endif

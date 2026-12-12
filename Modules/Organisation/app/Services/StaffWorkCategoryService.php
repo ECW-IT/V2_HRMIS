@@ -4,7 +4,9 @@ namespace Modules\Organisation\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Employment;
+use Modules\Organisation\Exceptions\CannotDeactivate;
 use Modules\Organisation\Models\StaffWorkCategory;
 
 final class StaffWorkCategoryService
@@ -45,6 +47,15 @@ final class StaffWorkCategoryService
 
     public function deactivate(StaffWorkCategory $category): StaffWorkCategory
     {
+        $hasActiveEmployees = Employment::query()
+            ->where('staff_work_category_id', $category->id)
+            ->where('status', EmploymentStatus::ACTIVE)
+            ->exists();
+
+        if ($hasActiveEmployees) {
+            throw new CannotDeactivate('Cannot deactivate. Active employees are still assigned to this category.');
+        }
+
         $category->update(['is_active' => false]);
 
         return $category->fresh();

@@ -15,6 +15,13 @@
         @endcan
     </div>
 
+    @error('deactivate')
+        <div class="mb-3 flex items-start justify-between gap-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p class="min-w-0">{{ $message }}</p>
+            <button type="button" wire:click="dismissError('deactivate')" class="shrink-0 text-red-500 hover:text-red-700" aria-label="Close">×</button>
+        </div>
+    @enderror
+
     <input
         type="search"
         wire:model.live.debounce.300ms="search"
@@ -26,14 +33,13 @@
         <table class="min-w-full text-left text-sm">
             <thead class="erp-thead text-xs uppercase">
                 <tr>
-                    {{-- <th class="px-3 py-2">Code</th> --}}
+                    <th class="px-3 py-2">Code</th>
                     <th class="px-3 py-2">Name</th>
+                    <th class="px-3 py-2">Address</th>
                     <th class="px-3 py-2">Prefix</th>
-                    <th class="px-3 py-2">Padding</th>
-                    <th class="px-3 py-2">Next no.</th>
+                   
                     <th class="px-3 py-2">EPF</th>
-                    <th class="px-3 py-2">ETF</th>
-                    <th class="px-3 py-2">Status</th>
+                  
                     <th class="px-3 py-2">Employees</th>
                     <th class="px-3 py-2"></th>
                 </tr>
@@ -41,22 +47,14 @@
             <tbody>
                 @forelse ($companies as $company)
                     <tr class="border-t">
-                        {{-- <td class="px-3 py-2 font-medium">{{ $company->code }}</td> --}}
+                        <td class="px-3 py-2 font-medium">{{ $company->code }}</td>
                         <td class="px-3 py-2">{{ $company->name }}</td>
+                        <td class="px-3 py-2">{{ $company->address ?: '—' }}</td>
                         <td class="px-3 py-2">{{ $company->employee_no_prefix }}</td>
-                        <td class="px-3 py-2">{{ $company->employee_no_padding }}</td>
-                        <td class="px-3 py-2">{{ $company->next_employee_seq }}</td>
+                       
                         <td class="px-3 py-2">{{ $company->epf_employer_no ?: '—' }}</td>
-                        <td class="px-3 py-2">{{ $company->etf_employer_no ?: '—' }}</td>
-                        <td class="px-3 py-2">
-                            <span @class([
-                                'rounded px-2 py-0.5 text-xs font-medium',
-                                'bg-emerald-50 text-emerald-700' => $company->is_active,
-                                'bg-slate-100 text-slate-500' => ! $company->is_active,
-                            ])>
-                                {{ $company->is_active ? 'Active' : 'Inactive' }}
-                            </span>
-                        </td>
+                       
+                        
                         <td class="px-3 py-2">
                             <button type="button" wire:click="openEmployees({{ $company->id }})"
                                 class="text-sm font-medium text-blue-600 hover:underline">
@@ -102,6 +100,11 @@
                         <label class="mb-1 block text-xs font-medium text-slate-600">Name</label>
                         <input type="text" wire:model="formName" class="w-full rounded border px-3 py-2 text-sm">
                         @error('formName') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Address</label>
+                        <input type="text" wire:model="formAddress" class="w-full rounded border px-3 py-2 text-sm">
+                        @error('formAddress') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">Employee no. prefix</label>

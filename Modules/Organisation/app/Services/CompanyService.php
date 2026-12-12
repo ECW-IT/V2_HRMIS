@@ -2,8 +2,10 @@
 
 namespace Modules\Organisation\Services;
 
+use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Exceptions\InvalidEmploymentData;
 use Modules\CoreHr\Models\Employment;
+use Modules\Organisation\Exceptions\CannotDeactivate;
 use Modules\Organisation\Models\Company;
 
 final class CompanyService
@@ -12,6 +14,7 @@ final class CompanyService
      * @param  array{
      *     code: string,
      *     name: string,
+     *     address?: ?string,
      *     employee_no_prefix: string,
      *     employee_no_padding: int,
      *     epf_employer_no?: ?string,
@@ -25,6 +28,7 @@ final class CompanyService
         return Company::query()->create([
             'code' => $data['code'],
             'name' => $data['name'],
+            'address' => $data['address'] ?? null,
             'employee_no_prefix' => $data['employee_no_prefix'],
             'employee_no_padding' => $data['employee_no_padding'],
             'next_employee_seq' => 1,
@@ -39,6 +43,7 @@ final class CompanyService
      * @param  array{
      *     code: string,
      *     name: string,
+     *     address?: ?string,
      *     employee_no_prefix: string,
      *     employee_no_padding: int,
      *     epf_employer_no?: ?string,
@@ -61,6 +66,7 @@ final class CompanyService
         $company->update([
             'code' => $data['code'],
             'name' => $data['name'],
+            'address' => $data['address'] ?? null,
             'employee_no_prefix' => $data['employee_no_prefix'],
             'employee_no_padding' => $data['employee_no_padding'],
             'epf_employer_no' => $data['epf_employer_no'] ?? null,
@@ -74,6 +80,15 @@ final class CompanyService
 
     public function deactivate(Company $company): void
     {
+        $hasActiveEmployees = Employment::query()
+            ->where('company_id', $company->id)
+            ->where('status', EmploymentStatus::ACTIVE)
+            ->exists();
+
+        if ($hasActiveEmployees) {
+            throw new CannotDeactivate('Cannot deactivate. Active employees are still assigned to this company.');
+        }
+
         $company->update(['is_active' => false]);
     }
 

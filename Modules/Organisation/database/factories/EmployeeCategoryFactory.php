@@ -26,6 +26,7 @@ class EmployeeCategoryFactory extends Factory
             'early_ot' => false,
             'evening_ot' => false,
             'late_deduction' => false,
+            'evening_late' => true,
         ];
     }
 }

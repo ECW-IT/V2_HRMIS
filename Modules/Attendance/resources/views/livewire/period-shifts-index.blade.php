@@ -141,7 +141,8 @@
                     </select>
                 </div>
                 <div class="flex items-end gap-4">
-                    <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="late_deduction"> Late deduction</label>
+                    <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="late_deduction"> Morning late</label>
+                    <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="evening_late"> Evening late</label>
                     <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="breaks_apply"> Breaks apply</label>
                 </div>
                 <div>
@@ -154,7 +155,7 @@
                     <input type="time" wire:model="end_time" class="w-full rounded border px-2 py-1.5 text-sm">
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-slate-600">Late from</label>
+                    <label class="mb-1 block text-xs font-medium text-slate-600">Morning late from</label>
                     <input type="time" wire:model="late_from" class="w-full rounded border px-2 py-1.5 text-sm">
                 </div>
                 <div>
@@ -166,7 +167,7 @@
                     <input type="time" wire:model="half_day_from" class="w-full rounded border px-2 py-1.5 text-sm">
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-slate-600">Early leave from</label>
+                    <label class="mb-1 block text-xs font-medium text-slate-600">Evening late from</label>
                     <input type="time" wire:model="early_leave_from" class="w-full rounded border px-2 py-1.5 text-sm">
                 </div>
             </div>

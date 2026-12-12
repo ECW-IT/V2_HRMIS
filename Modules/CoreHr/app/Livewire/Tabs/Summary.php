@@ -96,9 +96,17 @@ class Summary extends Component
             'profile' => $profile,
             'enrolment' => $enrolment,
             'mobile' => $this->primaryContact($person, ContactType::MOBILE),
+            'homeNo' => $this->primaryContact($person, ContactType::HOME),
             'email' => $this->primaryContact($person, ContactType::EMAIL),
-            'permanentAddress' => $this->permanentAddress($person),
+            'permanentAddress' => $this->addressOfType($person, AddressType::PERMANENT),
+            'temporaryAddress' => $this->addressOfType($person, AddressType::CURRENT),
             'emergencyContacts' => $this->emergencySummary($person),
+            'emergencyContactRows' => $person->emergencyContacts->map(fn ($row) => [
+                'name' => $row->name ?: '—',
+                'relationship' => $row->relationship ?: '—',
+                'address' => $row->address ?: '—',
+                'phone' => $row->phone ?: '—',
+            ])->values()->all(),
             'dependents' => $this->dependentsSummary($person),
             'qualifications' => $this->qualificationsSummary($person),
             'experience' => $this->experienceSummary($person),
@@ -154,10 +162,10 @@ class Summary extends Component
         return $contact?->value !== null && $contact->value !== '' ? (string) $contact->value : '—';
     }
 
-    private function permanentAddress(Person $person): string
+    private function addressOfType(Person $person, AddressType $type): string
     {
         $address = $person->addresses->first(
-            fn ($row) => $row->type === AddressType::PERMANENT || $row->type?->value === AddressType::PERMANENT->value
+            fn ($row) => $row->type === $type || $row->type?->value === $type->value
         );
 
         if ($address === null) {

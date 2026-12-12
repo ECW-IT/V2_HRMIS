@@ -34,7 +34,7 @@ final class OrganisationNav
         if (NavPermissionCatalog::allows('nav.organisation.units')) {
             $items[] = [
                 'icon' => '🗂️',
-                'label' => 'Department break down',
+                'label' => 'Department',
                 'route' => route('org.units.index'),
                 'active' => $active === 'units',
             ];
@@ -52,7 +52,7 @@ final class OrganisationNav
         if (NavPermissionCatalog::allows('nav.organisation.categories')) {
             $items[] = [
                 'icon' => '🏷️',
-                'label' => 'Employee categories',
+                'label' => 'categories',
                 'route' => route('org.categories.index'),
                 'active' => $active === 'categories',
             ];
@@ -61,7 +61,7 @@ final class OrganisationNav
         if (NavPermissionCatalog::allows('nav.organisation.staff-work-categories')) {
             $items[] = [
                 'icon' => '🏪',
-                'label' => 'Office / shop categories',
+                'label' => 'Regulations',
                 'route' => route('org.staff-work-categories.index'),
                 'active' => $active === 'staff-work-categories',
             ];

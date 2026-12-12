@@ -2,6 +2,7 @@
 
 namespace Modules\Organisation\Livewire;
 
+use App\Exceptions\Domain\DomainException;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -83,10 +84,21 @@ class StaffWorkCategoriesIndex extends Component
         $this->closeForm();
     }
 
+    public function dismissError(string $key = 'deactivate'): void
+    {
+        $this->resetErrorBag($key);
+    }
+
     public function deactivate(int $categoryId, StaffWorkCategoryService $service): void
     {
         $this->authorize('org.manage');
-        $service->deactivate(StaffWorkCategory::query()->findOrFail($categoryId));
+        $this->resetErrorBag('deactivate');
+
+        try {
+            $service->deactivate(StaffWorkCategory::query()->findOrFail($categoryId));
+        } catch (DomainException $e) {
+            $this->addError('deactivate', $e->getMessage());
+        }
     }
 
     public function activate(int $categoryId, StaffWorkCategoryService $service): void

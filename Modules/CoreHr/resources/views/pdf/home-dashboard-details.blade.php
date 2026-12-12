@@ -21,6 +21,8 @@
                 <th>Emp no.</th>
                 <th>Name</th>
                 <th>Department</th>
+                <th>Section</th>
+                <th>Subsection</th>
             </tr>
         </thead>
         <tbody>
@@ -29,10 +31,12 @@
                     <td>{{ $person['employee_no'] }}</td>
                     <td>{{ $person['name'] }}</td>
                     <td>{{ $person['department'] !== '' ? $person['department'] : '—' }}</td>
+                    <td>{{ ($person['section'] ?? '') !== '' ? $person['section'] : '—' }}</td>
+                    <td>{{ ($person['subsection'] ?? '') !== '' ? $person['subsection'] : '—' }}</td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="3">No employees.</td>
+                    <td colspan="5">No employees.</td>
                 </tr>
             @endforelse
         </tbody>

@@ -13,11 +13,13 @@ use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Employment;
 use Modules\Leave\Enums\LeaveStatus;
 use Modules\Leave\Models\LeaveRequest;
+use Modules\Organisation\Enums\OrgUnitType;
+use Modules\Organisation\Models\OrgUnit;
 
 final class HomeDashboardService
 {
     /**
-     * @return array<string, array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>}|null>
+     * @return array<string, array{count: int, people: list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>}|null>
      */
     public function summary(bool $includeAttendance = true): array
     {
@@ -46,7 +48,7 @@ final class HomeDashboardService
 
     /**
      * @param  list<int>  $companyIds
-     * @return array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>}
+     * @return array{count: int, people: list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>}
      */
     private function totalActive(array $companyIds, string $date): array
     {
@@ -55,7 +57,7 @@ final class HomeDashboardService
             ->where('status', EmploymentStatus::ACTIVE)
             ->with([
                 'person',
-                'assignments' => fn ($q) => $q->effectiveOn($date)->with('orgUnit'),
+                'assignments' => fn ($q) => $q->effectiveOn($date)->with(['orgUnit.parent.parent']),
             ])
             ->orderBy('employee_no')
             ->get();
@@ -66,10 +68,10 @@ final class HomeDashboardService
     /**
      * @param  list<int>  $companyIds
      * @return array{
-     *     today_present: array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>},
-     *     today_leave: array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>},
-     *     today_absent: array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>},
-     *     today_late: array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>},
+     *     today_present: array{count: int, people: list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>},
+     *     today_leave: array{count: int, people: list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>},
+     *     today_absent: array{count: int, people: list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>},
+     *     today_late: array{count: int, people: list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>},
      * }
      */
     private function attendanceToday(CarbonImmutable $today, array $companyIds): array
@@ -148,7 +150,7 @@ final class HomeDashboardService
 
     /**
      * @param  list<int>  $companyIds
-     * @return array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>}
+     * @return array{count: int, people: list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>}
      */
     private function birthdaysOn(CarbonImmutable $day, array $companyIds): array
     {
@@ -163,7 +165,7 @@ final class HomeDashboardService
             })
             ->with([
                 'person',
-                'assignments' => fn ($q) => $q->effectiveOn($date)->with('orgUnit'),
+                'assignments' => fn ($q) => $q->effectiveOn($date)->with(['orgUnit.parent.parent']),
             ])
             ->orderBy('employee_no')
             ->get();
@@ -173,7 +175,7 @@ final class HomeDashboardService
 
     /**
      * @param  list<int>  $companyIds
-     * @return array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>}
+     * @return array{count: int, people: list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>}
      */
     private function threeMonthCompleted(CarbonImmutable $today, array $companyIds): array
     {
@@ -187,7 +189,7 @@ final class HomeDashboardService
             ->whereRaw('DATE_ADD(hire_date, INTERVAL 3 MONTH) BETWEEN ? AND ?', [$start, $end])
             ->with([
                 'person',
-                'assignments' => fn ($q) => $q->effectiveOn($date)->with('orgUnit'),
+                'assignments' => fn ($q) => $q->effectiveOn($date)->with(['orgUnit.parent.parent']),
             ])
             ->orderBy('employee_no')
             ->get();
@@ -197,7 +199,7 @@ final class HomeDashboardService
 
     /**
      * @param  list<int>  $companyIds
-     * @return array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>}
+     * @return array{count: int, people: list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>}
      */
     private function sixMonthConfirmationDue(CarbonImmutable $today, array $companyIds): array
     {
@@ -211,7 +213,7 @@ final class HomeDashboardService
             ->whereDate('confirmation_due_date', '<=', $end)
             ->with([
                 'person',
-                'assignments' => fn ($q) => $q->effectiveOn($date)->with('orgUnit'),
+                'assignments' => fn ($q) => $q->effectiveOn($date)->with(['orgUnit.parent.parent']),
             ])
             ->orderBy('employee_no')
             ->get();
@@ -239,7 +241,7 @@ final class HomeDashboardService
             })
             ->with([
                 'person',
-                'assignments' => fn ($q) => $q->effectiveOn($date)->with('orgUnit'),
+                'assignments' => fn ($q) => $q->effectiveOn($date)->with(['orgUnit.parent.parent']),
             ])
             ->orderBy('employee_no')
             ->get();
@@ -247,7 +249,7 @@ final class HomeDashboardService
 
     /**
      * @param  Collection<int, Employment>  $rows
-     * @return array{count: int, people: list<array{employment_id: int, employee_no: string, name: string, department: string}>}
+     * @return array{count: int, people: list<array{employment_id: int, person_id: int, employee_no: string, name: string, department: string, section: string, subsection: string, photo_path: string|null}>}
      */
     private function peopleList(Collection $rows, string $date): array
     {
@@ -256,12 +258,17 @@ final class HomeDashboardService
                 $assignment = $e->relationLoaded('assignments')
                     ? $e->assignments->first()
                     : $e->assignmentOn($date);
+                $org = $this->orgUnitsByType($assignment?->orgUnit);
 
                 return [
                     'employment_id' => (int) $e->id,
+                    'person_id' => (int) ($e->person_id ?? $e->person?->id ?? 0),
                     'employee_no' => (string) $e->employee_no,
-                    'name' => (string) ($e->person?->name_with_initials ?? ''),
-                    'department' => (string) ($assignment?->orgUnit?->name ?? ''),
+                    'name' => (string) ($e->person?->calling_name ?: $e->person?->name_with_initials ?? ''),
+                    'department' => (string) ($org[OrgUnitType::DEPARTMENT->value] ?? ''),
+                    'section' => (string) ($org[OrgUnitType::SECTION->value] ?? ''),
+                    'subsection' => (string) ($org[OrgUnitType::SUBSECTION->value] ?? ''),
+                    'photo_path' => $e->person?->photo_path ? (string) $e->person->photo_path : null,
                 ];
             })
             ->values()
@@ -271,6 +278,23 @@ final class HomeDashboardService
             'count' => $rows->count(),
             'people' => $people,
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function orgUnitsByType(?OrgUnit $orgUnit): array
+    {
+        $map = [];
+        $unit = $orgUnit;
+
+        while ($unit !== null) {
+            $type = $unit->type instanceof OrgUnitType ? $unit->type->value : (string) $unit->type;
+            $map[$type] = $unit->name;
+            $unit = $unit->parent;
+        }
+
+        return $map;
     }
 
     /** @return list<int> */

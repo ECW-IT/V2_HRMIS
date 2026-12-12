@@ -3,6 +3,9 @@
 namespace Modules\Organisation\Services;
 
 use Illuminate\Support\Facades\DB;
+use Modules\CoreHr\Enums\EmploymentStatus;
+use Modules\CoreHr\Models\Employment;
+use Modules\Organisation\Exceptions\CannotDeactivate;
 use Modules\Organisation\Exceptions\DuplicateName;
 use Modules\Organisation\Exceptions\InvalidCategoryBreak;
 use Modules\Organisation\Models\EmployeeCategory;
@@ -28,6 +31,7 @@ final class EmployeeCategoryService
                 'early_ot' => (bool) ($data['early_ot'] ?? false),
                 'evening_ot' => (bool) ($data['evening_ot'] ?? false),
                 'late_deduction' => (bool) ($data['late_deduction'] ?? false),
+                'evening_late' => (bool) ($data['evening_late'] ?? true),
             ]);
 
             if (array_key_exists('breaks', $data)) {
@@ -64,6 +68,7 @@ final class EmployeeCategoryService
                 'early_ot' => array_key_exists('early_ot', $data) ? (bool) $data['early_ot'] : $category->early_ot,
                 'evening_ot' => array_key_exists('evening_ot', $data) ? (bool) $data['evening_ot'] : $category->evening_ot,
                 'late_deduction' => array_key_exists('late_deduction', $data) ? (bool) $data['late_deduction'] : $category->late_deduction,
+                'evening_late' => array_key_exists('evening_late', $data) ? (bool) $data['evening_late'] : $category->evening_late,
             ]);
 
             if (array_key_exists('breaks', $data)) {
@@ -113,6 +118,20 @@ final class EmployeeCategoryService
         }
 
         return $value;
+    }
+
+    public function deactivate(EmployeeCategory $category): void
+    {
+        $hasActiveEmployees = Employment::query()
+            ->where('employee_category_id', $category->id)
+            ->where('status', EmploymentStatus::ACTIVE)
+            ->exists();
+
+        if ($hasActiveEmployees) {
+            throw new CannotDeactivate('Cannot deactivate. Active employees are still assigned to this category.');
+        }
+
+        $category->update(['is_active' => false]);
     }
 
     public static function nameKey(string $name): string

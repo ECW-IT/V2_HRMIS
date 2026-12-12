@@ -28,7 +28,7 @@ final class TimeProfileService
     ];
 
     /**
-     * $data: effective_from, shift_id, attendance_mode?, ot_mode?, late_deduction?, break_available?.
+     * $data: effective_from, shift_id, attendance_mode?, ot_mode?, late_deduction?, evening_late?, break_available?.
      * Optional times (six clock fields) and breaks. Null times clears a custom copy. Omitted times copy the profile in force on that date.
      */
     public function set(Employment $e, array $data): EmploymentTimeProfile
@@ -67,6 +67,10 @@ final class TimeProfileService
             ? $this->optionalBool($data['late_deduction'])
             : ($previous !== null ? $previous->late_deduction : false);
 
+        $eveningLate = array_key_exists('evening_late', $data)
+            ? $this->optionalBool($data['evening_late'])
+            : ($previous !== null ? $previous->evening_late : null);
+
         $breakAvailable = array_key_exists('break_available', $data)
             ? $this->optionalBool($data['break_available'])
             : ($previous !== null ? $previous->break_available : null);
@@ -74,11 +78,12 @@ final class TimeProfileService
         if ($attendanceMode === AttendanceMode::NO_PUNCH) {
             $otMode = OtMode::NONE;
             $lateDeduction = false;
+            $eveningLate = false;
         }
 
         $snapshot = $this->snapshot($data, $previous);
 
-        $saved = DB::transaction(function () use ($e, $from, $shift, $attendanceMode, $otMode, $lateDeduction, $breakAvailable, $snapshot) {
+        $saved = DB::transaction(function () use ($e, $from, $shift, $attendanceMode, $otMode, $lateDeduction, $eveningLate, $breakAvailable, $snapshot) {
             $starting = EmploymentTimeProfile::query()
                 ->where('employment_id', $e->id)
                 ->whereDate('effective_from', $from)
@@ -89,6 +94,7 @@ final class TimeProfileService
                 'attendance_mode' => $attendanceMode,
                 'ot_mode' => $otMode,
                 'late_deduction' => $lateDeduction,
+                'evening_late' => $eveningLate,
                 'break_available' => $breakAvailable,
             ], $snapshot['attributes']);
 
@@ -153,7 +159,7 @@ final class TimeProfileService
      * Employee value wins. Null OT or late uses the category.
      * Custom clock times and breaks on the profile win over the shared shift and the category.
      *
-     * @return array{shift: Shift, ot_mode: OtMode, late_deduction: bool, breaks: list<array{start: string, end: string, paid: bool}>}
+     * @return array{shift: Shift, ot_mode: OtMode, late_deduction: bool, evening_late: bool, breaks: list<array{start: string, end: string, paid: bool}>}
      */
     public function resolve(Employment $employment, EmploymentTimeProfile $profile): array
     {
@@ -161,10 +167,13 @@ final class TimeProfileService
         $profile->loadMissing(['shift.breaks', 'breaks']);
         $category = $employment->employeeCategory;
 
+        $noPunch = $profile->attendance_mode === AttendanceMode::NO_PUNCH;
+
         return [
             'shift' => $this->resolvedShift($profile),
-            'ot_mode' => $profile->ot_mode ?? $this->categoryOtMode($category),
-            'late_deduction' => $profile->late_deduction ?? (bool) ($category?->late_deduction ?? false),
+            'ot_mode' => $noPunch ? OtMode::NONE : ($profile->ot_mode ?? $this->categoryOtMode($category)),
+            'late_deduction' => $noPunch ? false : ($profile->late_deduction ?? (bool) ($category?->late_deduction ?? false)),
+            'evening_late' => $noPunch ? false : ($profile->evening_late ?? (bool) ($category?->evening_late ?? true)),
             'breaks' => $this->resolvedBreaks($profile, $category),
         ];
     }
