@@ -3,7 +3,6 @@
 namespace Modules\Organisation\Services;
 
 use Modules\CoreHr\Enums\EmploymentStatus;
-use Modules\CoreHr\Exceptions\InvalidEmploymentData;
 use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Exceptions\CannotDeactivate;
 use Modules\Organisation\Models\Company;
@@ -54,15 +53,6 @@ final class CompanyService
      */
     public function update(Company $company, array $data): Company
     {
-        $prefixChanged = array_key_exists('employee_no_prefix', $data)
-            && (string) $data['employee_no_prefix'] !== (string) $company->employee_no_prefix;
-        $paddingChanged = array_key_exists('employee_no_padding', $data)
-            && (int) $data['employee_no_padding'] !== (int) $company->employee_no_padding;
-
-        if (($prefixChanged || $paddingChanged) && Employment::query()->where('company_id', $company->id)->exists()) {
-            throw new InvalidEmploymentData('Employee number prefix and padding cannot change once the company has employments.');
-        }
-
         $company->update([
             'code' => $data['code'],
             'name' => $data['name'],

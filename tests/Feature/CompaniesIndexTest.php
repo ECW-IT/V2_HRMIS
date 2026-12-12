@@ -60,7 +60,7 @@ class CompaniesIndexTest extends TestCase
         Livewire::actingAs($user)
             ->test(CompaniesIndex::class)
             ->call('openCreate')
-            ->set('formCode', 'CO1')
+            ->assertSet('formCode', 'CO1')
             ->set('formName', 'Company One')
             ->set('formPrefix', 'ECW')
             ->set('formPadding', 3)
@@ -72,6 +72,21 @@ class CompaniesIndexTest extends TestCase
             'name' => 'Company One',
             'employee_no_prefix' => 'ECW',
         ]);
+    }
+
+    public function test_new_company_autofills_next_code(): void
+    {
+        $user = User::factory()->allCompanies()->create(['must_change_password' => false]);
+        $user->assignRole('super-admin');
+        $user->givePermissionTo(['org.view', 'org.manage']);
+
+        Company::factory()->create(['code' => 'CO1', 'employee_no_prefix' => 'ECW']);
+        Company::factory()->create(['code' => 'CO3', 'employee_no_prefix' => 'ECN']);
+
+        Livewire::actingAs($user)
+            ->test(CompaniesIndex::class)
+            ->call('openCreate')
+            ->assertSet('formCode', 'CO4');
     }
 
     public function test_user_without_org_manage_cannot_create_company(): void

@@ -6,7 +6,6 @@ use App\Exceptions\Domain\DomainException;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
-use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Livewire\Concerns\ShowsOrgEmployees;
 use Modules\Organisation\Models\Company;
 use Modules\Organisation\Services\CompanyService;
@@ -42,9 +41,6 @@ class CompaniesIndex extends Component
 
     public ?int $formNextSeq = null;
 
-    /** Prefix/padding locked once the company has any employments. */
-    public bool $prefixLocked = false;
-
     public function mount(): void
     {
         abort_unless(auth()->user()?->hasRole('super-admin'), 403);
@@ -56,8 +52,21 @@ class CompaniesIndex extends Component
         $this->authorize('org.manage');
         $this->editingId = null;
         $this->resetForm();
-        $this->prefixLocked = false;
+        $this->formCode = $this->nextCompanyCode();
         $this->showForm = true;
+    }
+
+    private function nextCompanyCode(): string
+    {
+        $max = 0;
+
+        foreach (Company::query()->pluck('code') as $code) {
+            if (preg_match('/^CO(\d+)$/i', (string) $code, $matches) === 1) {
+                $max = max($max, (int) $matches[1]);
+            }
+        }
+
+        return 'CO'.($max + 1);
     }
 
     public function openEdit(int $companyId): void
@@ -75,7 +84,6 @@ class CompaniesIndex extends Component
         $this->formTin = (string) ($company->tin ?? '');
         $this->formIsActive = (bool) $company->is_active;
         $this->formNextSeq = (int) $company->next_employee_seq;
-        $this->prefixLocked = Employment::query()->where('company_id', $company->id)->exists();
         $this->showForm = true;
     }
 
@@ -83,7 +91,6 @@ class CompaniesIndex extends Component
     {
         $this->showForm = false;
         $this->editingId = null;
-        $this->prefixLocked = false;
         $this->resetForm();
     }
 
@@ -105,18 +112,13 @@ class CompaniesIndex extends Component
     {
         $this->authorize('org.manage');
 
-        $rules = [
+        $validated = $this->validate([
             'formCode' => ['required', 'string', 'max:10', Rule::unique('companies', 'code')->ignore($this->editingId)],
             'formName' => ['required', 'string', 'max:150'],
             'formAddress' => ['nullable', 'string', 'max:255'],
+            'formPrefix' => ['required', 'string', 'max:10', Rule::unique('companies', 'employee_no_prefix')->ignore($this->editingId)],
             'formEpf' => ['nullable', 'string', 'max:30'],
-        ];
-
-        if (! $this->prefixLocked) {
-            $rules['formPrefix'] = ['required', 'string', 'max:10', Rule::unique('companies', 'employee_no_prefix')->ignore($this->editingId)];
-        }
-
-        $validated = $this->validate($rules);
+        ]);
         $address = trim((string) ($validated['formAddress'] ?? ''));
         $epf = trim((string) ($validated['formEpf'] ?? ''));
 
@@ -139,7 +141,7 @@ class CompaniesIndex extends Component
                     'code' => $validated['formCode'],
                     'name' => $validated['formName'],
                     'address' => $address !== '' ? $address : null,
-                    'employee_no_prefix' => $company->employee_no_prefix,
+                    'employee_no_prefix' => $validated['formPrefix'],
                     'employee_no_padding' => (int) $company->employee_no_padding,
                     'epf_employer_no' => $epf !== '' ? $epf : null,
                     'etf_employer_no' => $company->etf_employer_no,
@@ -148,7 +150,7 @@ class CompaniesIndex extends Component
                 ]);
             }
         } catch (DomainException $e) {
-            $this->addError('formCode', $e->getMessage());
+            $this->addError('formPrefix', $e->getMessage());
 
             return;
         }

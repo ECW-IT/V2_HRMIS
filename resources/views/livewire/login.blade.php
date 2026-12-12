@@ -75,7 +75,7 @@
 
             <button
                 type="submit"
-                class="w-full rounded-lg bg-[var(--color-erp-accent)] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[var(--color-erp-cyan)] focus:outline-none focus:ring-2 focus:ring-[var(--color-erp-accent)]/40"
+                class="mt-4 w-full rounded-lg bg-[var(--color-erp-accent)] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[var(--color-erp-cyan)] focus:outline-none focus:ring-2 focus:ring-[var(--color-erp-accent)]/40"
             >
                 Sign in
             </button>

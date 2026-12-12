@@ -108,16 +108,13 @@
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">Employee no. prefix</label>
-                        <input type="text" wire:model="formPrefix" @readonly($prefixLocked)
-                            class="w-full rounded border px-3 py-2 text-sm {{ $prefixLocked ? 'bg-slate-50 text-slate-500' : '' }}">
+                        <input type="text" wire:model="formPrefix" class="w-full rounded border px-3 py-2 text-sm">
                         @error('formPrefix') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                        @if($prefixLocked)
-                            <p class="mt-1 text-xs text-slate-500">Cannot change once the company has employments.</p>
-                        @endif
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">EPF employer no.</label>
                         <input type="text" wire:model="formEpf" class="w-full rounded border px-3 py-2 text-sm">
+                        @error('formEpf') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                 </div>
 

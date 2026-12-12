@@ -113,8 +113,8 @@
     <div style="display:flex;align-items:center;gap:0.5rem;margin:0;padding:0.65rem;">
         <img src="{{ asset('images/logo-icon.png') }}" alt="" style="height:1.75rem;width:1.75rem;border-radius:0.3rem;object-fit:contain;">
         <div class="dash-side-text">
-            <div style="font-size:0.8125rem;font-weight:700;line-height:1.1;color:#fff;">ECW HRMIS</div>
-            <div style="font-size:0.62rem;color:#fff;">v2</div>
+            <div style="font-size:0.8125rem;font-weight:700;line-height:1.1;color:#fff;">ECW HRIS</div>
+            {{-- <div style="font-size:0.62rem;color:#fff;">v2</div> --}}
         </div>
     </div>
 
@@ -147,6 +147,6 @@
     </nav>
 
     <div class="dash-side-text" style="border-top:1px solid rgb(255 255 255 / 0.2);margin:0;padding:0.5rem 0.65rem;font-size:0.6rem;line-height:1.35;color:#fff;">
-        Edirisingha Cushion Works (PVT) LTD
+        Edirisingha Cushion Works (Pvt) Ltd
     </div>
 </aside>
