@@ -41,7 +41,7 @@ class Summary extends Component
             'person.dependents',
             'person.qualifications',
             'person.experience',
-            'employeeCategory',
+            'employeeCategory.breaks',
             'staffWorkCategory',
             'company',
         ]);
@@ -50,7 +50,11 @@ class Summary extends Component
         $assignment?->loadMissing(['orgUnit.parent.parent', 'designation', 'location', 'manager.person']);
         $orgParts = $this->orgUnitParts($assignment?->orgUnit);
         $profile = $profiles->on($employment, $today);
-        $profile?->loadMissing('shift');
+        $profile?->loadMissing(['shift.breaks', 'breaks']);
+        $resolvedTime = $profile === null ? null : $profiles->resolve($employment, $profile);
+        $resolvedBreakAvailable = $profile === null
+            ? null
+            : ($profile->break_available ?? ($resolvedTime['breaks'] !== []));
         $enrolment = BiometricEnrolment::query()
             ->where('employment_id', $employment->id)
             ->whereDate('valid_from', '<=', $today)
@@ -94,6 +98,10 @@ class Summary extends Component
             'sectionName' => $orgParts['section'],
             'subSectionName' => $orgParts['subsection'],
             'profile' => $profile,
+            'resolvedOtMode' => $resolvedTime['ot_mode'] ?? null,
+            'resolvedLateDeduction' => $resolvedTime['late_deduction'] ?? null,
+            'resolvedEveningLate' => $resolvedTime['evening_late'] ?? null,
+            'resolvedBreakAvailable' => $resolvedBreakAvailable,
             'enrolment' => $enrolment,
             'mobile' => $this->primaryContact($person, ContactType::MOBILE),
             'homeNo' => $this->primaryContact($person, ContactType::HOME),
@@ -112,8 +120,8 @@ class Summary extends Component
             'experience' => $this->experienceSummary($person),
             'canViewCompensation' => $canViewCompensation,
             'compensation' => $pay,
-            'earnings' => $this->componentSummary($components, 'EARNING'),
-            'deductions' => $this->componentSummary($components, 'DEDUCTION'),
+            'earningFields' => $this->componentFields($components, 'EARNING'),
+            'deductionFields' => $this->componentFields($components, 'DEDUCTION'),
             'canViewBank' => $canViewBank,
             'bank' => $bank,
             'issues' => $readiness->forEmployment($employment, $today),
@@ -241,20 +249,33 @@ class Summary extends Component
         return $rows === [] ? '—' : implode('; ', $rows);
     }
 
-    /** @param  Collection<int, EmployeeComponent>  $components */
-    private function componentSummary(Collection $components, string $kind): string
+    /**
+     * One labelled amount per pay component of the given kind.
+     *
+     * @param  Collection<int, EmployeeComponent>  $components
+     * @return array<string, string>
+     */
+    private function componentFields(Collection $components, string $kind): array
     {
-        $rows = $components
-            ->filter(fn (EmployeeComponent $row) => $row->payComponent?->kind?->value === $kind)
-            ->map(function (EmployeeComponent $row) {
-                $code = $row->payComponent?->code ?? '—';
-                $amount = number_format((float) $row->amount, 2, '.', ',');
+        $fields = [];
 
-                return $code.' '.$amount;
-            })
-            ->values()
-            ->all();
+        foreach ($components as $row) {
+            if ($row->payComponent?->kind?->value !== $kind) {
+                continue;
+            }
 
-        return $rows === [] ? '—' : implode('; ', $rows);
+            $label = trim((string) ($row->payComponent->name ?: $row->payComponent->code ?: 'Component'));
+            if ($label === '') {
+                $label = 'Component';
+            }
+
+            if (array_key_exists($label, $fields)) {
+                $label .= ' ('.($row->payComponent->code ?: (string) $row->id).')';
+            }
+
+            $fields[$label] = number_format((float) $row->amount, 2, '.', ',');
+        }
+
+        return $fields;
     }
 }

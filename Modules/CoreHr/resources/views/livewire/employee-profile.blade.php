@@ -44,28 +44,31 @@
                     @include('corehr::partials.type-badge', ['type' => $employment->type])
                     @include('corehr::partials.status-badge', ['status' => $employment->status])
                 </div>
-                <p class="mt-1.5 text-sm text-slate-600">
+                {{-- <p class="mt-1.5 text-sm text-slate-600">
                     {{ $assignment?->designation?->name ?? '—' }}
                     <span class="text-slate-300">|</span>
                     {{ $assignment?->orgUnit?->name ?? '—' }}
+                </p> --}}
+                <p class="mt-1 text-sm text-slate-600">
+                    {{ $employment->person->calling_name ?: '—' }}
                 </p>
                 <p class="mt-1 text-sm text-slate-600">
-                    Employee no. <span class="font-mono text-xs font-medium text-slate-800">{{ $employment->employee_no }}</span>
+                    EMP No. <span class="font-mono text-xs font-medium text-slate-800">{{ $employment->employee_no }}</span>
                     <span class="text-slate-300">|</span>
-                    Join date {{ $employment->hire_date->format('Y-m-d') }}
+                    {{-- Join date {{ $employment->hire_date->format('Y-m-d') }} --}}
                     @if($employment->epf_liable && $employment->epf_no)
-                        <span class="text-slate-300">|</span>
-                        EPF <span class="font-mono text-xs">{{ $employment->epf_no }}</span>
+                       
+                        EPF NO <span class="font-mono text-xs">{{ $employment->epf_no }}</span>
                     @endif
-                    <span class="text-slate-300">|</span>
-                    {{ $employment->company->name }}
+                    {{-- <span class="text-slate-300">|</span>
+                    {{ $employment->company->name }} --}}
                 </p>
-                <p class="mt-1 text-xs text-slate-500">
+                {{-- <p class="mt-1 text-xs text-slate-500">
                     Hired {{ $employment->hire_date->format('Y-m-d') }} · Service Period {{ $service }}
                     @if($employment->exit_date)
                         · Left {{ $employment->exit_date->format('Y-m-d') }}
                     @endif
-                </p>
+                </p> --}}
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
@@ -100,21 +103,18 @@
             @case('history')
                 <livewire:corehr.tabs.employment-history :employment="$employment" :key="'history-'.$employment->id" />
                 @break
-            @case('attendance')
-                <livewire:corehr.tabs.attendance :employment="$employment" :key="'attendance-'.$employment->id" />
-                @break
-            @case('leave')
+            {{-- @case('leave')
                 <livewire:leave.employee-leave :employment="$employment" :key="'leave-'.$employment->id" />
-                @break
+                @break --}}
             @case('time')
                 <livewire:attendance.tabs.time-profile :employment="$employment" :key="'time-'.$employment->id" />
                 @break
-            @case('readiness')
+            {{-- @case('readiness')
                 <livewire:corehr.tabs.readiness :employment="$employment" :key="'readiness-'.$employment->id" />
                 @break
             @case('audit')
                 <livewire:corehr.tabs.audit :employment="$employment" :key="'audit-'.$employment->id" />
-                @break
+                @break --}}
         @endswitch
     </div>
 

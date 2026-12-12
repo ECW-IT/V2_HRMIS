@@ -2,13 +2,16 @@
 
 namespace Modules\CoreHr\Livewire\Tabs;
 
+use App\Models\AuditLog;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Component;
 use Modules\CoreHr\Enums\EventType;
 use Modules\CoreHr\Models\Assignment;
+use Modules\CoreHr\Models\EmployeeBankAccount;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Models\EmploymentEvent;
+use Modules\CoreHr\Models\Person;
 use Modules\Organisation\Models\Designation;
 use Modules\Organisation\Models\Location;
 use Modules\Organisation\Models\OrgUnit;
@@ -43,16 +46,13 @@ class EmploymentHistory extends Component
             ->get();
 
         $names = $this->nameLookups($events);
-
-        $timeline = $events
-            ->map(fn (EmploymentEvent $event) => $this->eventRow($event, $assignments, $names))
-            ->concat($this->assignmentsWithoutEvents($events, $assignments))
-            ->sort(fn (array $a, array $b) => [$b['date'], $b['order']] <=> [$a['date'], $a['order']])
+        $changes = $this->eventChanges($events, $assignments, $names)
+            ->concat($this->auditChanges())
+            ->sort(fn (array $a, array $b) => [$b['effective_date'], $b['order']] <=> [$a['effective_date'], $a['order']])
             ->values();
 
         return view('corehr::livewire.tabs.employment-history', [
-            'timeline' => $timeline,
-            'assignments' => $assignments,
+            'changes' => $changes,
         ]);
     }
 
@@ -86,13 +86,145 @@ class EmploymentHistory extends Component
     }
 
     /**
+     * @param  Collection<int, EmploymentEvent>  $events
      * @param  Collection<int, Assignment>  $assignments
      * @param  array<string, array<int, string>>  $names
-     * @return array{date: string, order: int, title: string, detail: string, who: string, request: ?int}
+     * @return Collection<int, array{effective_date: string, order: int, change: string, field: string, old_value: string, new_value: string, who: string}>
      */
-    private function eventRow(EmploymentEvent $event, Collection $assignments, array $names): array
+    private function eventChanges(Collection $events, Collection $assignments, array $names): Collection
     {
-        $title = match ($event->type) {
+        $rows = collect();
+
+        foreach ($events as $event) {
+            $change = $this->eventTitle($event->type);
+            $who = $event->creator?->name ?? $event->approvalRequest?->requester?->name ?? '—';
+            $date = $event->event_date->toDateString();
+            $order = (int) $event->id;
+
+            if ($event->type === EventType::ASSIGNMENT_CHANGE) {
+                $from = (array) ($event->details['from'] ?? []);
+                $to = (array) ($event->details['to'] ?? []);
+                $reason = $assignments->first(
+                    fn (Assignment $a) => $a->effective_from->toDateString() === $date
+                )?->change_reason;
+
+                foreach (self::FIELD_LABELS as $field => $label) {
+                    if (! array_key_exists($field, $to)) {
+                        continue;
+                    }
+                    $old = isset($from[$field]) ? ($names[$field][(int) $from[$field]] ?? '#'.$from[$field]) : '—';
+                    $new = isset($to[$field]) ? ($names[$field][(int) $to[$field]] ?? '#'.$to[$field]) : '—';
+                    $rows->push([
+                        'effective_date' => $date,
+                        'order' => $order,
+                        'change' => $reason ? $change.' — '.$reason : $change,
+                        'field' => $label,
+                        'old_value' => (string) $old,
+                        'new_value' => (string) $new,
+                        'who' => $who,
+                    ]);
+                }
+
+                continue;
+            }
+
+            $detail = $this->eventDetail($event);
+            $rows->push([
+                'effective_date' => $date,
+                'order' => $order,
+                'change' => $change,
+                'field' => $change,
+                'old_value' => '—',
+                'new_value' => $detail !== '' ? $detail : '—',
+                'who' => $who,
+            ]);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Profile field updates from the audit trail (person, employment, bank).
+     *
+     * @return Collection<int, array{effective_date: string, order: int, change: string, field: string, old_value: string, new_value: string, who: string}>
+     */
+    private function auditChanges(): Collection
+    {
+        $accountIds = EmployeeBankAccount::query()->where('employment_id', $this->employment->id)->pluck('id')->all();
+
+        $logs = AuditLog::query()
+            ->with('user')
+            ->where('event', 'UPDATED')
+            ->where(function ($query) use ($accountIds) {
+                $query->where(fn ($q) => $q->where('auditable_type', Employment::class)->where('auditable_id', $this->employment->id))
+                    ->orWhere(fn ($q) => $q->where('auditable_type', Person::class)->where('auditable_id', $this->employment->person_id));
+
+                if ($accountIds !== []) {
+                    $query->orWhere(fn ($q) => $q->where('auditable_type', EmployeeBankAccount::class)->whereIn('auditable_id', $accountIds));
+                }
+            })
+            ->orderByDesc('id')
+            ->limit(500)
+            ->get();
+
+        $rows = collect();
+
+        foreach ($logs as $log) {
+            $keys = array_unique(array_merge(
+                array_keys($log->old_values ?? []),
+                array_keys($log->new_values ?? []),
+            ));
+            sort($keys);
+
+            $source = class_basename((string) $log->auditable_type);
+            $date = $log->created_at?->timezone(config('app.timezone'))->toDateString() ?? '—';
+            $who = $log->user?->name ?? 'System';
+
+            foreach ($keys as $key) {
+                if (in_array($key, ['updated_at', 'created_at'], true)) {
+                    continue;
+                }
+
+                $rows->push([
+                    'effective_date' => $date,
+                    'order' => (int) $log->id,
+                    'change' => $source.' update',
+                    'field' => $this->humanField((string) $key),
+                    'old_value' => $this->formatAuditValue($log->old_values[$key] ?? null),
+                    'new_value' => $this->formatAuditValue($log->new_values[$key] ?? null),
+                    'who' => $who,
+                ]);
+            }
+        }
+
+        return $rows;
+    }
+
+    private function humanField(string $key): string
+    {
+        return self::FIELD_LABELS[$key] ?? ucfirst(str_replace('_', ' ', $key));
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return '—';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'Yes' : 'No';
+        }
+
+        if (is_array($value)) {
+            return json_encode($value, JSON_UNESCAPED_UNICODE) ?: '—';
+        }
+
+        return (string) $value;
+    }
+
+    private function eventTitle(EventType $type): string
+    {
+        return match ($type) {
             EventType::HIRE => 'Hire',
             EventType::REJOIN => 'Rejoin',
             EventType::CONFIRMATION => 'Confirmation',
@@ -104,26 +236,11 @@ class EmploymentHistory extends Component
             EventType::SISTER_COMPANY_TRANSFER_OUT => 'Transfer to sister company',
             EventType::SISTER_COMPANY_TRANSFER_IN => 'Transfer from sister company',
         };
+    }
 
+    private function eventDetail(EmploymentEvent $event): string
+    {
         $detail = [];
-
-        if ($event->type === EventType::ASSIGNMENT_CHANGE) {
-            $from = (array) ($event->details['from'] ?? []);
-            $to = (array) ($event->details['to'] ?? []);
-            foreach (self::FIELD_LABELS as $field => $label) {
-                if (! array_key_exists($field, $to)) {
-                    continue;
-                }
-                $old = isset($from[$field]) ? ($names[$field][(int) $from[$field]] ?? '#'.$from[$field]) : '—';
-                $new = isset($to[$field]) ? ($names[$field][(int) $to[$field]] ?? '#'.$to[$field]) : '—';
-                $detail[] = "{$label} {$old} → {$new}";
-            }
-
-            $reason = $assignments->first(fn (Assignment $a) => $a->effective_from->toDateString() === $event->event_date->toDateString())?->change_reason;
-            if ($reason) {
-                $detail[] = "reason: {$reason}";
-            }
-        }
 
         if ($event->type === EventType::SUSPENSION && ! empty($event->details['remarks'])) {
             $detail[] = 'remarks: '.$event->details['remarks'];
@@ -137,40 +254,6 @@ class EmploymentHistory extends Component
             $detail[] = 'employee no. '.$event->relatedEmployment->employee_no;
         }
 
-        return [
-            'date' => $event->event_date->toDateString(),
-            'order' => (int) $event->id,
-            'title' => $title,
-            'detail' => implode(', ', $detail),
-            'who' => $event->creator?->name ?? $event->approvalRequest?->requester?->name ?? '—',
-            'request' => $event->approval_request_id,
-        ];
-    }
-
-    /**
-     * Assignments with no matching event on their start date (for example imported data).
-     *
-     * @param  Collection<int, EmploymentEvent>  $events
-     * @param  Collection<int, Assignment>  $assignments
-     * @return Collection<int, array{date: string, order: int, title: string, detail: string, who: string, request: ?int}>
-     */
-    private function assignmentsWithoutEvents(Collection $events, Collection $assignments): Collection
-    {
-        $eventDates = $events
-            ->filter(fn (EmploymentEvent $e) => in_array($e->type, [EventType::HIRE, EventType::REJOIN, EventType::ASSIGNMENT_CHANGE, EventType::SISTER_COMPANY_TRANSFER_IN], true))
-            ->map(fn (EmploymentEvent $e) => $e->event_date->toDateString())
-            ->all();
-
-        return $assignments
-            ->reject(fn (Assignment $a) => in_array($a->effective_from->toDateString(), $eventDates, true))
-            ->map(fn (Assignment $a) => [
-                'date' => $a->effective_from->toDateString(),
-                'order' => 0,
-                'title' => 'Assignment',
-                'detail' => trim(($a->designation?->name ?? '').($a->change_reason ? ', reason: '.$a->change_reason : '')),
-                'who' => '—',
-                'request' => null,
-            ])
-            ->values();
+        return implode(', ', $detail);
     }
 }

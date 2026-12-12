@@ -306,7 +306,7 @@
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Subsection</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">
                         <button type="button" wire:click="sort('hire_date')" class="hover:underline">
-                            Hire date @if($sortBy === 'hire_date'){{ $sortDir === 'asc' ? '▲' : '▼' }}@endif
+                            Join date @if($sortBy === 'hire_date'){{ $sortDir === 'asc' ? '▲' : '▼' }}@endif
                         </button>
                     </th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">

@@ -77,7 +77,7 @@
         'Name with initials' => $dash($person->name_with_initials),
         'Gender' => $person->gender ? ucfirst(strtolower($person->gender->value)) : '—',
         'Date of birth' => $person->date_of_birth?->format('Y-m-d') ?? '—',
-        'Hire date / join date' => $employment->hire_date->format('Y-m-d'),
+        'Date of joining' => $employment->hire_date->format('Y-m-d'),
         'Date of appointment' => ($employment->appointment_date ?? $employment->hire_date)->format('Y-m-d'),
         'Marital status' => $person->marital_status ? ucfirst(strtolower($person->marital_status->value)) : '—',
         'Region' => $dash($person->region),
@@ -104,54 +104,53 @@
 
     $employmentRows = $sheetRows(array_filter([
         'Employee no.' => $employment->employee_no,
+        'EPF' => $employment->epf_no ?: '—',
+        'Device user ID' => $enrolment?->device_user_id ?: '—',
         'Type' => ucfirst(strtolower($employment->type->value)),
-        'Department' => $departmentName,
         'Designation' => $assignment?->designation?->name ?? '—',
+        'Department' => $departmentName,
         'Section' => $sectionName,
         'Subsection' => $subSectionName,
         'Employee category' => $employment->employeeCategory?->name ?? '—',
         'Office / shop category' => $employment->staffWorkCategory
             ? $employment->staffWorkCategory->name.' ('.$employment->staffWorkCategory->code.')'
             : '—',
-        'Location' => $assignment?->location?->name ?? '—',
-        'Reports to' => $assignment?->manager
-            ? $assignment->manager->person->name_with_initials.' ('.$assignment->manager->employee_no.')'
-            : '—',
+        // 'Location' => $assignment?->location?->name ?? '—',
+        // 'Reports to' => $assignment?->manager
+        //     ? $assignment->manager->person->name_with_initials.' ('.$assignment->manager->employee_no.')'
+        //     : '—',
         ($employment->confirmed_on ? 'Made permanent on' : ($employment->confirmation_due_date ? 'Confirmation due' : null)) => ($employment->confirmed_on ?? $employment->confirmation_due_date)?->format('Y-m-d'),
     ], fn ($value, $label) => $label !== null && $label !== '', ARRAY_FILTER_USE_BOTH));
 
     $timeRows = $sheetRows([
         'Shift' => $profile?->shift ? ($profile->shift->code.' — '.$profile->shift->name) : '—',
-        'OT mode' => $profile?->ot_mode?->value ?? 'Default',
-        'Morning late' => $yesNo($profile?->late_deduction),
-        'Evening late' => $yesNo($profile?->evening_late),
-        'Break available' => $yesNo($profile?->break_available),
-    ]);
-
-    $epfRows = $sheetRows([
-        'EPF' => $employment->epf_liable
-            ? ('Liable · '.($employment->epf_no ?: '—'))
-            : 'Not liable',
+        'OT mode' => $resolvedOtMode?->value ?? '—',
+        'Morning late' => $yesNo($resolvedLateDeduction, '—'),
+        'Evening late' => $yesNo($resolvedEveningLate, '—'),
+        // 'Break available' => $yesNo($resolvedBreakAvailable, '—'),
         'Hostel available' => $employment->hostel_available ? 'Yes' : 'No',
         'Breakfast' => $employment->food_breakfast ? 'Yes' : 'No',
         'Lunch' => $employment->food_lunch ? 'Yes' : 'No',
         'Dinner' => $employment->food_dinner ? 'Yes' : 'No',
     ]);
 
-    $fingerprintRows = $sheetRows([
-        'Device group' => $enrolment?->device_group ?: '—',
-        'Device user ID' => $enrolment?->device_user_id ?: '—',
-        'From' => $enrolment?->valid_from?->format('Y-m-d') ?? '—',
+    $epfRows = $sheetRows([
+        
+       
     ]);
 
-    $moduleRows = $sheetRows([
-        'HRMIS active' => $employment->hrmis_active ? 'Yes' : 'No',
-        'Attendance active' => $employment->attendance_active ? 'Yes' : 'No',
-        'Payroll active' => $employment->payroll_active ? 'Yes' : 'No',
-        'Attendance off from' => (! $employment->attendance_active && $employment->attendance_inactive_from)
-            ? $employment->attendance_inactive_from->format('Y-m-d')
-            : '—',
+    $fingerprintRows = $sheetRows([
+      
     ]);
+
+    // $moduleRows = $sheetRows([
+    //     'HRMIS active' => $employment->hrmis_active ? 'Yes' : 'No',
+    //     'Attendance active' => $employment->attendance_active ? 'Yes' : 'No',
+    //     'Payroll active' => $employment->payroll_active ? 'Yes' : 'No',
+    //     'Attendance off from' => (! $employment->attendance_active && $employment->attendance_inactive_from)
+    //         ? $employment->attendance_inactive_from->format('Y-m-d')
+    //         : '—',
+    // ]);
 
     $familyRows = $sheetRows([
         'Dependents' => $dependents,
@@ -166,9 +165,21 @@
         $salaryFields['Fixed OT rate'] = ($compensation?->ot_rate_mode?->value === 'FIXED' && $compensation->ot_rate !== null)
             ? number_format((float) $compensation->ot_rate, 2, '.', ',')
             : '—';
-        $salaryFields['Attendance tier'] = $compensation?->attendance_tier_code ?: '—';
-        $salaryFields['Earnings'] = $earnings;
-        $salaryFields['Deductions'] = $deductions;
+        $salaryFields['Attendance Allowance'] = $compensation?->attendance_tier_code ?: '—';
+        if ($earningFields === []) {
+            $salaryFields['Earnings'] = '—';
+        } else {
+            foreach ($earningFields as $label => $amount) {
+                $salaryFields[$label] = $amount;
+            }
+        }
+        if ($deductionFields === []) {
+            $salaryFields['Deductions'] = '—';
+        } else {
+            foreach ($deductionFields as $label => $amount) {
+                $salaryFields[$label] = $amount;
+            }
+        }
     }
     if ($canViewBank) {
         if ($bank === null) {
@@ -192,10 +203,9 @@
         'Personal details' => $personalRows,
         'Identification details' => $identificationRows,
         'Employment details' => $employmentRows,
-        'Time profile' => $timeRows,
-        'EPF, hostel and meals' => $epfRows,
-        'Fingerprint' => $fingerprintRows,
-        'Module flags' => $moduleRows,
+        'General Details' => $timeRows,
+        // 'EPF, hostel and meals' => $epfRows,
+        // 'Module flags' => $moduleRows,
     ] as $title => $rows)
         <div class="sheet-section">
             <h3 class="sheet-title">{{ $title }}</h3>
@@ -204,7 +214,7 @@
                     <tr>
                         @foreach ($row as $cell)
                             <td class="sheet-label">{{ $cell['label'] }}</td>
-                            <td class="sheet-value">{{ $cell['value'] }}</td>
+                            <td class="sheet-value">@include('corehr::partials.sheet-value', ['value' => $cell['value']])</td>
                         @endforeach
                     </tr>
                 @endforeach
@@ -247,7 +257,7 @@
                 <tr>
                     @foreach ($row as $cell)
                         <td class="sheet-label">{{ $cell['label'] }}</td>
-                        <td class="sheet-value">{{ $cell['value'] }}</td>
+                        <td class="sheet-value">@include('corehr::partials.sheet-value', ['value' => $cell['value']])</td>
                     @endforeach
                 </tr>
             @endforeach
@@ -262,7 +272,7 @@
                     <tr>
                         @foreach ($row as $cell)
                             <td class="sheet-label">{{ $cell['label'] }}</td>
-                            <td class="sheet-value">{{ $cell['value'] }}</td>
+                            <td class="sheet-value">@include('corehr::partials.sheet-value', ['value' => $cell['value']])</td>
                         @endforeach
                     </tr>
                 @endforeach
@@ -270,7 +280,7 @@
         </div>
     @endif
 
-    <div class="sheet-section">
+    {{-- <div class="sheet-section">
         <h3 class="sheet-title">Readiness today</h3>
         @if($issues->isEmpty())
             <table class="sheet-grid">
@@ -309,7 +319,7 @@
                 </tbody>
             </table>
         @endif
-    </div>
+    </div> --}}
 
     @if($employment->exit_date)
         <div class="sheet-section">

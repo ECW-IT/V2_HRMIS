@@ -80,19 +80,16 @@ class EmployeeProfile extends Component
             'history' => 'Employment and history',
         ];
 
-        if ($user->can('attendance.punch.view')) {
-            $tabs['attendance'] = 'Attendance';
-        }
-        if ($user->can('leave.view')) {
-            $tabs['leave'] = 'Leave';
-        }
+        // if ($user->can('leave.view')) {
+        //     $tabs['leave'] = 'Leave';
+        // }
 
         $tabs['time'] = 'Time';
-        $tabs['readiness'] = 'Readiness';
+        // $tabs['readiness'] = 'Readiness';
 
-        if ($user->can('audit.view')) {
-            $tabs['audit'] = 'Audit';
-        }
+        // if ($user->can('audit.view')) {
+        //     $tabs['audit'] = 'Audit';
+        // }
 
         return $tabs;
     }

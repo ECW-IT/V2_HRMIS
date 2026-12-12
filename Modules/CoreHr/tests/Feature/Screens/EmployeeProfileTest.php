@@ -107,8 +107,13 @@ class EmployeeProfileTest extends TestCase
 
         Livewire::test(EmployeeProfile::class, ['employment' => $e])
             ->set('tab', 'history')
+            ->assertSee('History log')
+            ->assertSee('Effective date')
+            ->assertSee('Old value')
+            ->assertSee('New value')
             ->assertSeeInOrder(['Assignment change', 'Hire'])
-            ->assertSee('Promotion');
+            ->assertSee('Promotion')
+            ->assertSee('Designation');
     }
 
     public function test_other_employments_of_the_person_are_listed_only_when_visible(): void
@@ -169,15 +174,13 @@ class EmployeeProfileTest extends TestCase
             ->assertDontSee('0012345678');
     }
 
-    public function test_attendance_tab_needs_punch_view(): void
+    public function test_attendance_tab_is_not_shown(): void
     {
         $e = $this->hired();
         $this->loginAs('hr-officer', $e->company);
 
         Livewire::test(EmployeeProfile::class, ['employment' => $e])
-            ->assertSeeHtml("wire:click=\"selectTab('attendance')\"")
-            ->set('tab', 'attendance')
-            ->assertSee('No punches this month.');
+            ->assertDontSeeHtml("wire:click=\"selectTab('attendance')\"");
 
         $user = User::factory()->forCompanies([$e->company])->withPermissions('employee.view')->create(['must_change_password' => false]);
         $this->actingAs($user);
