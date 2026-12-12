@@ -370,7 +370,7 @@
     .dash-dept-plot {
         position: relative;
         width: 100%;
-        height: 7.5rem;
+        height: 16rem;
         margin-top: 0.2rem;
         border-bottom: 1px solid #cbd5e1;
     }
@@ -379,7 +379,7 @@
         left: 50%;
         bottom: 0;
         transform: translateX(-50%);
-        width: 0.65rem;
+        width: 0.85rem;
         min-height: 0.25rem;
         border-radius: 0.2rem 0.2rem 0 0;
         background: var(--color-erp-accent);

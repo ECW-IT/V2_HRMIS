@@ -1,8 +1,8 @@
 <div class="w-full max-w-md">
     <div class="rounded-2xl border border-slate-200 bg-white p-8 shadow-lg">
         <div class="mb-6 text-center">
-            <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center">
-                <img src="{{ asset('images/ecw_logo3.png') }}" alt="ECW logo" class="max-h-16 max-w-full object-contain">
+            <div class="mx-auto mb-4 flex max-w-[16rem] items-center justify-center">
+                <img src="{{ asset('images/edirisingha-logo.png') }}" alt="Edirisingha" class="h-auto w-full max-h-20 object-contain">
             </div>
             <h1 class="text-xl font-semibold text-slate-800">ECW HR Management</h1>
             <p class="mt-1 text-sm text-slate-500">Sign in to your account</p>
