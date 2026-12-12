@@ -1,14 +1,14 @@
-<div class="w-full max-w-md">
-    <div class="rounded-2xl border border-slate-200 bg-white p-8 shadow-lg">
-        <div class="mb-6 text-center">
-            <div class="mx-auto mb-4 flex max-w-[16rem] items-center justify-center">
-                <img src="{{ asset('images/edirisingha-logo.png') }}" alt="Edirisingha" class="h-auto w-full max-h-20 object-contain">
+<div class="w-full max-w-sm">
+    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-lg">
+        <div class="mb-5 text-center">
+            <div class="mx-auto mb-3 flex items-center justify-center">
+                <img src="{{ asset('images/edirisingha-logo.png') }}" alt="Edirisingha" class="h-8 w-auto max-w-[8.5rem] object-contain">
             </div>
-            <h1 class="text-xl font-semibold text-slate-800">ECW HR Management</h1>
-            <p class="mt-1 text-sm text-slate-500">Sign in to your account</p>
+            <h1 class="text-lg font-semibold text-slate-800">ECW HR Management</h1>
+            <p class="mt-1 text-xs text-slate-500">Sign in to your account</p>
         </div>
 
-        <form wire:submit="login" class="space-y-4">
+        <form wire:submit="login" class="space-y-3.5">
             <div>
                 <label for="email" class="mb-1 block text-xs font-medium text-slate-600">Email address</label>
                 <div class="relative">
@@ -23,7 +23,7 @@
                         type="email"
                         wire:model="email"
                         placeholder="Enter your email"
-                        class="w-full rounded-lg border border-slate-300 py-2.5 pl-10 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[var(--color-erp-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-erp-accent)]/30"
+                        class="w-full rounded-lg border border-slate-300 py-2 pl-10 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[var(--color-erp-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-erp-accent)]/30"
                         autocomplete="username"
                         autofocus
                     >
@@ -47,7 +47,7 @@
                         :type="show ? 'text' : 'password'"
                         wire:model="password"
                         placeholder="Enter your password"
-                        class="w-full rounded-lg border border-slate-300 py-2.5 pl-10 pr-10 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[var(--color-erp-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-erp-accent)]/30"
+                        class="w-full rounded-lg border border-slate-300 py-2 pl-10 pr-10 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[var(--color-erp-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--color-erp-accent)]/30"
                         autocomplete="current-password"
                     >
                     <button
@@ -75,18 +75,18 @@
 
             <button
                 type="submit"
-                class="w-full rounded-lg bg-[var(--color-erp-accent)] px-3 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[var(--color-erp-cyan)] focus:outline-none focus:ring-2 focus:ring-[var(--color-erp-accent)]/40"
+                class="w-full rounded-lg bg-[var(--color-erp-accent)] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[var(--color-erp-cyan)] focus:outline-none focus:ring-2 focus:ring-[var(--color-erp-accent)]/40"
             >
                 Sign in
             </button>
         </form>
 
-        <p class="mt-5 text-center text-xs text-slate-400">
+        <p class="mt-4 text-center text-xs text-slate-400">
             Need help? Contact your system administrator
         </p>
     </div>
 
-    <footer class="mt-6 text-center text-xs text-slate-500">
+    <footer class="mt-5 text-center text-xs text-slate-500">
         <p>&copy; {{ date('Y') }} ECW Software Solutions. All rights reserved.</p>
         <p class="mt-1 text-slate-400">Powered by HR Management System v2</p>
     </footer>
