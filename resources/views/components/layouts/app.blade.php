@@ -123,9 +123,9 @@
 
         <div class="{{ $withSidebar ? 'dash-main-scroll' : 'min-h-0 flex-1 relative' }}">
             <div class="page-watermark" aria-hidden="true">
-                <img src="{{ asset('images/edirisingha-logo.png') }}" alt="">
+                <img src="{{ asset('images/edirisingha-logo.png') }}" alt="" draggable="false">
             </div>
-            <div class="relative z-[1]">
+            <div class="relative z-[1] min-h-full bg-transparent">
                 {{ $slot }}
             </div>
         </div>
