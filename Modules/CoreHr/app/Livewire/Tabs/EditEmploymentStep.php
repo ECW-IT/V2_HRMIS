@@ -1267,11 +1267,15 @@ class EditEmploymentStep extends Component
     {
         $this->authorize('employee.update');
 
-        $employment = $this->employment->load(['employeeCategory', 'staffWorkCategory']);
+        $employment = $this->employment;
+        $employment->loadMissing(['employeeCategory', 'staffWorkCategory']);
         $today = CarbonImmutable::now(config('app.timezone'))->toDateString();
         $otProfile = app(TimeProfileService::class)->on($employment, $today);
         $otProfile?->loadMissing('shift');
         $currentShiftId = $otProfile?->shift_id;
+        $companyId = (int) $employment->company_id;
+        $categoryId = $employment->employee_category_id;
+        $staffCategoryId = $employment->staff_work_category_id;
 
         return view($this->profileSheet
             ? 'corehr::livewire.partials.edit-employment-profile-sheet'
@@ -1280,45 +1284,53 @@ class EditEmploymentStep extends Component
                 'types' => EmploymentType::cases(),
                 'otModes' => OtMode::cases(),
                 'otProfile' => $otProfile,
-                'shifts' => Shift::query()
-                    ->where(function ($query) use ($currentShiftId) {
-                        $query->where('is_active', true);
-                        if ($currentShiftId !== null) {
-                            $query->orWhere('id', $currentShiftId);
-                        }
-                    })
-                    ->orderBy('code')
-                    ->get(['id', 'code', 'name']),
+                'shifts' => once(function () use ($currentShiftId) {
+                    return Shift::query()
+                        ->where(function ($query) use ($currentShiftId) {
+                            $query->where('is_active', true);
+                            if ($currentShiftId !== null) {
+                                $query->orWhere('id', $currentShiftId);
+                            }
+                        })
+                        ->orderBy('code')
+                        ->get(['id', 'code', 'name']);
+                }),
                 'categoryTimeStatus' => $this->categoryTimeStatus(),
-                'employeeCategories' => EmployeeCategory::query()
-                    ->where(function ($query) use ($employment) {
-                        $query->where('is_active', true);
-                        if ($employment->employee_category_id !== null) {
-                            $query->orWhere('id', $employment->employee_category_id);
-                        }
-                    })
-                    ->orderBy('name')
-                    ->get(['id', 'name']),
-                'staffWorkCategories' => StaffWorkCategory::query()
-                    ->where(function ($query) use ($employment) {
-                        $query->where('is_active', true);
-                        if ($employment->staff_work_category_id !== null) {
-                            $query->orWhere('id', $employment->staff_work_category_id);
-                        }
-                    })
-                    ->orderBy('name')
-                    ->get(['id', 'code', 'name']),
-                'deviceGroups' => DeviceGroup::query()
-                    ->where('is_active', true)
-                    ->orderBy('code')
-                    ->get(['code', 'name'])
-                    ->map(fn (DeviceGroup $group) => [
-                        'id' => $group->code,
-                        'label' => $group->code.' — '.$group->name,
-                    ])
-                    ->values()
-                    ->all(),
-                ...$this->assignmentOptions((int) $employment->company_id),
+                'employeeCategories' => once(function () use ($categoryId) {
+                    return EmployeeCategory::query()
+                        ->where(function ($query) use ($categoryId) {
+                            $query->where('is_active', true);
+                            if ($categoryId !== null) {
+                                $query->orWhere('id', $categoryId);
+                            }
+                        })
+                        ->orderBy('name')
+                        ->get(['id', 'name']);
+                }),
+                'staffWorkCategories' => once(function () use ($staffCategoryId) {
+                    return StaffWorkCategory::query()
+                        ->where(function ($query) use ($staffCategoryId) {
+                            $query->where('is_active', true);
+                            if ($staffCategoryId !== null) {
+                                $query->orWhere('id', $staffCategoryId);
+                            }
+                        })
+                        ->orderBy('name')
+                        ->get(['id', 'code', 'name']);
+                }),
+                'deviceGroups' => once(function () {
+                    return DeviceGroup::query()
+                        ->where('is_active', true)
+                        ->orderBy('code')
+                        ->get(['code', 'name'])
+                        ->map(fn (DeviceGroup $group) => [
+                            'id' => $group->code,
+                            'label' => $group->code.' — '.$group->name,
+                        ])
+                        ->values()
+                        ->all();
+                }),
+                ...once(fn () => $this->assignmentOptions($companyId)),
             ]);
     }
 
@@ -1337,8 +1349,12 @@ class EditEmploymentStep extends Component
             return '';
         }
 
-        $category = EmployeeCategory::query()->with('breaks')->find($this->employeeCategoryId);
+        $categoryId = (int) $this->employeeCategoryId;
 
-        return $category?->timeRuleSummary() ?? '';
+        return (string) once(function () use ($categoryId) {
+            $category = EmployeeCategory::query()->with('breaks')->find($categoryId);
+
+            return $category?->timeRuleSummary() ?? '';
+        });
     }
 }

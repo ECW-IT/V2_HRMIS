@@ -1308,33 +1308,44 @@ class Personal extends Component
     {
         $this->authorize('employee.view');
 
-        $person = $this->employment->person()->with([
-            'contacts', 'emergencyContacts', 'dependents', 'qualifications', 'experience',
-        ])->firstOrFail();
+        $with = $this->profileSheet
+            ? ['contacts', 'emergencyContacts']
+            : ['contacts', 'emergencyContacts', 'dependents', 'qualifications', 'experience'];
+
+        $person = $this->employment->person()->with($with)->firstOrFail();
+
+        $data = [
+            'person' => $person,
+            'displayContacts' => $this->displayContacts($person),
+            'displayEmergencies' => $this->displayChildren($person, 'emergency'),
+            'maritalStatuses' => MaritalStatus::cases(),
+            'genders' => Gender::cases(),
+            'contactTypes' => ContactType::cases(),
+            'provinces' => SriLankaGeo::provinces(),
+            'districts' => SriLankaGeo::districts(),
+            'electorateDistricts' => $this->province !== ''
+                ? SriLankaGeo::districtsForProvince($this->province)
+                : SriLankaGeo::districts(),
+            'gnDivisionSuggestions' => GnDivision::namesForDistrictName($this->electorateDistrict),
+            'relationships' => once(fn () => Relationship::activeNames()),
+            'regions' => once(fn () => Region::activeNames()),
+            'arriveWorkFromOptions' => ArriveWorkFrom::cases(),
+            'canEdit' => auth()->user()->can('employee.update'),
+        ];
+
+        if (! $this->profileSheet) {
+            $data['displayDependents'] = $this->displayChildren($person, 'dependent');
+            $data['displayQualifications'] = $this->displayChildren($person, 'qualification');
+            $data['displayExperiences'] = $this->displayChildren($person, 'experience');
+        } else {
+            $data['displayDependents'] = [];
+            $data['displayQualifications'] = [];
+            $data['displayExperiences'] = [];
+        }
 
         return view($this->profileSheet
             ? 'corehr::livewire.tabs.personal-profile-sheet'
-            : 'corehr::livewire.tabs.personal', [
-                'person' => $person,
-                'displayContacts' => $this->displayContacts($person),
-                'displayEmergencies' => $this->displayChildren($person, 'emergency'),
-                'displayDependents' => $this->displayChildren($person, 'dependent'),
-                'displayQualifications' => $this->displayChildren($person, 'qualification'),
-                'displayExperiences' => $this->displayChildren($person, 'experience'),
-                'maritalStatuses' => MaritalStatus::cases(),
-                'genders' => Gender::cases(),
-                'contactTypes' => ContactType::cases(),
-                'provinces' => SriLankaGeo::provinces(),
-                'districts' => SriLankaGeo::districts(),
-                'electorateDistricts' => $this->province !== ''
-                    ? SriLankaGeo::districtsForProvince($this->province)
-                    : SriLankaGeo::districts(),
-                'gnDivisionSuggestions' => GnDivision::namesForDistrictName($this->electorateDistrict),
-                'relationships' => Relationship::activeNames(),
-                'regions' => Region::activeNames(),
-                'arriveWorkFromOptions' => ArriveWorkFrom::cases(),
-                'canEdit' => auth()->user()->can('employee.update'),
-            ]);
+            : 'corehr::livewire.tabs.personal', $data);
     }
 
     public function updatedNic(): void

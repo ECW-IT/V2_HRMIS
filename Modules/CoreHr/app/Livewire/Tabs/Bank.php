@@ -111,7 +111,7 @@ class Bank extends Component
             && ($row->effective_to === null || $row->effective_to->toDateString() >= $today));
 
         return view('corehr::livewire.tabs.bank', [
-            ...$this->bankOptions(),
+            ...($this->showForm ? $this->bankOptions() : ['banks' => collect(), 'branches' => collect()]),
             'history' => $history,
             'current' => $current,
         ]);

@@ -652,13 +652,14 @@ class EmployeesIndex extends Component
             : Employment::query()->with(['person', 'employeeCategory', 'staffWorkCategory'])->find($this->editingEmploymentId);
 
         $companyId = CompanyContext::id();
+        $departmentScope = $companyId ?? CompanyContext::permittedIds();
 
         return view('corehr::livewire.employees-index', [
             'employees' => $employees,
             'perPageOptions' => self::PER_PAGE_OPTIONS,
-            'departments' => OrgUnitOptions::departments($companyId ?? CompanyContext::permittedIds()),
-            'designations' => Designation::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'employeeCategories' => EmployeeCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'departments' => once(fn () => OrgUnitOptions::departments($departmentScope)),
+            'designations' => once(fn () => Designation::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])),
+            'employeeCategories' => once(fn () => EmployeeCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])),
             'types' => EmploymentType::cases(),
             'statuses' => [
                 'ACTIVE' => 'Active',

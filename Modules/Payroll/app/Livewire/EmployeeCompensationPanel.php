@@ -590,19 +590,7 @@ class EmployeeCompensationPanel extends Component
             ->values()
             ->all();
 
-        $attachable = PayComponent::query()
-            ->where('is_active', true)
-            ->whereIn('method', [
-                CalcMethod::FIXED->value,
-                CalcMethod::PROPORTIONAL->value,
-                CalcMethod::QUANTITY_RATE->value,
-                CalcMethod::NIGHT_UNITS->value,
-            ])
-            ->when($openCodes !== [], fn ($q) => $q->whereNotIn('code', $openCodes))
-            ->orderBy('display_order')
-            ->orderBy('code')
-            ->get(['code', 'name', 'kind']);
-
+        $attachable = $this->attachablePayComponents($openCodes);
         $toOptions = fn ($rows) => $rows
             ->map(fn (PayComponent $component) => [
                 'id' => $component->code,
@@ -616,13 +604,32 @@ class EmployeeCompensationPanel extends Component
             ->values();
 
         $rules = app(PayRuleService::class);
+        $tiers = $this->attendanceTierOptions($today);
+        $canManage = auth()->user()?->can('compensation.manage') ?? false;
+
+        if ($this->profileSheet) {
+            return view('payroll::livewire.employee-compensation-profile-sheet', [
+                'earningComponents' => $ofKind(ComponentKind::EARNING),
+                'deductionComponents' => $ofKind(ComponentKind::DEDUCTION),
+                'attachableAll' => $toOptions($attachable),
+                'tiers' => $tiers,
+                'modes' => OtRateMode::cases(),
+                'canManage' => $canManage,
+                'footerAttendanceLabel' => $this->attendanceTierLabelFromOptions(
+                    $this->attendance_tier_code !== '' ? $this->attendance_tier_code : null,
+                    $tiers,
+                ),
+                'footerOtRate' => $this->footerOtRateAmount($compensation, $rules, $today),
+            ]);
+        }
+
         $current = $compensation->on($this->employment, $today);
         $history = EmployeeCompensation::query()
             ->where('employment_id', $this->employment->id)
             ->orderByDesc('effective_from')
             ->get();
 
-        $viewData = [
+        return view('payroll::livewire.employee-compensation-panel', [
             'current' => $current,
             'currentAttendanceLabel' => $this->attendanceTierDisplay(
                 $current?->attendance_tier_code,
@@ -644,38 +651,81 @@ class EmployeeCompensationPanel extends Component
             'attachableEarnings' => $toOptions($attachable->filter(fn (PayComponent $c) => $c->kind === ComponentKind::EARNING)),
             'attachableDeductions' => $toOptions($attachable->filter(fn (PayComponent $c) => $c->kind === ComponentKind::DEDUCTION)),
             'attachableAll' => $toOptions($attachable),
-            'tiers' => $this->attendanceTierOptions(),
+            'tiers' => $tiers,
             'modes' => OtRateMode::cases(),
-            'canManage' => auth()->user()?->can('compensation.manage') ?? false,
+            'canManage' => $canManage,
             'footerAttendanceLabel' => $this->attendanceTierDisplay(
                 $this->attendance_tier_code !== '' ? $this->attendance_tier_code : null,
                 $today,
                 $rules,
             ),
             'footerOtRate' => $this->footerOtRateAmount($compensation, $rules, $today),
-        ];
-
-        return view(
-            $this->profileSheet
-                ? 'payroll::livewire.employee-compensation-profile-sheet'
-                : 'payroll::livewire.employee-compensation-panel',
-            $viewData,
-        );
+        ]);
     }
 
-    /** @return list<array{code: string, label: string}> */
-    private function attendanceTierOptions(): array
+    /** @param  list<string>  $excludeCodes */
+    private function attachablePayComponents(array $excludeCodes)
     {
-        return AttendanceAllowanceTier::query()
-            ->orderBy('code')
-            ->get(['code', 'base_amount'])
-            ->unique('code')
-            ->values()
-            ->map(fn (AttendanceAllowanceTier $tier) => [
-                'code' => $tier->code,
-                'label' => $tier->code.' — '.number_format((float) $tier->base_amount, 0, '.', ','),
+        return PayComponent::query()
+            ->where('is_active', true)
+            ->whereIn('method', [
+                CalcMethod::FIXED->value,
+                CalcMethod::PROPORTIONAL->value,
+                CalcMethod::QUANTITY_RATE->value,
+                CalcMethod::NIGHT_UNITS->value,
             ])
-            ->all();
+            ->when($excludeCodes !== [], fn ($q) => $q->whereNotIn('code', $excludeCodes))
+            ->orderBy('display_order')
+            ->orderBy('code')
+            ->get(['code', 'name', 'kind']);
+    }
+
+    /** @return list<array{code: string, label: string, base_amount?: string}> */
+    private function attendanceTierOptions(?string $on = null): array
+    {
+        $on ??= now(config('app.timezone'))->toDateString();
+
+        return once(function () use ($on) {
+            return AttendanceAllowanceTier::query()
+                ->whereDate('effective_from', '<=', $on)
+                ->where(function ($q) use ($on) {
+                    $q->whereNull('effective_to')->orWhereDate('effective_to', '>=', $on);
+                })
+                ->orderBy('code')
+                ->orderByDesc('effective_from')
+                ->get(['code', 'base_amount', 'effective_from'])
+                ->unique('code')
+                ->values()
+                ->map(fn (AttendanceAllowanceTier $tier) => [
+                    'code' => $tier->code,
+                    'label' => $tier->code.' — '.number_format((float) $tier->base_amount, 0, '.', ','),
+                    'base_amount' => (string) $tier->base_amount,
+                ])
+                ->all();
+        });
+    }
+
+    /** @param  list<array{code: string, label: string, base_amount?: string}>  $tiers */
+    private function attendanceTierLabelFromOptions(?string $code, array $tiers): ?string
+    {
+        if ($code === null || $code === '') {
+            return null;
+        }
+
+        foreach ($tiers as $tier) {
+            if ($tier['code'] !== $code) {
+                continue;
+            }
+
+            $amount = $tier['base_amount'] ?? null;
+            if ($amount === null || $amount === '') {
+                return $code;
+            }
+
+            return $code.' ('.number_format((float) $amount, 2, '.', ',').')';
+        }
+
+        return $code;
     }
 
     private function attendanceTierDisplay(?string $code, string $on, PayRuleService $rules): ?string
@@ -756,27 +806,45 @@ class EmployeeCompensationPanel extends Component
 
     private function refreshFacilityPayRateAmounts(): void
     {
-        $this->hostelPaidAmount = $this->hostelAvailable ? $this->payRateDisplayAmount('HOSTEL') : '';
-        $this->breakfastAmount = $this->foodBreakfast ? $this->payRateDisplayAmount('BREAKFAST') : '';
-        $this->lunchAmount = $this->foodLunch ? $this->payRateDisplayAmount('LUNCH') : '';
-        $this->dinnerAmount = $this->foodDinner ? $this->payRateDisplayAmount('DINNER') : '';
+        $amounts = $this->facilityPayRateAmounts(array_keys(PayRateService::FLAG_CODES));
+
+        $this->hostelPaidAmount = $this->hostelAvailable ? ($amounts['HOSTEL'] ?? '') : '';
+        $this->breakfastAmount = $this->foodBreakfast ? ($amounts['BREAKFAST'] ?? '') : '';
+        $this->lunchAmount = $this->foodLunch ? ($amounts['LUNCH'] ?? '') : '';
+        $this->dinnerAmount = $this->foodDinner ? ($amounts['DINNER'] ?? '') : '';
     }
 
     private function payRateDisplayAmount(string $componentCode): string
     {
+        return $this->facilityPayRateAmounts([$componentCode])[$componentCode] ?? '';
+    }
+
+    /**
+     * @param  list<string>  $codes
+     * @return array<string, string>
+     */
+    private function facilityPayRateAmounts(array $codes): array
+    {
+        if ($codes === []) {
+            return [];
+        }
+
         $on = $this->from !== ''
             ? $this->from
             : now(config('app.timezone'))->toDateString();
-        $rate = app(PayRateService::class)->currentFor(
+
+        $raw = app(PayRateService::class)->currentAmountsFor(
             (int) $this->employment->company_id,
-            $componentCode,
+            $codes,
             $on,
         );
-        if ($rate === null) {
-            return '';
+
+        $display = [];
+        foreach ($raw as $code => $amount) {
+            $display[$code] = number_format((float) $amount, 2, '.', ',');
         }
 
-        return number_format((float) $rate->amount, 2, '.', ',');
+        return $display;
     }
 
     /** OT amount shown in the salary footer (FIXED = entered rate; CALCULATED = from basic). */
