@@ -3,21 +3,46 @@
 namespace Modules\CoreHr\Support;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Modules\Organisation\Enums\OrgUnitType;
 use Modules\Organisation\Models\OrgUnit;
 
 /** Flat, indented list of active org units for the "tree picker" selects. */
 final class OrgUnitOptions
 {
+    private const CACHE_TTL_SECONDS = 300;
+
     /**
      * @param  list<int>|int|null  $companyIds  null = every company the user may see
      * @return list<array{id: int, label: string, depth: int, type: string}>
      */
     public static function forCompany(array|int|null $companyIds = null): array
     {
-        $units = self::activeUnits($companyIds);
+        return Cache::remember(self::cacheKey($companyIds), self::CACHE_TTL_SECONDS, function () use ($companyIds) {
+            $units = self::activeUnits($companyIds);
 
-        return self::walkTree($units, parentId: 0, startDepth: 0, includeRootsOutsideTree: true);
+            return self::walkTree($units, parentId: 0, startDepth: 0, includeRootsOutsideTree: true);
+        });
+    }
+
+    /** Drop cached picker rows for one company (and the all-companies key). */
+    public static function flushForCompany(int $companyId): void
+    {
+        Cache::forget(self::cacheKey($companyId));
+        Cache::forget(self::cacheKey(null));
+    }
+
+    /** @param  list<int>|int|null  $companyIds */
+    private static function cacheKey(array|int|null $companyIds): string
+    {
+        if ($companyIds === null) {
+            return 'org-unit-options:all';
+        }
+
+        $ids = array_values(array_unique(array_map('intval', (array) $companyIds)));
+        sort($ids);
+
+        return 'org-unit-options:'.implode(',', $ids);
     }
 
     /**

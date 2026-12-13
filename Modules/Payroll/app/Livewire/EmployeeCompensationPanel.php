@@ -578,6 +578,16 @@ class EmployeeCompensationPanel extends Component
         ]);
     }
 
+    public function placeholder(array $params = []): string
+    {
+        return <<<'HTML'
+        <section class="profile-section" data-edit-panel-loading>
+            <h3 class="profile-section-title">Salary details</h3>
+            <p class="bg-white px-3 py-4 text-sm text-slate-500">Loading salary details…</p>
+        </section>
+        HTML;
+    }
+
     public function render(CompensationService $compensation): View
     {
         $this->authorize('compensation.view');

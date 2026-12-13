@@ -285,7 +285,7 @@
         </div>
     @endif
 
-    <div class="relative overflow-x-auto rounded bg-white shadow" wire:loading.class="opacity-60">
+    <div @if($editing) wire:ignore @endif class="relative overflow-x-auto rounded bg-white shadow" wire:loading.class="opacity-60">
         <div wire:loading.delay.shortest class="absolute inset-x-0 top-0 z-10 h-0.5 bg-blue-500"></div>
         <table class="w-full table-compact text-sm">
             <thead class="erp-thead border-b">
@@ -423,7 +423,7 @@
         </table>
     </div>
 
-    <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+    <div @if($editing) wire:ignore @endif class="mt-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
             <label class="text-xs font-medium text-gray-600" for="perPage">Show rows</label>
             <select id="perPage" wire:model.live="perPage"
@@ -440,7 +440,20 @@
 
     @if($editing)
         <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-3 sm:p-4">
-            <div class="emp-edit-form popup my-2 flex w-full max-w-6xl flex-col overflow-hidden bg-[#eef2f6] shadow-xl">
+            <div
+                class="emp-edit-form popup my-2 flex w-full max-w-6xl flex-col overflow-hidden bg-[#eef2f6] shadow-xl"
+                x-data="{ panelsLoading: true }"
+                x-init="
+                    const sync = () => {
+                        panelsLoading = !! $refs.panelRoot?.querySelector('[data-edit-panel-loading]');
+                    };
+                    sync();
+                    const id = setInterval(sync, 120);
+                    document.addEventListener('livewire:navigated', sync);
+                    Livewire.hook('morphed', () => sync());
+                    $watch('panelsLoading', value => { if (! value) clearInterval(id); });
+                "
+            >
                 <div class="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-slate-300 bg-white px-4 py-3">
                     <div class="min-w-0">
                         <h2 class="text-xl font-semibold text-slate-800">Profile</h2>
@@ -449,9 +462,11 @@
                             <span class="text-slate-400">·</span>
                             {{ $editing->person->calling_name ?: $editing->person->name_with_initials }}
                         </p>
+                        <p x-show="panelsLoading" x-cloak class="mt-1 text-xs text-slate-500">Loading form…</p>
                     </div>
                     <div class="flex shrink-0 items-center gap-2">
                         <button type="button" wire:click="saveEditForm" wire:loading.attr="disabled" wire:target="saveEditForm,confirmSaveForApproval"
+                            x-bind:disabled="panelsLoading"
                             class="rounded bg-[var(--color-erp-accent)] px-5 py-2 text-sm font-medium text-white hover:bg-[var(--color-erp-cyan)] disabled:opacity-50">
                             Update
                         </button>
@@ -466,12 +481,13 @@
                     <div class="mx-4 mt-3 rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">{{ $editSaveMessage }}</div>
                 @endif
 
-                <div class="emp-edit-panel max-h-[78vh] space-y-3 overflow-y-auto p-4">
+                <div x-ref="panelRoot" class="emp-edit-panel max-h-[78vh] space-y-3 overflow-y-auto p-4">
                     <livewire:corehr.tabs.personal
                         :employment="$editing"
                         :defer-related-saves="true"
                         :profile-sheet="true"
                         :key="'edit-personal-'.$editing->id"
+                        lazy="on-load"
                     />
 
                     <livewire:corehr.tabs.edit-employment-step
@@ -479,6 +495,7 @@
                         :unified-approval-save="true"
                         :profile-sheet="true"
                         :key="'edit-employment-'.$editing->id"
+                        lazy="on-load"
                     />
 
                     @can('compensation.view')
@@ -486,6 +503,7 @@
                             :employment="$editing"
                             :profile-sheet="true"
                             :key="'edit-pay-'.$editing->id"
+                            lazy="on-load"
                         />
                     @else
                         <section class="profile-section">
@@ -498,7 +516,7 @@
                         <section class="profile-section">
                             <h3 class="profile-section-title">Bank details</h3>
                             <div class="bg-white p-3">
-                                <livewire:corehr.tabs.bank :employment="$editing" :key="'edit-bank-'.$editing->id" />
+                                <livewire:corehr.tabs.bank :employment="$editing" :key="'edit-bank-'.$editing->id" lazy="on-load" />
                             </div>
                         </section>
                     @endcan
@@ -507,6 +525,7 @@
                 <div class="flex justify-end gap-2 border-t border-slate-300 bg-white px-4 py-3">
                     <button type="button" wire:click="closeEdit" class="rounded border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">Close</button>
                     <button type="button" wire:click="saveEditForm" wire:loading.attr="disabled" wire:target="saveEditForm,confirmSaveForApproval"
+                        x-bind:disabled="panelsLoading"
                         class="rounded bg-[var(--color-erp-accent)] px-6 py-2 text-sm font-medium text-white hover:bg-[var(--color-erp-cyan)] disabled:opacity-50">
                         Update
                     </button>

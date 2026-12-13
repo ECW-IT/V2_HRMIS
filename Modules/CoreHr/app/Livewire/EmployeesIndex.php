@@ -645,11 +645,15 @@ class EmployeesIndex extends Component
     {
         $this->authorize('employee.view');
 
-        $employees = $this->pagedEmployees();
-
         $editing = $this->editingEmploymentId === null
             ? null
             : Employment::query()->with(['person', 'employeeCategory', 'staffWorkCategory'])->find($this->editingEmploymentId);
+
+        // Skip the full list query while the edit modal is open; the table stays
+        // on-screen via wire:ignore and is refreshed when the modal closes.
+        $employees = $editing !== null
+            ? $this->placeholderEmployeesPage()
+            : $this->pagedEmployees();
 
         $companyId = CompanyContext::id();
         $departmentScope = $companyId ?? CompanyContext::permittedIds();
@@ -875,5 +879,17 @@ class EmployeesIndex extends Component
         }
 
         return $this->query()->paginate(max(1, (int) $this->perPage));
+    }
+
+    /** Empty page used while the edit modal is open so openEdit skips the list query. */
+    private function placeholderEmployeesPage(): LengthAwarePaginator
+    {
+        return new LengthAwarePaginator(
+            [],
+            0,
+            1,
+            1,
+            ['path' => request()->url(), 'pageName' => 'page'],
+        );
     }
 }

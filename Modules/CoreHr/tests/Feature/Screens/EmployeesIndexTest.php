@@ -144,7 +144,11 @@ class EmployeesIndexTest extends TestCase
 
         $this->loginAs('hr-officer', $a);
 
-        Livewire::test(EmployeesIndex::class)
+        // withoutLazyLoading must be set after initial test render (flush clears it)
+        // and before openEdit mounts nested panels.
+        $component = Livewire::test(EmployeesIndex::class);
+        Livewire::withoutLazyLoading();
+        $component
             ->call('openEdit', $active->id)
             ->assertSet('editingEmploymentId', $active->id)
             ->assertSee('Profile')
@@ -173,7 +177,9 @@ class EmployeesIndexTest extends TestCase
 
         $this->loginAs('hr-manager', $a);
 
-        Livewire::test(EmployeesIndex::class)
+        $component = Livewire::test(EmployeesIndex::class);
+        Livewire::withoutLazyLoading();
+        $component
             ->call('openEdit', $active->id)
             ->assertSee('Salary details')
             ->assertSee('Employment details')
@@ -194,11 +200,30 @@ class EmployeesIndexTest extends TestCase
         )->create(['must_change_password' => false]);
         $this->actingAs($user);
 
-        Livewire::test(EmployeesIndex::class)
+        $component = Livewire::test(EmployeesIndex::class);
+        Livewire::withoutLazyLoading();
+        $component
             ->call('openEdit', $active->id)
             ->assertSee('No permission to view compensation.')
             ->assertSee('Update')
             ->assertSee('Close');
+    }
+
+    public function test_edit_modal_opens_with_deferred_panel_placeholders(): void
+    {
+        $a = $this->company();
+        $active = $this->hired(c: $a);
+
+        $this->loginAs('hr-officer', $a);
+
+        Livewire::test(EmployeesIndex::class)
+            ->call('openEdit', $active->id)
+            ->assertSet('editingEmploymentId', $active->id)
+            ->assertSee('Profile')
+            ->assertSee($active->employee_no)
+            ->assertSee('Loading personal details…')
+            ->assertSee('Loading employment details…')
+            ->assertDontSeeHtml('wire:model.live.debounce.400ms="fullName"');
     }
 
     public function test_status_filter_shows_exited(): void

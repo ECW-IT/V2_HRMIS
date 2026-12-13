@@ -39,6 +39,13 @@ class Bank extends Component
         $this->flashOnParent = false;
     }
 
+    public function placeholder(array $params = []): string
+    {
+        return <<<'HTML'
+        <div data-edit-panel-loading class="py-3 text-sm text-slate-500">Loading bank details…</div>
+        HTML;
+    }
+
     public function openForm(): void
     {
         $this->authorize('employee.bank.manage');

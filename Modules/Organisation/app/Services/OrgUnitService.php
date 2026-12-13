@@ -5,6 +5,7 @@ namespace Modules\Organisation\Services;
 use Illuminate\Support\Facades\DB;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Assignment;
+use Modules\CoreHr\Support\OrgUnitOptions;
 use Modules\Organisation\Enums\OrgUnitType;
 use Modules\Organisation\Exceptions\CannotDeactivate;
 use Modules\Organisation\Exceptions\DuplicateName;
@@ -31,7 +32,7 @@ final class OrgUnitService
             $this->assertHierarchy((int) $data['company_id'], $type, $parent);
             $this->assertUniqueCode((int) $data['company_id'], (string) $data['code']);
 
-            return OrgUnit::query()->create([
+            $unit = OrgUnit::query()->create([
                 'company_id' => $data['company_id'],
                 'parent_id' => $parent?->id,
                 'code' => $data['code'],
@@ -39,6 +40,10 @@ final class OrgUnitService
                 'type' => $type,
                 'is_active' => true,
             ]);
+
+            OrgUnitOptions::flushForCompany((int) $unit->company_id);
+
+            return $unit;
         });
     }
 
@@ -69,6 +74,8 @@ final class OrgUnitService
                 'type' => $type,
             ]);
 
+            OrgUnitOptions::flushForCompany((int) $unit->company_id);
+
             return $unit->fresh();
         });
     }
@@ -87,6 +94,11 @@ final class OrgUnitService
             $this->assertHierarchy((int) $unit->company_id, $unit->type, $newParent);
 
             $unit->update(['parent_id' => $newParent?->id]);
+
+            OrgUnitOptions::flushForCompany((int) $unit->company_id);
+            if ($newParent !== null) {
+                OrgUnitOptions::flushForCompany((int) $newParent->company_id);
+            }
 
             return $unit->fresh();
         });
@@ -108,6 +120,7 @@ final class OrgUnitService
         }
 
         $unit->update(['is_active' => false]);
+        OrgUnitOptions::flushForCompany((int) $unit->company_id);
     }
 
     /** @return list<int> */
