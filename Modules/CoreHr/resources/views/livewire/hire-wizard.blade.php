@@ -581,7 +581,7 @@
             <div class="sheet-grid">
                 <div class="sheet-field">
                     <label>Basic salary <span class="text-red-500">*</span></label>
-                    <input wire:model.live="basicSalary" type="text" maxlength="25" inputmode="decimal" @readonly($type === 'INTERN')
+                    <input wire:model.live.debounce.400ms="basicSalary" type="text" maxlength="25" inputmode="decimal" @readonly($type === 'INTERN')
                         class="{{ $input }} {{ $type === 'INTERN' ? 'bg-gray-100' : '' }} @error('basicSalary') border-red-400 @enderror" />
                     @if($type === 'INTERN')
                         <p class="mt-1 text-xs text-gray-500">Interns are hired at zero basic salary.</p>
@@ -590,7 +590,7 @@
                 </div>
                 <div class="sheet-field">
                     <label>OT rate mode <span class="text-red-500">*</span></label>
-                    <select wire:model.live="otRateMode" class="{{ $input }} @error('otRateMode') border-red-400 @enderror">
+                    <select wire:model.live.debounce.200ms="otRateMode" class="{{ $input }} @error('otRateMode') border-red-400 @enderror">
                         @foreach($otRateModes as $mode)
                             <option value="{{ $mode->value }}">{{ $mode->value }}</option>
                         @endforeach
@@ -599,7 +599,7 @@
                 </div>
                 <div class="sheet-field">
                     <label>Fixed OT rate @if($otRateMode === 'FIXED')<span class="text-red-500">*</span>@endif</label>
-                    <input wire:model.live="otRate" type="text" maxlength="25" inputmode="decimal"
+                    <input wire:model.live.debounce.400ms="otRate" type="text" maxlength="25" inputmode="decimal"
                         @readonly($otRateMode !== 'FIXED')
                         class="{{ $input }} {{ $otRateMode !== 'FIXED' ? 'bg-gray-100' : '' }} @error('otRate') border-red-400 @enderror" />
                     @error('otRate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
@@ -631,7 +631,7 @@
                         </div>
                         <div class="w-36 shrink-0">
                             <label class="mb-1 block text-[0.7rem] font-bold text-slate-600">Amount</label>
-                            <input wire:model.live="payDraftAmount" type="text" maxlength="25" inputmode="decimal"
+                            <input wire:model.live.debounce.400ms="payDraftAmount" type="text" maxlength="25" inputmode="decimal"
                                 class="{{ $input }} @error('payDraftAmount') border-red-400 @enderror" />
                             @error('payDraftAmount')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                         </div>

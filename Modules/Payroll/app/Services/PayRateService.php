@@ -166,6 +166,45 @@ final class PayRateService
             ->first();
     }
 
+    /**
+     * Current ACTIVE amounts keyed by component code (latest effective_from wins per code).
+     *
+     * @param  list<string>  $componentCodes
+     * @return array<string, string> code => amount
+     */
+    public function currentAmountsFor(int $companyId, array $componentCodes, \DateTimeInterface|string $on): array
+    {
+        $codes = array_values(array_unique(array_filter(array_map('strval', $componentCodes))));
+        if ($codes === []) {
+            return [];
+        }
+
+        $day = $on instanceof \DateTimeInterface ? $on->format('Y-m-d') : (string) $on;
+
+        $rates = PayRate::query()
+            ->with('payComponent:id,code')
+            ->where('company_id', $companyId)
+            ->where('status', PayRateStatus::ACTIVE)
+            ->whereDate('effective_from', '<=', $day)
+            ->where(function ($q) use ($day) {
+                $q->whereNull('effective_to')->orWhereDate('effective_to', '>=', $day);
+            })
+            ->whereHas('payComponent', fn ($q) => $q->whereIn('code', $codes))
+            ->orderByDesc('effective_from')
+            ->get(['id', 'pay_component_id', 'amount', 'effective_from']);
+
+        $amounts = [];
+        foreach ($rates as $rate) {
+            $code = (string) ($rate->payComponent?->code ?? '');
+            if ($code === '' || array_key_exists($code, $amounts)) {
+                continue;
+            }
+            $amounts[$code] = (string) $rate->amount;
+        }
+
+        return $amounts;
+    }
+
     private function closeOpenRate(int $companyId, int $payComponentId, string $from): void
     {
         $open = PayRate::query()

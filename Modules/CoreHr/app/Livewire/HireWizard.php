@@ -28,6 +28,8 @@ use Modules\CoreHr\Enums\MaritalStatus;
 use Modules\CoreHr\Exceptions\InvalidNic;
 use Modules\CoreHr\Livewire\Concerns\LoadsAssignmentOptions;
 use Modules\CoreHr\Livewire\Concerns\LoadsBankOptions;
+use Modules\CoreHr\Models\Bank;
+use Modules\CoreHr\Models\BankBranch;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Models\GnDivision;
 use Modules\CoreHr\Models\Person;
@@ -55,7 +57,6 @@ use Modules\Payroll\Models\AttendanceAllowanceTier;
 use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Services\CompensationService;
 use Modules\Payroll\Services\PayRateService;
-use Modules\Payroll\Services\PayRuleService;
 
 class HireWizard extends Component
 {
@@ -337,20 +338,24 @@ class HireWizard extends Component
             return false;
         }
 
-        $designation = Designation::query()
-            ->whereKey((int) $this->designationId)
-            ->first(['code', 'name', 'name_key']);
+        $designationId = (int) $this->designationId;
 
-        if ($designation === null) {
-            return false;
-        }
+        return (bool) once(function () use ($designationId) {
+            $designation = Designation::query()
+                ->whereKey($designationId)
+                ->first(['code', 'name', 'name_key']);
 
-        if (strtoupper((string) $designation->code) === 'INTERN') {
-            return true;
-        }
+            if ($designation === null) {
+                return false;
+            }
 
-        return strtolower(trim((string) $designation->name)) === 'intern'
-            || strtolower(trim((string) $designation->name_key)) === 'intern';
+            if (strtoupper((string) $designation->code) === 'INTERN') {
+                return true;
+            }
+
+            return strtolower(trim((string) $designation->name)) === 'intern'
+                || strtolower(trim((string) $designation->name_key)) === 'intern';
+        });
     }
 
     public function updatedDepartmentId(): void
@@ -1809,12 +1814,26 @@ class HireWizard extends Component
 
     public function render(): View
     {
-        $companyId = $this->companyId === null || $this->companyId === '' ? null : (int) $this->companyId;
+        $layout = [
+            'moduleName' => 'Employees',
+            'title' => 'Add employee',
+            'moduleNav' => EmployeesNav::items('hire'),
+        ];
 
-        $options = $this->assignmentOptions($companyId);
+        if ($this->step === 5) {
+            return view('corehr::livewire.hire-wizard', [
+                'formLocked' => $this->formIsLocked(),
+                'personLocked' => $this->personDetailsAreLocked(),
+                'review' => $this->reviewData(),
+            ])->layout('components.layouts.module', $layout);
+        }
+
+        $companyId = $this->companyId === null || $this->companyId === '' ? null : (int) $this->companyId;
+        [$earnings, $deductions] = $this->attachablePayComponentsByKind();
+        $salaryPanel = $this->salaryPanel();
 
         return view('corehr::livewire.hire-wizard', [
-            ...$options,
+            ...$this->assignmentOptions($companyId),
             ...$this->bankOptions(),
             'types' => EmploymentType::cases(),
             'genders' => Gender::cases(),
@@ -1825,12 +1844,12 @@ class HireWizard extends Component
                 ? SriLankaGeo::districtsForProvince($this->province)
                 : SriLankaGeo::districts(),
             'gnDivisionSuggestions' => GnDivision::namesForDistrictName($this->electorateDistrict),
-            'relationships' => Relationship::activeNames(),
-            'regions' => Region::activeNames(),
+            'relationships' => once(fn () => Relationship::activeNames()),
+            'regions' => once(fn () => Region::activeNames()),
             'arriveWorkFromOptions' => ArriveWorkFrom::cases(),
-            'employeeCategories' => EmployeeCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
-            'staffWorkCategories' => StaffWorkCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
-            'shifts' => Shift::query()->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
+            'employeeCategories' => once(fn () => EmployeeCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code'])),
+            'staffWorkCategories' => once(fn () => StaffWorkCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code'])),
+            'shifts' => once(fn () => Shift::query()->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name'])),
             'otModes' => OtMode::cases(),
             'categoryTimeStatus' => $this->categoryTimeStatus(),
             'otRateModes' => OtRateMode::cases(),
@@ -1841,20 +1860,19 @@ class HireWizard extends Component
             'subsectionOptions' => $companyId === null || $this->sectionId === null || $this->sectionId === ''
                 ? []
                 : OrgUnitOptions::subsections((int) $this->sectionId, $companyId),
-            'attendanceTiers' => AttendanceAllowanceTier::query()
-                ->orderBy('code')
-                ->get(['code', 'base_amount'])
-                ->unique('code')
+            'attendanceTiers' => $this->attendanceTierOptions(),
+            'attachableEarningComponents' => $earnings,
+            'attachableDeductionComponents' => $deductions,
+            'payComponentOptions' => $earnings
+                ->map(fn (PayComponent $c) => ['id' => $c->code, 'label' => $c->name])
+                ->concat($deductions->map(fn (PayComponent $c) => [
+                    'id' => $c->code,
+                    'label' => $c->code.' — '.$c->name,
+                ]))
                 ->values()
-                ->map(fn (AttendanceAllowanceTier $tier) => [
-                    'code' => $tier->code,
-                    'label' => $tier->code.' — '.number_format((float) $tier->base_amount, 0, '.', ','),
-                ]),
-            'attachableEarningComponents' => $this->attachablePayComponents(ComponentKind::EARNING),
-            'attachableDeductionComponents' => $this->attachablePayComponents(ComponentKind::DEDUCTION),
-            'payComponentOptions' => $this->payComponentOptions(),
-            'salarySummaryRows' => $this->salarySummaryRows(),
-            'deviceGroups' => DeviceGroup::query()
+                ->all(),
+            'salarySummaryRows' => $salaryPanel['rows'],
+            'deviceGroups' => once(fn () => DeviceGroup::query()
                 ->where('is_active', true)
                 ->orderBy('code')
                 ->get(['code', 'name'])
@@ -1863,29 +1881,21 @@ class HireWizard extends Component
                     'label' => $group->code.' — '.$group->name,
                 ])
                 ->values()
-                ->all(),
+                ->all()),
             'employeeNoPreview' => $this->employeeNoPreview(),
             'epfNoPreview' => $this->epfNoPreview(),
-            'totalSalaryPreview' => $this->totalSalaryPreview(),
+            'totalSalaryPreview' => $salaryPanel['total'],
             'isInternForEpf' => $this->isInternForEpf(),
             'plannedResignDate' => $this->plannedResignDate(),
             'formLocked' => $this->formIsLocked(),
             'personLocked' => $this->personDetailsAreLocked(),
-            'review' => $this->step === 5 ? $this->reviewData() : [],
-        ])->layout('components.layouts.module', [
-            'moduleName' => 'Employees',
-            'title' => 'Add employee',
-            'moduleNav' => EmployeesNav::items('hire'),
-        ]);
+            'review' => [],
+        ])->layout('components.layouts.module', $layout);
     }
 
     public function employeeNoPreview(): string
     {
-        if ($this->companyId === null || $this->companyId === '') {
-            return '—';
-        }
-
-        $company = Company::query()->find((int) $this->companyId);
+        $company = $this->selectedCompany();
         if ($company === null) {
             return '—';
         }
@@ -1896,62 +1906,23 @@ class HireWizard extends Component
     /** Basic salary plus earnings and attendance tier base amount. */
     public function totalSalaryPreview(): string
     {
-        $total = '0.00';
-        $basic = $this->plainMoney($this->basicSalary);
-        if ($basic !== '' && is_numeric($basic)) {
-            $total = bcadd('0.00', $basic, 2);
-        }
-
-        foreach ($this->earningComponents as $row) {
-            $amount = $this->plainMoney((string) ($row['amount'] ?? ''));
-            if ($amount === '' || ! is_numeric($amount)) {
-                continue;
-            }
-            $total = bcadd($total, $amount, 2);
-        }
-
-        $tierCode = trim($this->attendanceTierCode);
-        if ($tierCode !== '') {
-            $on = $this->hireDate !== '' ? $this->hireDate : CarbonImmutable::now(config('app.timezone'))->toDateString();
-            $tier = app(PayRuleService::class)->tier($tierCode, $on);
-            if ($tier !== null && is_numeric((string) $tier->base_amount)) {
-                $total = bcadd($total, (string) $tier->base_amount, 2);
-            }
-        }
-
-        return $this->formatMoneyDisplay($total);
+        return $this->salaryPanel()['total'];
     }
 
     /**
-     * @return list<array{id: string, label: string}>
-     */
-    private function payComponentOptions(): array
-    {
-        $earnings = $this->attachablePayComponents(ComponentKind::EARNING)
-            ->map(fn (PayComponent $c) => [
-                'id' => $c->code,
-                'label' => $c->name,
-            ]);
-
-        $deductions = $this->attachablePayComponents(ComponentKind::DEDUCTION)
-            ->map(fn (PayComponent $c) => [
-                'id' => $c->code,
-                'label' => $c->code.' — '.$c->name,
-            ]);
-
-        return $earnings->concat($deductions)->values()->all();
-    }
-
-    /**
-     * Lines shown in the salary summary panel (basic, OT, attendance, added components).
+     * Salary summary rows + total in one pass (one tier lookup, one component-name query).
      *
-     * @return list<array{label: string, amount: string, removable: bool, kind: string|null, index: int|null}>
+     * @return array{rows: list<array{label: string, amount: string, removable: bool, kind: string|null, index: int|null}>, total: string}
      */
-    private function salarySummaryRows(): array
+    private function salaryPanel(): array
     {
         $rows = [];
+        $total = '0.00';
 
         $basic = $this->plainMoney($this->basicSalary);
+        if ($basic !== '' && is_numeric($basic)) {
+            $total = bcadd($total, $basic, 2);
+        }
         $rows[] = [
             'label' => 'Basic Salary',
             'amount' => $basic !== '' && is_numeric($basic) ? $this->formatMoneyDisplay($basic) : '0.00',
@@ -1971,31 +1942,27 @@ class HireWizard extends Component
             'index' => null,
         ];
 
-        $tierCode = trim($this->attendanceTierCode);
-        $tierAmount = '0.00';
-        if ($tierCode !== '') {
-            $on = $this->hireDate !== '' ? $this->hireDate : CarbonImmutable::now(config('app.timezone'))->toDateString();
-            $tier = app(PayRuleService::class)->tier($tierCode, $on);
-            if ($tier !== null && is_numeric((string) $tier->base_amount)) {
-                $tierAmount = $this->formatMoneyDisplay((string) $tier->base_amount);
-            }
-        }
+        $tierAmountPlain = $this->attendanceTierBaseAmount();
         $rows[] = [
             'label' => 'Attendance Allowance',
-            'amount' => $tierAmount,
+            'amount' => $this->formatMoneyDisplay($tierAmountPlain),
             'removable' => false,
             'kind' => null,
             'index' => null,
         ];
+        $total = bcadd($total, $tierAmountPlain, 2);
 
-        $names = PayComponent::query()
-            ->whereIn('code', collect($this->earningComponents)->pluck('code')
-                ->merge(collect($this->deductionComponents)->pluck('code'))
-                ->filter()
-                ->unique()
-                ->values()
-                ->all())
-            ->pluck('name', 'code');
+        $codes = collect($this->earningComponents)->pluck('code')
+            ->merge(collect($this->deductionComponents)->pluck('code'))
+            ->map(fn ($code) => trim((string) $code))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $names = $codes === []
+            ? collect()
+            : PayComponent::query()->whereIn('code', $codes)->pluck('name', 'code');
 
         foreach ($this->earningComponents as $index => $row) {
             $code = trim((string) ($row['code'] ?? ''));
@@ -2003,6 +1970,9 @@ class HireWizard extends Component
                 continue;
             }
             $amount = $this->plainMoney((string) ($row['amount'] ?? ''));
+            if ($amount !== '' && is_numeric($amount)) {
+                $total = bcadd($total, $amount, 2);
+            }
             $rows[] = [
                 'label' => (string) ($names[$code] ?? $code),
                 'amount' => $amount !== '' && is_numeric($amount) ? $this->formatMoneyDisplay($amount) : '0.00',
@@ -2027,7 +1997,62 @@ class HireWizard extends Component
             ];
         }
 
-        return $rows;
+        return [
+            'rows' => $rows,
+            'total' => $this->formatMoneyDisplay($total),
+        ];
+    }
+
+    /** @return list<array{code: string, label: string}> */
+    private function attendanceTierOptions(): array
+    {
+        $on = $this->hireDate !== '' ? $this->hireDate : CarbonImmutable::now(config('app.timezone'))->toDateString();
+
+        return once(function () use ($on) {
+            return AttendanceAllowanceTier::query()
+                ->whereDate('effective_from', '<=', $on)
+                ->where(function ($q) use ($on) {
+                    $q->whereNull('effective_to')->orWhereDate('effective_to', '>=', $on);
+                })
+                ->orderBy('code')
+                ->orderByDesc('effective_from')
+                ->get(['code', 'base_amount', 'effective_from'])
+                ->unique('code')
+                ->values()
+                ->map(fn (AttendanceAllowanceTier $tier) => [
+                    'code' => $tier->code,
+                    'label' => $tier->code.' — '.number_format((float) $tier->base_amount, 0, '.', ','),
+                    'base_amount' => (string) $tier->base_amount,
+                ])
+                ->all();
+        });
+    }
+
+    private function attendanceTierBaseAmount(): string
+    {
+        $tierCode = trim($this->attendanceTierCode);
+        if ($tierCode === '') {
+            return '0.00';
+        }
+
+        foreach ($this->attendanceTierOptions() as $tier) {
+            if ($tier['code'] === $tierCode && is_numeric($tier['base_amount'] ?? null)) {
+                return number_format((float) $tier['base_amount'], 2, '.', '');
+            }
+        }
+
+        return '0.00';
+    }
+
+    private function selectedCompany(): ?Company
+    {
+        if ($this->companyId === null || $this->companyId === '') {
+            return null;
+        }
+
+        $companyId = (int) $this->companyId;
+
+        return once(fn () => Company::query()->find($companyId));
     }
 
     public function epfNoPreview(): string
@@ -2036,11 +2061,7 @@ class HireWizard extends Component
             return '0';
         }
 
-        if ($this->companyId === null || $this->companyId === '') {
-            return '—';
-        }
-
-        $company = Company::query()->find((int) $this->companyId);
+        $company = $this->selectedCompany();
         if ($company === null) {
             return '—';
         }
@@ -2112,19 +2133,12 @@ class HireWizard extends Component
      */
     private function reviewData(): array
     {
-        $name = fn (string $model, mixed $id) => $id === null || $id === '' ? '—' : ($model::query()->find((int) $id)?->name ?? '—');
         $dash = fn (string $value) => trim($value) !== '' ? trim($value) : '—';
-
-        $bankName = '—';
-        $branchName = '—';
-        if (! $this->isCash) {
-            $bankName = $name(\Modules\CoreHr\Models\Bank::class, $this->bankId);
-            $branchName = $name(\Modules\CoreHr\Models\BankBranch::class, $this->bankBranchId);
-        }
+        $names = $this->reviewLookupNames();
 
         return [
             'Identity' => [
-                'Company' => $name(Company::class, $this->companyId),
+                'Company' => $names['company'],
                 'Mode' => $this->mode === 'REJOIN' ? 'Rejoin' : 'New hire',
                 'NIC' => $dash($this->nic),
                 'Passport no.' => $dash($this->passportNo),
@@ -2167,12 +2181,12 @@ class HireWizard extends Component
                 'HRMIS active' => $this->hrmisActive ? 'Yes' : 'No',
                 'Attendance active' => $this->attendanceActive ? 'Yes' : 'No',
                 'Payroll active' => $this->payrollActive ? 'Yes' : 'No',
-                'Employee category' => $name(EmployeeCategory::class, $this->employeeCategoryId),
-                'Office / shop category' => $name(StaffWorkCategory::class, $this->staffWorkCategoryId),
-                'Department' => $name(OrgUnit::class, $this->departmentId),
-                'Section' => $name(OrgUnit::class, $this->sectionId),
-                'Subsection' => $name(OrgUnit::class, $this->subsectionId),
-                'Designation' => $name(Designation::class, $this->designationId),
+                'Employee category' => $names['employee_category'],
+                'Office / shop category' => $names['staff_work_category'],
+                'Department' => $names['department'],
+                'Section' => $names['section'],
+                'Subsection' => $names['subsection'],
+                'Designation' => $names['designation'],
             ],
             'Salary details' => [
                 'Basic salary' => $this->basicSalary !== '' ? $this->formatMoneyDisplay($this->basicSalary) : '—',
@@ -2197,8 +2211,8 @@ class HireWizard extends Component
                     ? ($this->dinnerAmount !== '' ? $this->dinnerAmount : 'Yes')
                     : 'No',
                 'Paid in cash' => $this->isCash ? 'Yes' : 'No',
-                'Bank' => $this->isCash ? '—' : $bankName,
-                'Branch' => $this->isCash ? '—' : $branchName,
+                'Bank' => $this->isCash ? '—' : $names['bank'],
+                'Branch' => $this->isCash ? '—' : $names['branch'],
                 'Account number' => $this->isCash ? '—' : $dash($this->accountNo),
                 'Fingerprint ID' => $this->attendanceActive
                     && trim($this->deviceGroup) !== ''
@@ -2207,6 +2221,51 @@ class HireWizard extends Component
                     ? trim($this->deviceGroup).' · ID '.$this->deviceUserId
                     : ($this->attendanceActive ? 'Not set' : 'Not enrolled (attendance inactive)'),
             ],
+        ];
+    }
+
+    /** @return array{company: string, employee_category: string, staff_work_category: string, department: string, section: string, subsection: string, designation: string, bank: string, branch: string} */
+    private function reviewLookupNames(): array
+    {
+        $id = static fn (mixed $value): ?int => $value === null || $value === '' ? null : (int) $value;
+
+        $companyId = $id($this->companyId);
+        $categoryId = $id($this->employeeCategoryId);
+        $staffId = $id($this->staffWorkCategoryId);
+        $departmentId = $id($this->departmentId);
+        $sectionId = $id($this->sectionId);
+        $subsectionId = $id($this->subsectionId);
+        $designationId = $id($this->designationId);
+        $bankId = ! $this->isCash ? $id($this->bankId) : null;
+        $branchId = ! $this->isCash ? $id($this->bankBranchId) : null;
+
+        $orgIds = array_values(array_filter([$departmentId, $sectionId, $subsectionId]));
+        $orgNames = $orgIds === []
+            ? collect()
+            : OrgUnit::query()->whereIn('id', $orgIds)->pluck('name', 'id');
+
+        return [
+            'company' => $companyId === null
+                ? '—'
+                : (Company::query()->whereKey($companyId)->value('name') ?? '—'),
+            'employee_category' => $categoryId === null
+                ? '—'
+                : (EmployeeCategory::query()->whereKey($categoryId)->value('name') ?? '—'),
+            'staff_work_category' => $staffId === null
+                ? '—'
+                : (StaffWorkCategory::query()->whereKey($staffId)->value('name') ?? '—'),
+            'department' => $departmentId === null ? '—' : (string) ($orgNames[$departmentId] ?? '—'),
+            'section' => $sectionId === null ? '—' : (string) ($orgNames[$sectionId] ?? '—'),
+            'subsection' => $subsectionId === null ? '—' : (string) ($orgNames[$subsectionId] ?? '—'),
+            'designation' => $designationId === null
+                ? '—'
+                : (Designation::query()->whereKey($designationId)->value('name') ?? '—'),
+            'bank' => $bankId === null
+                ? '—'
+                : (Bank::query()->whereKey($bankId)->value('name') ?? '—'),
+            'branch' => $branchId === null
+                ? '—'
+                : (BankBranch::query()->whereKey($branchId)->value('name') ?? '—'),
         ];
     }
 
@@ -2266,34 +2325,47 @@ class HireWizard extends Component
 
     private function refreshFacilityPayRateAmounts(): void
     {
+        $amounts = $this->facilityPayRateAmounts(array_keys(PayRateService::FLAG_CODES));
+
         if ($this->hostelAvailable) {
-            $this->hostelPaidAmount = $this->payRateDisplayAmount('HOSTEL');
+            $this->hostelPaidAmount = $amounts['HOSTEL'] ?? '';
         }
         if ($this->foodBreakfast) {
-            $this->breakfastAmount = $this->payRateDisplayAmount('BREAKFAST');
+            $this->breakfastAmount = $amounts['BREAKFAST'] ?? '';
         }
         if ($this->foodLunch) {
-            $this->lunchAmount = $this->payRateDisplayAmount('LUNCH');
+            $this->lunchAmount = $amounts['LUNCH'] ?? '';
         }
         if ($this->foodDinner) {
-            $this->dinnerAmount = $this->payRateDisplayAmount('DINNER');
+            $this->dinnerAmount = $amounts['DINNER'] ?? '';
         }
     }
 
     private function payRateDisplayAmount(string $componentCode): string
     {
+        return $this->facilityPayRateAmounts([$componentCode])[$componentCode] ?? '';
+    }
+
+    /**
+     * @param  list<string>  $codes
+     * @return array<string, string> code => display amount
+     */
+    private function facilityPayRateAmounts(array $codes): array
+    {
         $companyId = $this->companyId === null || $this->companyId === '' ? null : (int) $this->companyId;
-        if ($companyId === null) {
-            return '';
+        if ($companyId === null || $codes === []) {
+            return [];
         }
 
         $on = trim($this->hireDate) !== '' ? $this->hireDate : now(config('app.timezone'))->toDateString();
-        $rate = app(PayRateService::class)->currentFor($companyId, $componentCode, $on);
-        if ($rate === null) {
-            return '';
+        $raw = app(PayRateService::class)->currentAmountsFor($companyId, $codes, $on);
+
+        $display = [];
+        foreach ($raw as $code => $amount) {
+            $display[$code] = $this->formatMoneyDisplay((string) $amount);
         }
 
-        return $this->formatMoneyDisplay((string) $rate->amount);
+        return $display;
     }
 
     /**
@@ -2328,18 +2400,37 @@ class HireWizard extends Component
     /** @return Collection<int, PayComponent> */
     private function attachablePayComponents(ComponentKind $kind)
     {
-        return PayComponent::query()
-            ->where('is_active', true)
-            ->where('kind', $kind->value)
-            ->whereIn('method', [
-                CalcMethod::FIXED->value,
-                CalcMethod::PROPORTIONAL->value,
-                CalcMethod::QUANTITY_RATE->value,
-                CalcMethod::NIGHT_UNITS->value,
-            ])
-            ->orderBy('display_order')
-            ->orderBy('code')
-            ->get(['code', 'name', 'kind']);
+        [$earnings, $deductions] = $this->attachablePayComponentsByKind();
+
+        return $kind === ComponentKind::EARNING ? $earnings : $deductions;
+    }
+
+    /**
+     * One query for both attachable earnings and deductions (cached for the request).
+     *
+     * @return array{0: Collection<int, PayComponent>, 1: Collection<int, PayComponent>}
+     */
+    private function attachablePayComponentsByKind(): array
+    {
+        return once(function () {
+            $rows = PayComponent::query()
+                ->where('is_active', true)
+                ->whereIn('kind', [ComponentKind::EARNING->value, ComponentKind::DEDUCTION->value])
+                ->whereIn('method', [
+                    CalcMethod::FIXED->value,
+                    CalcMethod::PROPORTIONAL->value,
+                    CalcMethod::QUANTITY_RATE->value,
+                    CalcMethod::NIGHT_UNITS->value,
+                ])
+                ->orderBy('display_order')
+                ->orderBy('code')
+                ->get(['code', 'name', 'kind']);
+
+            return [
+                $rows->where('kind', ComponentKind::EARNING)->values(),
+                $rows->where('kind', ComponentKind::DEDUCTION)->values(),
+            ];
+        });
     }
 
     private function emergencyContactsSummary(): string
