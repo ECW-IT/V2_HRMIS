@@ -162,7 +162,6 @@
                         @endif
                     </label>
                 </div>
-                <p class="mt-3 text-[11px] text-slate-500">Amounts come from Payroll → Pay rates.</p>
             </div>
         </div>
     </div>
