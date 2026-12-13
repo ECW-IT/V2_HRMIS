@@ -439,91 +439,112 @@
     </div>
 
     @if($editing)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">
-            <div class="my-3 w-full max-w-4xl rounded-lg bg-white shadow-xl">
-                <div class="flex items-center justify-between border-b px-3 py-2">
-                    <div>
-                        <h2 class="text-base font-semibold text-gray-800">Edit employee</h2>
-                        <p class="text-xs text-gray-500">
-                            <span class="font-mono">{{ $editing->employee_no }}</span>
-                            · {{ $editing->person->name_with_initials }}
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-3 sm:p-4">
+            <div class="emp-edit-form popup my-2 flex w-full max-w-6xl flex-col overflow-hidden bg-[#eef2f6] shadow-xl">
+                <div class="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-slate-300 bg-white px-4 py-3">
+                    <div class="min-w-0">
+                        <h2 class="text-xl font-semibold text-slate-800">Profile</h2>
+                        <p class="mt-0.5 text-sm text-slate-600">
+                            <span class="font-mono font-medium text-slate-800">{{ $editing->employee_no }}</span>
+                            <span class="text-slate-400">·</span>
+                            {{ $editing->person->calling_name ?: $editing->person->name_with_initials }}
                         </p>
                     </div>
-                    <button type="button" wire:click="closeEdit" class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Close</button>
-                </div>
-
-                <div class="border-b px-3 py-2">
-                    <ol class="flex flex-wrap gap-2 text-xs">
-                        @foreach($editSteps as $number => $label)
-                            <li>
-                                <button type="button" wire:click="setEditStep({{ $number }})"
-                                    class="rounded-full px-3 py-1 {{ $editStep === $number ? 'bg-blue-600 text-white' : ($editStep > $number ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-500') }}">
-                                    {{ $number }}. {{ $label }}
-                                </button>
-                            </li>
-                        @endforeach
-                    </ol>
-                </div>
-
-                <div class="max-h-[70vh] overflow-y-auto p-3">
-                    {{-- Keep all steps mounted so edits survive Next / Back, then one Save updates them. --}}
-                    <div @class(['hidden' => $editStep !== 1])>
-                        <livewire:corehr.tabs.personal :employment="$editing" :defer-related-saves="true" :key="'edit-personal-'.$editing->id" />
-                    </div>
-                    <div @class(['hidden' => $editStep !== 2])>
-                        <livewire:corehr.tabs.edit-employment-step :employment="$editing" :key="'edit-employment-'.$editing->id" />
-                    </div>
-                    <div @class(['hidden' => $editStep !== 3])>
-                        @can('compensation.view')
-                            <livewire:payroll.employee-compensation-panel :employment="$editing" :key="'edit-pay-'.$editing->id" />
-                        @else
-                            <p class="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                                No permission to view compensation.
-                            </p>
-                        @endcan
-
-                        @can('employee.bank.view')
-                            <livewire:corehr.tabs.bank :employment="$editing" :key="'edit-bank-'.$editing->id" />
-                        @else
-                            <p class="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                                You do not have permission to view bank details.
-                            </p>
-                        @endcan
-                    </div>
-                </div>
-
-                <div class="border-t px-3 py-2">
-                    @if($editSaveError !== '')
-                        <div class="mb-2 rounded bg-red-100 px-3 py-2 text-sm text-red-700">{{ $editSaveError }}</div>
-                    @endif
-                    @if($editSaveMessage !== '')
-                        <div class="mb-2 rounded bg-green-100 px-3 py-2 text-sm text-green-700">{{ $editSaveMessage }}</div>
-                    @endif
-                    <div class="flex items-center justify-between">
-                        <button type="button" wire:click="setEditStep({{ max(1, $editStep - 1) }})"
-                            class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 {{ $editStep === 1 ? 'invisible' : '' }}">
-                            Back
+                    <div class="flex shrink-0 items-center gap-2">
+                        <button type="button" wire:click="saveEditForm" wire:loading.attr="disabled" wire:target="saveEditForm,confirmSaveForApproval"
+                            class="rounded bg-[var(--color-erp-accent)] px-5 py-2 text-sm font-medium text-white hover:bg-[var(--color-erp-cyan)] disabled:opacity-50">
+                            Update
                         </button>
-                        <div class="flex items-center gap-2">
-                            @if ($editStep !== 2)
-                                <button type="button" wire:click="saveEditForm" wire:loading.attr="disabled" wire:target="saveEditForm"
-                                    class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-                                    Save
-                                </button>
-                            @endif
-                            @if($editStep < 3)
-                                <button type="button" wire:click="setEditStep({{ $editStep + 1 }})"
-                                    class="rounded border border-blue-600 px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50">
-                                    Next
-                                </button>
-                            @else
-                                <button type="button" wire:click="closeEdit"
-                                    class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">
-                                    Done
-                                </button>
-                            @endif
-                        </div>
+                        <button type="button" wire:click="closeEdit" class="rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">Close</button>
                     </div>
+                </div>
+
+                @if($editSaveError !== '')
+                    <div class="mx-4 mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $editSaveError }}</div>
+                @endif
+                @if($editSaveMessage !== '')
+                    <div class="mx-4 mt-3 rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">{{ $editSaveMessage }}</div>
+                @endif
+
+                <div class="emp-edit-panel max-h-[78vh] space-y-3 overflow-y-auto p-4">
+                    <livewire:corehr.tabs.personal
+                        :employment="$editing"
+                        :defer-related-saves="true"
+                        :profile-sheet="true"
+                        :key="'edit-personal-'.$editing->id"
+                    />
+
+                    <livewire:corehr.tabs.edit-employment-step
+                        :employment="$editing"
+                        :unified-approval-save="true"
+                        :profile-sheet="true"
+                        :key="'edit-employment-'.$editing->id"
+                    />
+
+                    @can('compensation.view')
+                        <livewire:payroll.employee-compensation-panel
+                            :employment="$editing"
+                            :profile-sheet="true"
+                            :key="'edit-pay-'.$editing->id"
+                        />
+                    @else
+                        <section class="profile-section">
+                            <h3 class="profile-section-title">Salary details</h3>
+                            <p class="bg-white px-3 py-2 text-sm text-amber-900">No permission to view compensation.</p>
+                        </section>
+                    @endcan
+
+                    @can('employee.bank.view')
+                        <section class="profile-section">
+                            <h3 class="profile-section-title">Bank details</h3>
+                            <div class="bg-white p-3">
+                                <livewire:corehr.tabs.bank :employment="$editing" :key="'edit-bank-'.$editing->id" />
+                            </div>
+                        </section>
+                    @endcan
+                </div>
+
+                <div class="flex justify-end gap-2 border-t border-slate-300 bg-white px-4 py-3">
+                    <button type="button" wire:click="closeEdit" class="rounded border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">Close</button>
+                    <button type="button" wire:click="saveEditForm" wire:loading.attr="disabled" wire:target="saveEditForm,confirmSaveForApproval"
+                        class="rounded bg-[var(--color-erp-accent)] px-6 py-2 text-sm font-medium text-white hover:bg-[var(--color-erp-cyan)] disabled:opacity-50">
+                        Update
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if($editing && $showApprovalModal)
+        <div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" wire:click.self="closeApprovalModal">
+            <div class="w-full max-w-md rounded-lg bg-white p-4 shadow-xl">
+                <h3 class="text-base font-semibold text-slate-800">Send for approval</h3>
+                <p class="mt-1 text-xs text-slate-500">Enter effective date and reason for this change.</p>
+
+                <div class="mt-3 space-y-3">
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Effective date <span class="text-red-500">*</span></label>
+                        <input type="date" wire:model="approvalEffectiveDate"
+                            class="w-full rounded border px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 @error('approvalEffectiveDate') border-red-400 @enderror">
+                        @error('approvalEffectiveDate') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Reason <span class="text-red-500">*</span></label>
+                        <textarea wire:model="approvalReason" rows="3" maxlength="255"
+                            class="w-full rounded border px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 @error('approvalReason') border-red-400 @enderror"
+                            placeholder="Why is this change needed?"></textarea>
+                        @error('approvalReason') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+
+                <div class="mt-4 flex justify-end gap-2">
+                    <button type="button" wire:click="closeApprovalModal" class="rounded border px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
+                        Cancel
+                    </button>
+                    <button type="button" wire:click="confirmSaveForApproval" wire:loading.attr="disabled" wire:target="confirmSaveForApproval"
+                        class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                        Save for approval
+                    </button>
                 </div>
             </div>
         </div>

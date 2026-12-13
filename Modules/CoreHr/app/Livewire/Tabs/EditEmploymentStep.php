@@ -141,10 +141,22 @@ class EditEmploymentStep extends Component
 
     public string $timeProfileError = '';
 
-    public function mount(Employment $employment, TimeProfileService $profiles): void
-    {
+    /** When true (list edit modal), hide per-section Save — top Save for approval handles it. */
+    public bool $unifiedApprovalSave = false;
+
+    /** When true, render the Profile sheet layout used by the list edit modal. */
+    public bool $profileSheet = false;
+
+    public function mount(
+        Employment $employment,
+        TimeProfileService $profiles,
+        bool $unifiedApprovalSave = false,
+        bool $profileSheet = false,
+    ): void {
         $this->authorize('employee.update');
         $this->flashOnParent = false;
+        $this->unifiedApprovalSave = $unifiedApprovalSave;
+        $this->profileSheet = $profileSheet;
         $this->employment = $employment;
         $this->type = $employment->type->value;
         $this->appointmentDate = ($employment->appointment_date ?? $employment->hire_date)->toDateString();
@@ -327,22 +339,26 @@ class EditEmploymentStep extends Component
                     ? trim((string) ($this->employment->epf_no ?? ''))
                     : trim($this->epfNo)),
             'confirmation_due_date' => $this->confirmationDueDate !== '' ? $this->confirmationDueDate : null,
-            'hostel_available' => $this->hostelAvailable,
-            'food_breakfast' => $this->foodBreakfast,
-            'food_lunch' => $this->foodLunch,
-            'food_dinner' => $this->foodDinner,
         ];
+        if (! $this->profileSheet) {
+            $details['hostel_available'] = $this->hostelAvailable;
+            $details['food_breakfast'] = $this->foodBreakfast;
+            $details['food_lunch'] = $this->foodLunch;
+            $details['food_dinner'] = $this->foodDinner;
+        }
         $current = [
             'epf_liable' => (bool) $this->employment->epf_liable,
             'epf_no' => $this->employment->epf_no !== null && $this->employment->epf_no !== ''
                 ? trim((string) $this->employment->epf_no)
                 : null,
             'confirmation_due_date' => $this->employment->confirmation_due_date?->toDateString(),
-            'hostel_available' => (bool) $this->employment->hostel_available,
-            'food_breakfast' => (bool) $this->employment->food_breakfast,
-            'food_lunch' => (bool) $this->employment->food_lunch,
-            'food_dinner' => (bool) $this->employment->food_dinner,
         ];
+        if (! $this->profileSheet) {
+            $current['hostel_available'] = (bool) $this->employment->hostel_available;
+            $current['food_breakfast'] = (bool) $this->employment->food_breakfast;
+            $current['food_lunch'] = (bool) $this->employment->food_lunch;
+            $current['food_dinner'] = (bool) $this->employment->food_dinner;
+        }
         $changed = [];
         foreach ($details as $field => $value) {
             $next = is_string($value) ? trim($value) : $value;
@@ -948,11 +964,14 @@ class EditEmploymentStep extends Component
         $employment = $this->employment;
         $detailsChanged = ((bool) $employment->epf_liable) !== $this->epfLiable
             || (string) ($employment->epf_no ?? '') !== trim($this->epfNo)
-            || ($employment->confirmation_due_date?->toDateString() ?? '') !== $this->confirmationDueDate
-            || (bool) $employment->hostel_available !== $this->hostelAvailable
-            || (bool) $employment->food_breakfast !== $this->foodBreakfast
-            || (bool) $employment->food_lunch !== $this->foodLunch
-            || (bool) $employment->food_dinner !== $this->foodDinner;
+            || ($employment->confirmation_due_date?->toDateString() ?? '') !== $this->confirmationDueDate;
+        if (! $this->profileSheet) {
+            $detailsChanged = $detailsChanged
+                || (bool) $employment->hostel_available !== $this->hostelAvailable
+                || (bool) $employment->food_breakfast !== $this->foodBreakfast
+                || (bool) $employment->food_lunch !== $this->foodLunch
+                || (bool) $employment->food_dinner !== $this->foodDinner;
+        }
 
         if (! $detailsChanged) {
             $this->employmentDetailsMessage = '';
@@ -1038,8 +1057,16 @@ class EditEmploymentStep extends Component
     }
 
     #[On('save-edit-form')]
-    public function saveFromEditForm(TimeProfileService $profiles): void
+    public function saveFromEditForm(TimeProfileService $profiles, string $reason = '', string $effectiveDate = ''): void
     {
+        if (trim($reason) !== '') {
+            $this->reason = trim($reason);
+        }
+        if (trim($effectiveDate) !== '') {
+            $this->effectiveFrom = trim($effectiveDate);
+            $this->enrolFrom = trim($effectiveDate);
+        }
+
         $this->save($profiles);
 
         if ($this->errorMessage !== '' && $this->errorMessage !== 'Nothing was changed.') {
@@ -1178,11 +1205,14 @@ class EditEmploymentStep extends Component
 
         $detailsChanged = ((bool) $employment->epf_liable) !== $this->epfLiable
             || (string) ($employment->epf_no ?? '') !== trim($this->epfNo)
-            || ($employment->confirmation_due_date?->toDateString() ?? '') !== $this->confirmationDueDate
-            || (bool) $employment->hostel_available !== $this->hostelAvailable
-            || (bool) $employment->food_breakfast !== $this->foodBreakfast
-            || (bool) $employment->food_lunch !== $this->foodLunch
-            || (bool) $employment->food_dinner !== $this->foodDinner;
+            || ($employment->confirmation_due_date?->toDateString() ?? '') !== $this->confirmationDueDate;
+        if (! $this->profileSheet) {
+            $detailsChanged = $detailsChanged
+                || (bool) $employment->hostel_available !== $this->hostelAvailable
+                || (bool) $employment->food_breakfast !== $this->foodBreakfast
+                || (bool) $employment->food_lunch !== $this->foodLunch
+                || (bool) $employment->food_dinner !== $this->foodDinner;
+        }
         if ($detailsChanged) {
             $this->saveEmploymentDetails();
             if ($this->errorMessage !== '' && $this->employmentDetailsMessage === '') {
@@ -1243,51 +1273,53 @@ class EditEmploymentStep extends Component
         $otProfile?->loadMissing('shift');
         $currentShiftId = $otProfile?->shift_id;
 
-        return view('corehr::livewire.partials.edit-employment-step', [
-            'employment' => $employment,
-            'types' => EmploymentType::cases(),
-            'otModes' => OtMode::cases(),
-            'otProfile' => $otProfile,
-            'shifts' => Shift::query()
-                ->where(function ($query) use ($currentShiftId) {
-                    $query->where('is_active', true);
-                    if ($currentShiftId !== null) {
-                        $query->orWhere('id', $currentShiftId);
-                    }
-                })
-                ->orderBy('code')
-                ->get(['id', 'code', 'name']),
-            'categoryTimeStatus' => $this->categoryTimeStatus(),
-            'employeeCategories' => EmployeeCategory::query()
-                ->where(function ($query) use ($employment) {
-                    $query->where('is_active', true);
-                    if ($employment->employee_category_id !== null) {
-                        $query->orWhere('id', $employment->employee_category_id);
-                    }
-                })
-                ->orderBy('name')
-                ->get(['id', 'name']),
-            'staffWorkCategories' => StaffWorkCategory::query()
-                ->where(function ($query) use ($employment) {
-                    $query->where('is_active', true);
-                    if ($employment->staff_work_category_id !== null) {
-                        $query->orWhere('id', $employment->staff_work_category_id);
-                    }
-                })
-                ->orderBy('name')
-                ->get(['id', 'code', 'name']),
-            'deviceGroups' => DeviceGroup::query()
-                ->where('is_active', true)
-                ->orderBy('code')
-                ->get(['code', 'name'])
-                ->map(fn (DeviceGroup $group) => [
-                    'id' => $group->code,
-                    'label' => $group->code.' — '.$group->name,
-                ])
-                ->values()
-                ->all(),
-            ...$this->assignmentOptions((int) $employment->company_id),
-        ]);
+        return view($this->profileSheet
+            ? 'corehr::livewire.partials.edit-employment-profile-sheet'
+            : 'corehr::livewire.partials.edit-employment-step', [
+                'employment' => $employment,
+                'types' => EmploymentType::cases(),
+                'otModes' => OtMode::cases(),
+                'otProfile' => $otProfile,
+                'shifts' => Shift::query()
+                    ->where(function ($query) use ($currentShiftId) {
+                        $query->where('is_active', true);
+                        if ($currentShiftId !== null) {
+                            $query->orWhere('id', $currentShiftId);
+                        }
+                    })
+                    ->orderBy('code')
+                    ->get(['id', 'code', 'name']),
+                'categoryTimeStatus' => $this->categoryTimeStatus(),
+                'employeeCategories' => EmployeeCategory::query()
+                    ->where(function ($query) use ($employment) {
+                        $query->where('is_active', true);
+                        if ($employment->employee_category_id !== null) {
+                            $query->orWhere('id', $employment->employee_category_id);
+                        }
+                    })
+                    ->orderBy('name')
+                    ->get(['id', 'name']),
+                'staffWorkCategories' => StaffWorkCategory::query()
+                    ->where(function ($query) use ($employment) {
+                        $query->where('is_active', true);
+                        if ($employment->staff_work_category_id !== null) {
+                            $query->orWhere('id', $employment->staff_work_category_id);
+                        }
+                    })
+                    ->orderBy('name')
+                    ->get(['id', 'code', 'name']),
+                'deviceGroups' => DeviceGroup::query()
+                    ->where('is_active', true)
+                    ->orderBy('code')
+                    ->get(['code', 'name'])
+                    ->map(fn (DeviceGroup $group) => [
+                        'id' => $group->code,
+                        'label' => $group->code.' — '.$group->name,
+                    ])
+                    ->values()
+                    ->all(),
+                ...$this->assignmentOptions((int) $employment->company_id),
+            ]);
     }
 
     private function yesNo(?bool $value): string

@@ -106,6 +106,7 @@ final class NavPermissionCatalog
                     ['permission' => 'nav.payroll.how-calculated', 'label' => 'How calculated'],
                     ['permission' => 'nav.payroll.pay-entries', 'label' => 'Pay entries'],
                     ['permission' => 'nav.payroll.compensation', 'label' => 'Compensation'],
+                    ['permission' => 'nav.payroll.pay-rates', 'label' => 'Pay rates'],
                     ['permission' => 'nav.payroll.current-earnings', 'label' => 'Current earnings'],
                     ['permission' => 'nav.payroll.ytd-openings', 'label' => 'Year-to-date openings'],
                     ['permission' => 'nav.payroll.loans', 'label' => 'Loans'],

@@ -59,6 +59,18 @@ class PersonServiceTest extends TestCase
         $this->assertNull($this->svc->findByNic('901230456V'));
     }
 
+    public function test_find_by_nic_treats_twelve_digit_and_legacy_ten_digit_as_same(): void
+    {
+        $p = $this->svc->create($this->valid([
+            'nic' => '199980711863',
+            'date_of_birth' => '1999-11-02',
+            'gender' => 'FEMALE',
+        ]));
+
+        $this->assertSame($p->id, $this->svc->findByNic('9980711863V')->id);
+        $this->assertSame($p->id, $this->svc->findByNic('199980711863')->id);
+    }
+
     public function test_date_of_birth_not_matching_nic_is_refused(): void
     {
         $this->expectException(InvalidPersonData::class);

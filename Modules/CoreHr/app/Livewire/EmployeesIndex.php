@@ -96,6 +96,12 @@ class EmployeesIndex extends Component
 
     public string $exitFromFlagsMessage = '';
 
+    public bool $showApprovalModal = false;
+
+    public string $approvalEffectiveDate = '';
+
+    public string $approvalReason = '';
+
     public string $listMessage = '';
 
     public string $listError = '';
@@ -163,6 +169,15 @@ class EmployeesIndex extends Component
         $this->editSaveError = '';
         $this->showExitFromFlags = false;
         $this->exitFromFlagsMessage = '';
+        $this->closeApprovalModal();
+    }
+
+    public function closeApprovalModal(): void
+    {
+        $this->showApprovalModal = false;
+        $this->approvalEffectiveDate = '';
+        $this->approvalReason = '';
+        $this->resetErrorBag(['approvalEffectiveDate', 'approvalReason']);
     }
 
     #[On('open-exit-action')]
@@ -193,13 +208,34 @@ class EmployeesIndex extends Component
         $this->editStep = $step;
     }
 
-    /** Ask every mounted edit step to save its changes for approval. */
+    /** Open effective date / reason modal before sending changes for approval. */
     public function saveEditForm(): void
     {
         $this->authorize('employee.update');
         $this->editSaveMessage = '';
         $this->editSaveError = '';
-        $this->dispatch('save-edit-form');
+        $this->approvalEffectiveDate = now(config('app.timezone'))->toDateString();
+        $this->approvalReason = '';
+        $this->resetErrorBag(['approvalEffectiveDate', 'approvalReason']);
+        $this->showApprovalModal = true;
+    }
+
+    /** Confirm modal and ask every mounted edit step to save for approval. */
+    public function confirmSaveForApproval(): void
+    {
+        $this->authorize('employee.update');
+
+        $this->validate([
+            'approvalEffectiveDate' => ['required', 'date_format:Y-m-d'],
+            'approvalReason' => ['required', 'string', 'max:255'],
+        ]);
+
+        $reason = trim($this->approvalReason);
+        $effectiveDate = $this->approvalEffectiveDate;
+        $this->closeApprovalModal();
+        $this->editSaveMessage = '';
+        $this->editSaveError = '';
+        $this->dispatch('save-edit-form', reason: $reason, effectiveDate: $effectiveDate);
     }
 
     #[On('edit-form-error')]
@@ -638,7 +674,7 @@ class EmployeesIndex extends Component
             'editing' => $editing,
             'editSteps' => [
                 1 => 'Personal details',
-                2 => 'Employment',
+                2 => 'Employment details',
                 3 => 'Pay and bank',
             ],
         ])->layout('components.layouts.module', [

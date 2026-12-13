@@ -54,6 +54,7 @@ use Modules\Payroll\Enums\OtRateMode;
 use Modules\Payroll\Models\AttendanceAllowanceTier;
 use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Services\CompensationService;
+use Modules\Payroll\Services\PayRateService;
 use Modules\Payroll\Services\PayRuleService;
 
 class HireWizard extends Component
@@ -62,6 +63,9 @@ class HireWizard extends Component
     use LoadsBankOptions;
 
     private const PHONE_REGEX = '/^0[0-9]{9}$/';
+
+    /** Default biometric device group used on hire (not shown on the form). */
+    public const DEFAULT_DEVICE_GROUP = 'D01';
 
     public int $step = 1;
 
@@ -80,6 +84,9 @@ class HireWizard extends Component
     public ?int $prefilledPersonId = null;
 
     public bool $identityLocked = false;
+
+    /** True after a valid NIC/passport identity is resolved and the person is not already employed. */
+    public bool $identityReady = false;
 
     public string $alreadyEmployedMessage = '';
 
@@ -132,10 +139,19 @@ class HireWizard extends Component
 
     public string $city = '';
 
-    /** @var list<array{name: string, relationship: string, phone: string}> */
-    public array $emergencyContacts = [
-        ['name' => '', 'relationship' => '', 'phone' => ''],
-    ];
+    /** Draft row shown after clicking + (committed rows live in $emergencyContacts). */
+    public bool $showEmergencyForm = false;
+
+    public string $emergencyName = '';
+
+    public string $emergencyRelationship = '';
+
+    public string $emergencyPhone = '';
+
+    public string $emergencyAddress = '';
+
+    /** @var list<array{name: string, relationship: string, phone: string, address: string}> */
+    public array $emergencyContacts = [];
 
     // Step 3: employment
     public string $type = '';
@@ -157,6 +173,10 @@ class HireWizard extends Component
     public string|int|null $staffWorkCategoryId = null;
 
     public string|int|null $departmentId = null;
+
+    public string|int|null $sectionId = null;
+
+    public string|int|null $subsectionId = null;
 
     public string|int|null $orgUnitId = null;
 
@@ -200,10 +220,15 @@ class HireWizard extends Component
     public string|int|null $deviceUserId = null;
 
     /** @var list<array{code: string, amount: string}> */
-    public array $earningComponents = [['code' => '', 'amount' => '']];
+    public array $earningComponents = [];
 
     /** @var list<array{code: string, amount: string}> */
-    public array $deductionComponents = [['code' => '', 'amount' => '']];
+    public array $deductionComponents = [];
+
+    /** Draft row for the allowance/deduction + amount line. */
+    public string $payDraftCode = '';
+
+    public string $payDraftAmount = '';
 
     public bool $hostelAvailable = false;
 
@@ -213,7 +238,15 @@ class HireWizard extends Component
 
     public bool $foodDinner = false;
 
+    /** Read-only amount from company pay rates when Hostel is checked. */
     public string $hostelPaidAmount = '';
+
+    /** Read-only amounts from company pay rates when meal options are checked. */
+    public string $breakfastAmount = '';
+
+    public string $lunchAmount = '';
+
+    public string $dinnerAmount = '';
 
     // Step 5: review
     public string $domainError = '';
@@ -223,6 +256,7 @@ class HireWizard extends Component
         CompanyContext::ensureSoleSelected();
         $this->companyId = CompanyContext::id();
         $this->hireDate = CarbonImmutable::now(config('app.timezone'))->toDateString();
+        $this->ensureDefaultDeviceGroup();
     }
 
     public function updatedType(): void
@@ -245,12 +279,50 @@ class HireWizard extends Component
         $this->epfLiable = ! $this->isInternForEpf();
     }
 
+    public function updatedEmployeeCategoryId(): void
+    {
+        if ($this->employeeCategoryId === null || $this->employeeCategoryId === '') {
+            $this->otMode = 'DEFAULT';
+            $this->lateDeduction = 'DEFAULT';
+            $this->eveningLate = 'DEFAULT';
+
+            return;
+        }
+
+        $category = EmployeeCategory::query()->find($this->employeeCategoryId);
+        if ($category === null) {
+            return;
+        }
+
+        $this->otMode = match (true) {
+            $category->early_ot && $category->evening_ot => OtMode::BOTH->value,
+            (bool) $category->early_ot => OtMode::MORNING->value,
+            (bool) $category->evening_ot => OtMode::EVENING->value,
+            default => OtMode::NONE->value,
+        };
+        $this->lateDeduction = $category->late_deduction ? 'YES' : 'NO';
+        $this->eveningLate = $category->evening_late ? 'YES' : 'NO';
+    }
+
     public function updatedAttendanceActive(): void
     {
         if (! $this->attendanceActive) {
             $this->deviceGroup = '';
             $this->deviceUserId = null;
+
+            return;
         }
+
+        $this->ensureDefaultDeviceGroup();
+    }
+
+    private function ensureDefaultDeviceGroup(): void
+    {
+        if (! $this->attendanceActive) {
+            return;
+        }
+
+        $this->deviceGroup = self::DEFAULT_DEVICE_GROUP;
     }
 
     /** True when Type is INTERN or Designation is Intern (code or name). */
@@ -283,17 +355,59 @@ class HireWizard extends Component
 
     public function updatedDepartmentId(): void
     {
-        $this->orgUnitId = null;
+        $this->sectionId = null;
+        $this->subsectionId = null;
+        $this->syncOrgUnitFromSectionTree();
+    }
+
+    public function updatedSectionId(): void
+    {
+        $this->subsectionId = null;
+        $this->syncOrgUnitFromSectionTree();
+    }
+
+    public function updatedSubsectionId(): void
+    {
+        $this->syncOrgUnitFromSectionTree();
+    }
+
+    private function syncOrgUnitFromSectionTree(): void
+    {
         $companyId = $this->companyId === null || $this->companyId === '' ? null : (int) $this->companyId;
         $departmentId = $this->departmentId === null || $this->departmentId === '' ? null : (int) $this->departmentId;
+        $sectionId = $this->sectionId === null || $this->sectionId === '' ? null : (int) $this->sectionId;
+        $subsectionId = $this->subsectionId === null || $this->subsectionId === '' ? null : (int) $this->subsectionId;
 
         if ($departmentId === null || $companyId === null) {
+            $this->orgUnitId = null;
+
             return;
         }
 
-        if (OrgUnitOptions::underDepartment($departmentId, $companyId) === []) {
+        $sections = OrgUnitOptions::sections($departmentId, $companyId);
+        if ($sections === []) {
+            $this->sectionId = null;
+            $this->subsectionId = null;
             $this->orgUnitId = $departmentId;
+
+            return;
         }
+
+        if ($sectionId === null) {
+            $this->orgUnitId = null;
+
+            return;
+        }
+
+        $subsections = OrgUnitOptions::subsections($sectionId, $companyId);
+        if ($subsections === []) {
+            $this->subsectionId = null;
+            $this->orgUnitId = $sectionId;
+
+            return;
+        }
+
+        $this->orgUnitId = $subsectionId;
     }
 
     public function updatedBasicSalary(): void
@@ -304,6 +418,11 @@ class HireWizard extends Component
     public function updatedOtRate(): void
     {
         $this->otRate = $this->formatMoneyLive($this->otRate);
+    }
+
+    public function updatedPayDraftAmount(): void
+    {
+        $this->payDraftAmount = $this->formatMoneyLive($this->payDraftAmount);
     }
 
     public function updatedEarningComponents($value, ?string $key = null): void
@@ -330,24 +449,88 @@ class HireWizard extends Component
 
     public function updatedHostelAvailable(): void
     {
-        if (! $this->hostelAvailable) {
-            $this->hostelPaidAmount = '';
-        }
+        $this->hostelPaidAmount = $this->hostelAvailable
+            ? $this->payRateDisplayAmount('HOSTEL')
+            : '';
     }
 
-    public function updatedHostelPaidAmount(): void
+    public function updatedFoodBreakfast(): void
     {
-        $this->hostelPaidAmount = $this->formatMoneyLive($this->hostelPaidAmount);
+        $this->breakfastAmount = $this->foodBreakfast
+            ? $this->payRateDisplayAmount('BREAKFAST')
+            : '';
+    }
+
+    public function updatedFoodLunch(): void
+    {
+        $this->lunchAmount = $this->foodLunch
+            ? $this->payRateDisplayAmount('LUNCH')
+            : '';
+    }
+
+    public function updatedFoodDinner(): void
+    {
+        $this->dinnerAmount = $this->foodDinner
+            ? $this->payRateDisplayAmount('DINNER')
+            : '';
     }
 
     public function updatedHireDate(): void
     {
         $this->setConfirmationDueDate();
+        $this->refreshFacilityPayRateAmounts();
     }
 
     public function updatedFullName(): void
     {
         $this->nameWithInitials = $this->initialsFromFullName($this->fullName);
+    }
+
+    public function updatedNic(): void
+    {
+        $raw = trim($this->nic);
+        $this->alreadyEmployedMessage = '';
+        $this->alreadyEmployedId = null;
+        $this->pastEmployments = [];
+        $this->identityReady = false;
+
+        if ($raw === '') {
+            $this->resetErrorBag('nic');
+            $this->identityLocked = false;
+
+            return;
+        }
+
+        // Wait until a full NIC is typed: 12-digit, official 9+V/X, or legacy 10+V/X.
+        if (! $this->nicLooksComplete($raw)) {
+            $this->resetErrorBag('nic');
+
+            return;
+        }
+
+        try {
+            $normalised = Nic::normalise($raw);
+        } catch (InvalidNic $e) {
+            $this->addError('nic', $e->getMessage());
+            $this->identityLocked = false;
+            $this->existingPersonId = null;
+            $this->prefilledPersonId = null;
+
+            return;
+        }
+
+        $this->resetErrorBag('nic');
+        $this->applyResolvedNic($normalised, advanceStep: false);
+    }
+
+    public function formIsLocked(): bool
+    {
+        return ! $this->identityReady || $this->alreadyEmployedId !== null;
+    }
+
+    public function personDetailsAreLocked(): bool
+    {
+        return $this->formIsLocked() || $this->existingPersonId !== null;
     }
 
     public function updatedProvince(): void
@@ -359,21 +542,111 @@ class HireWizard extends Component
         }
     }
 
+    public function openAddEmergency(): void
+    {
+        $this->resetErrorBag([
+            'emergencyName',
+            'emergencyRelationship',
+            'emergencyPhone',
+            'emergencyAddress',
+            'emergencyContacts',
+        ]);
+        $this->emergencyName = '';
+        $this->emergencyRelationship = '';
+        $this->emergencyPhone = '';
+        $this->emergencyAddress = '';
+        $this->showEmergencyForm = true;
+    }
+
+    public function closeEmergencyForm(): void
+    {
+        $this->showEmergencyForm = false;
+        $this->emergencyName = '';
+        $this->emergencyRelationship = '';
+        $this->emergencyPhone = '';
+        $this->emergencyAddress = '';
+        $this->resetErrorBag([
+            'emergencyName',
+            'emergencyRelationship',
+            'emergencyPhone',
+            'emergencyAddress',
+        ]);
+    }
+
     public function addEmergencyContact(): void
     {
-        $this->emergencyContacts[] = ['name' => '', 'relationship' => '', 'phone' => ''];
+        $this->commitDraftEmergencyContact(requireComplete: true);
     }
 
     public function removeEmergencyContact(int $index): void
     {
-        if (count($this->emergencyContacts) <= 1) {
-            $this->emergencyContacts = [['name' => '', 'relationship' => '', 'phone' => '']];
+        unset($this->emergencyContacts[$index]);
+        $this->emergencyContacts = array_values($this->emergencyContacts);
+        $this->resetErrorBag(['emergencyContacts']);
+    }
+
+    /**
+     * Move the draft emergency row into the table.
+     * When $requireComplete is false, an empty draft is ignored (used before Review).
+     */
+    private function commitDraftEmergencyContact(bool $requireComplete = false): void
+    {
+        $this->resetErrorBag([
+            'emergencyName',
+            'emergencyRelationship',
+            'emergencyPhone',
+            'emergencyAddress',
+            'emergencyContacts',
+        ]);
+
+        $this->emergencyName = trim($this->emergencyName);
+        $this->emergencyRelationship = trim($this->emergencyRelationship);
+        $this->emergencyPhone = trim($this->emergencyPhone);
+        $this->emergencyAddress = trim($this->emergencyAddress);
+
+        $blank = $this->emergencyName === ''
+            && $this->emergencyRelationship === ''
+            && $this->emergencyPhone === ''
+            && $this->emergencyAddress === '';
+
+        if ($blank) {
+            if ($requireComplete) {
+                $this->showEmergencyForm = true;
+                $this->validate([
+                    'emergencyName' => ['required', 'string', 'max:150'],
+                    'emergencyRelationship' => ['required', 'string', 'max:50', Rule::in(Relationship::activeNames())],
+                    'emergencyPhone' => ['required', 'string', 'max:20', 'regex:'.self::PHONE_REGEX],
+                ], [
+                    'emergencyName.required' => 'Enter the emergency contact name.',
+                    'emergencyRelationship.required' => 'Select the emergency contact relationship.',
+                    'emergencyPhone.required' => 'Enter the emergency contact phone.',
+                ]);
+            }
 
             return;
         }
 
-        unset($this->emergencyContacts[$index]);
-        $this->emergencyContacts = array_values($this->emergencyContacts);
+        $this->validate([
+            'emergencyName' => ['required', 'string', 'max:150'],
+            'emergencyRelationship' => ['required', 'string', 'max:50', Rule::in(Relationship::activeNames())],
+            'emergencyPhone' => ['required', 'string', 'max:20', 'regex:'.self::PHONE_REGEX],
+            'emergencyAddress' => ['nullable', 'string', 'max:255'],
+        ], [
+            'emergencyName.required' => 'Enter the emergency contact name.',
+            'emergencyRelationship.required' => 'Select the emergency contact relationship.',
+            'emergencyRelationship.in' => 'Select a valid relationship.',
+            'emergencyPhone.required' => 'Enter the emergency contact phone.',
+            'emergencyPhone.regex' => 'Enter a valid 10-digit phone number starting with 0.',
+        ]);
+
+        $this->emergencyContacts[] = [
+            'name' => $this->emergencyName,
+            'relationship' => $this->emergencyRelationship,
+            'phone' => $this->emergencyPhone,
+            'address' => $this->emergencyAddress,
+        ];
+
+        $this->closeEmergencyForm();
     }
 
     public function addEarningComponent(): void
@@ -396,16 +669,67 @@ class HireWizard extends Component
         $this->deductionComponents = $this->removeComponentRow($this->deductionComponents, $index);
     }
 
+    public function addPayComponentDraft(): void
+    {
+        $this->payDraftCode = trim($this->payDraftCode);
+        $plain = $this->plainMoney($this->payDraftAmount);
+        $this->payDraftAmount = $plain;
+
+        $codes = $this->attachablePayComponentCodes();
+        $this->validate([
+            'payDraftCode' => ['required', 'string', Rule::in($codes)],
+            'payDraftAmount' => ['required', 'numeric', 'gt:0'],
+        ], [
+            'payDraftCode.required' => 'Select an allowance or deduction.',
+            'payDraftCode.in' => 'Select a valid allowance or deduction.',
+            'payDraftAmount.required' => 'Enter the amount.',
+            'payDraftAmount.numeric' => 'Enter a valid amount.',
+            'payDraftAmount.gt' => 'Amount must be greater than zero.',
+        ]);
+
+        $component = PayComponent::query()->where('code', $this->payDraftCode)->first();
+        if ($component === null) {
+            $this->addError('payDraftCode', 'Select a valid allowance or deduction.');
+
+            return;
+        }
+
+        foreach (array_merge($this->earningComponents, $this->deductionComponents) as $row) {
+            if (trim((string) ($row['code'] ?? '')) === $this->payDraftCode) {
+                $this->addError('payDraftCode', 'Each pay component can only be added once.');
+
+                return;
+            }
+        }
+
+        $row = ['code' => $this->payDraftCode, 'amount' => $this->formatMoneyDisplay($plain)];
+
+        if ($component->kind === ComponentKind::EARNING) {
+            $this->earningComponents[] = $row;
+        } else {
+            $this->deductionComponents[] = $row;
+        }
+
+        $this->payDraftCode = '';
+        $this->payDraftAmount = '';
+        $this->resetErrorBag(['payDraftCode', 'payDraftAmount']);
+    }
+
+    public function removePaySummaryItem(string $kind, int $index): void
+    {
+        if ($kind === 'earning') {
+            $this->removeEarningComponent($index);
+        } elseif ($kind === 'deduction') {
+            $this->removeDeductionComponent($index);
+        }
+    }
+
     /**
      * @param  list<array{code: string, amount: string}>  $rows
      * @return list<array{code: string, amount: string}>
      */
     private function removeComponentRow(array $rows, int $index): array
     {
-        if (count($rows) <= 1) {
-            return [['code' => '', 'amount' => '']];
-        }
-
         unset($rows[$index]);
 
         return array_values($rows);
@@ -463,6 +787,8 @@ class HireWizard extends Component
             $this->accountName = $this->nameWithInitials;
         }
 
+        $this->commitDraftEmergencyContact();
+
         foreach ([2, 3, 4] as $step) {
             $this->validateStep($step);
         }
@@ -492,6 +818,8 @@ class HireWizard extends Component
             $this->accountName = $this->nameWithInitials;
         }
 
+        $this->commitDraftEmergencyContact();
+
         foreach ([2, 3, 4] as $step) {
             $this->validateStep($step);
         }
@@ -514,6 +842,7 @@ class HireWizard extends Component
                         'name' => $contact['name'],
                         'relationship' => $contact['relationship'],
                         'phone' => $contact['phone'],
+                        'address' => $contact['address'] !== '' ? $contact['address'] : null,
                     ]);
                 }
 
@@ -543,8 +872,9 @@ class HireWizard extends Component
                     'break_available' => $this->breakAvailable,
                 ]);
 
-                if ($this->attendanceActive && trim($this->deviceGroup) !== '') {
-                    $enrolments->enrol($employment, trim($this->deviceGroup), (int) $this->deviceUserId, $this->hireDate);
+                $deviceUserId = $this->deviceUserId === null || $this->deviceUserId === '' ? null : (int) $this->deviceUserId;
+                if ($this->attendanceActive && trim($this->deviceGroup) !== '' && $deviceUserId !== null) {
+                    $enrolments->enrol($employment, trim($this->deviceGroup), $deviceUserId, $this->hireDate);
                 }
 
                 return $employment;
@@ -586,7 +916,10 @@ class HireWizard extends Component
             return;
         }
 
-        $normalised = null;
+        $this->alreadyEmployedMessage = '';
+        $this->alreadyEmployedId = null;
+        $this->pastEmployments = [];
+
         if ($nic !== '') {
             try {
                 $normalised = Nic::normalise($nic);
@@ -595,19 +928,42 @@ class HireWizard extends Component
 
                 return;
             }
+
+            $this->applyResolvedNic($normalised, advanceStep: true);
+
+            return;
         }
 
+        $person = Person::query()->where('passport_no', $passport)->first();
+
+        if ($person === null) {
+            $this->startNewPerson(null);
+            $this->step = 2;
+
+            return;
+        }
+
+        $this->applyExistingPerson($person, advanceStep: true);
+    }
+
+    private function nicLooksComplete(string $raw): bool
+    {
+        return (bool) preg_match('/^(\d{9}[VX]|\d{10}[VX]|\d{12})$/i', $raw);
+    }
+
+    private function applyResolvedNic(string $normalised, bool $advanceStep): void
+    {
         $this->alreadyEmployedMessage = '';
         $this->alreadyEmployedId = null;
         $this->pastEmployments = [];
 
-        $person = $normalised !== null
-            ? app(PersonService::class)->findByNic($nic)
-            : Person::query()->where('passport_no', $passport)->first();
+        $person = app(PersonService::class)->findByNic($normalised);
 
         if ($person === null) {
             $this->startNewPerson($normalised);
-            $this->step = 2;
+            if ($advanceStep) {
+                $this->step = 2;
+            }
 
             return;
         }
@@ -619,12 +975,24 @@ class HireWizard extends Component
             ->first();
 
         if ($active !== null) {
+            $this->dateOfBirth = Nic::dateOfBirth($normalised)->toDateString();
+            $this->gender = Nic::gender($normalised)->value;
+            $this->identityLocked = true;
+            $this->identityReady = false;
+            $this->existingPersonId = null;
+            $this->prefilledPersonId = null;
+            $this->mode = 'HIRE';
             $this->alreadyEmployedId = $active->id;
             $this->alreadyEmployedMessage = "This person is already employed ({$active->employee_no}, {$active->company->name}).";
 
             return;
         }
 
+        $this->applyExistingPerson($person, $advanceStep);
+    }
+
+    private function applyExistingPerson(Person $person, bool $advanceStep): void
+    {
         $past = Employment::query()
             ->with('company')
             ->where('person_id', $person->id)
@@ -641,13 +1009,16 @@ class HireWizard extends Component
 
         $this->mode = $past->contains(fn (Employment $e) => (int) $e->company_id === (int) $this->companyId) ? 'REJOIN' : 'HIRE';
         $this->existingPersonId = $person->id;
+        $this->identityReady = true;
 
         if ($this->prefilledPersonId !== $person->id) {
             $this->fillFromPerson($person);
             $this->prefilledPersonId = $person->id;
         }
 
-        $this->step = 2;
+        if ($advanceStep) {
+            $this->step = 2;
+        }
     }
 
     private function startNewPerson(?string $normalisedNic): void
@@ -666,6 +1037,7 @@ class HireWizard extends Component
         $this->existingPersonId = null;
         $this->prefilledPersonId = null;
         $this->mode = 'HIRE';
+        $this->identityReady = true;
 
         if ($normalisedNic !== null) {
             $this->dateOfBirth = Nic::dateOfBirth($normalisedNic)->toDateString();
@@ -782,7 +1154,7 @@ class HireWizard extends Component
                 'province' => ['required', 'string', 'max:50', Rule::in(SriLankaGeo::provinces())],
                 'electorateDistrict' => ['required', 'string', 'max:50', Rule::in(SriLankaGeo::districts())],
                 'gnDivision' => $this->gnDivisionRules(),
-                'distanceKm' => ['nullable', 'numeric', 'min:0'],
+                'distanceKm' => ['required', 'numeric', 'min:0'],
                 'mobile' => ['required', 'string', 'regex:'.self::PHONE_REGEX],
                 'email' => ['nullable', 'email', 'max:150'],
                 'addressLine1' => ['required', 'string', 'max:150'],
@@ -814,6 +1186,56 @@ class HireWizard extends Component
                         ->where('type', 'DEPARTMENT')
                         ->where('is_active', true),
                 ],
+                'sectionId' => [
+                    function (string $attribute, mixed $value, \Closure $fail): void {
+                        $departmentId = $this->departmentId === null || $this->departmentId === '' ? null : (int) $this->departmentId;
+                        if ($departmentId === null) {
+                            return;
+                        }
+
+                        $companyId = (int) $this->companyId;
+                        $sections = OrgUnitOptions::sections($departmentId, $companyId);
+                        if ($sections === []) {
+                            return;
+                        }
+
+                        if ($value === null || $value === '') {
+                            $fail('Select the section.');
+
+                            return;
+                        }
+
+                        $allowed = array_column($sections, 'id');
+                        if (! in_array((int) $value, $allowed, true)) {
+                            $fail('Select a section under the department.');
+                        }
+                    },
+                ],
+                'subsectionId' => [
+                    function (string $attribute, mixed $value, \Closure $fail): void {
+                        $sectionId = $this->sectionId === null || $this->sectionId === '' ? null : (int) $this->sectionId;
+                        if ($sectionId === null) {
+                            return;
+                        }
+
+                        $companyId = (int) $this->companyId;
+                        $subsections = OrgUnitOptions::subsections($sectionId, $companyId);
+                        if ($subsections === []) {
+                            return;
+                        }
+
+                        if ($value === null || $value === '') {
+                            $fail('Select the subsection.');
+
+                            return;
+                        }
+
+                        $allowed = array_column($subsections, 'id');
+                        if (! in_array((int) $value, $allowed, true)) {
+                            $fail('Select a subsection under the section.');
+                        }
+                    },
+                ],
                 'orgUnitId' => [
                     'required',
                     'integer',
@@ -826,8 +1248,8 @@ class HireWizard extends Component
                         }
 
                         $companyId = (int) $this->companyId;
-                        $children = OrgUnitOptions::underDepartment($departmentId, $companyId);
-                        if ($children === []) {
+                        $sections = OrgUnitOptions::sections($departmentId, $companyId);
+                        if ($sections === []) {
                             if ($orgUnitId !== $departmentId) {
                                 $fail('Select the department when it has no sections.');
                             }
@@ -835,9 +1257,25 @@ class HireWizard extends Component
                             return;
                         }
 
-                        $allowed = array_column($children, 'id');
-                        if (! in_array($orgUnitId, $allowed, true)) {
-                            $fail('Select a section or subsection under the department.');
+                        $sectionId = $this->sectionId === null || $this->sectionId === '' ? null : (int) $this->sectionId;
+                        if ($sectionId === null) {
+                            $fail('Select the section.');
+
+                            return;
+                        }
+
+                        $subsections = OrgUnitOptions::subsections($sectionId, $companyId);
+                        if ($subsections === []) {
+                            if ($orgUnitId !== $sectionId) {
+                                $fail('Select the section under the department.');
+                            }
+
+                            return;
+                        }
+
+                        $subsectionId = $this->subsectionId === null || $this->subsectionId === '' ? null : (int) $this->subsectionId;
+                        if ($subsectionId === null || $orgUnitId !== $subsectionId) {
+                            $fail('Select the subsection under the section.');
                         }
                     },
                 ],
@@ -864,26 +1302,34 @@ class HireWizard extends Component
                 'bankId' => [$this->isCash ? 'nullable' : 'required', 'integer'],
                 'bankBranchId' => [$this->isCash ? 'nullable' : 'required', 'integer'],
                 'accountNo' => [$this->isCash ? 'nullable' : 'required', 'string', 'max:30'],
-                'accountName' => [$this->isCash ? 'nullable' : 'required', 'string', 'max:150'],
+                'accountName' => ['nullable', 'string', 'max:150'],
                 'deviceGroup' => [
-                    $this->attendanceActive ? 'required' : 'nullable',
+                    'nullable',
                     'string',
                     'max:20',
                     'required_with:deviceUserId',
                     Rule::exists('device_groups', 'code')->where('is_active', true),
                 ],
                 'deviceUserId' => [
-                    $this->attendanceActive ? 'required' : 'nullable',
+                    'nullable',
                     'integer',
                     'min:1',
-                    'required_with:deviceGroup',
                 ],
                 'hostelAvailable' => ['boolean'],
                 'foodBreakfast' => ['boolean'],
                 'foodLunch' => ['boolean'],
                 'foodDinner' => ['boolean'],
                 'hostelPaidAmount' => $this->hostelAvailable
-                    ? ['required', 'numeric', 'gt:0']
+                    ? ['required', 'string']
+                    : ['nullable', 'string', 'max:25'],
+                'breakfastAmount' => $this->foodBreakfast
+                    ? ['required', 'string']
+                    : ['nullable', 'string', 'max:25'],
+                'lunchAmount' => $this->foodLunch
+                    ? ['required', 'string']
+                    : ['nullable', 'string', 'max:25'],
+                'dinnerAmount' => $this->foodDinner
+                    ? ['required', 'string']
                     : ['nullable', 'string', 'max:25'],
             ] + $this->payComponentRules(),
             default => [],
@@ -906,30 +1352,28 @@ class HireWizard extends Component
                 'province.required' => 'Select the province.',
                 'electorateDistrict.required' => 'Select the district.',
                 'gnDivision.required' => 'Enter or select the GN division.',
-                'emergencyContacts.required' => 'Enter at least one emergency contact.',
-                'emergencyContacts.min' => 'Enter at least one emergency contact.',
-                'emergencyContacts.0.name.required' => 'Enter the emergency contact name.',
-                'emergencyContacts.0.relationship.required' => 'Select the emergency contact relationship.',
-                'emergencyContacts.0.phone.required' => 'Enter the emergency contact phone.',
-                'emergencyContacts.0.phone.regex' => 'Enter a valid 10-digit phone number starting with 0.',
-                'emergencyContacts.*.name.required_with' => 'Enter the name, relationship and phone of the emergency contact together.',
-                'emergencyContacts.*.relationship.required_with' => 'Enter the name, relationship and phone of the emergency contact together.',
-                'emergencyContacts.*.phone.required_with' => 'Enter the name, relationship and phone of the emergency contact together.',
+                'distanceKm.required' => 'Enter the distance in kilometres.',
+                'distanceKm.numeric' => 'Enter a valid distance.',
+                'distanceKm.min' => 'Distance cannot be negative.',
+                'emergencyContacts.required' => 'Add at least one emergency contact.',
+                'emergencyContacts.min' => 'Add at least one emergency contact.',
+                'emergencyContacts.*.name.required' => 'Enter the emergency contact name.',
+                'emergencyContacts.*.relationship.required' => 'Select the emergency contact relationship.',
+                'emergencyContacts.*.phone.required' => 'Enter the emergency contact phone.',
                 'emergencyContacts.*.phone.regex' => 'Enter a valid 10-digit phone number starting with 0.',
             ],
             3 => [
                 'employeeCategoryId.required' => 'Select the employee category.',
                 'departmentId.required' => 'Select the department.',
                 'orgUnitId.required' => 'Select the section or subsection.',
+                'sectionId.required' => 'Select the section.',
+                'subsectionId.required' => 'Select the subsection.',
             ],
             4 => [
-                'deviceGroup.required' => 'Select the device group when attendance is active.',
                 'deviceGroup.exists' => 'Select an active device group.',
-                'deviceUserId.required' => 'Enter the fingerprint ID when attendance is active.',
                 'basicSalary.required' => 'Enter the basic salary.',
                 'otRate.required' => 'Enter the fixed OT rate.',
                 'deviceGroup.required_with' => 'Select the device group as well.',
-                'deviceUserId.required_with' => 'Enter the device user ID as well.',
                 'earningComponents.*.code.required' => 'Select the earning and amount together.',
                 'earningComponents.*.code.in' => 'Select a valid earning component.',
                 'earningComponents.*.amount.required' => 'Select the earning and amount together.',
@@ -940,9 +1384,10 @@ class HireWizard extends Component
                 'deductionComponents.*.amount.required' => 'Select the deduction and amount together.',
                 'deductionComponents.*.amount.numeric' => 'Enter a valid amount.',
                 'deductionComponents.*.amount.gt' => 'Amount must be greater than zero.',
-                'hostelPaidAmount.required' => 'Enter the hostel paid amount.',
-                'hostelPaidAmount.numeric' => 'Enter a valid hostel amount.',
-                'hostelPaidAmount.gt' => 'Hostel amount must be greater than zero.',
+                'hostelPaidAmount.required' => 'No hostel pay rate is set for this company. Add one under Payroll → Pay rates.',
+                'breakfastAmount.required' => 'No breakfast pay rate is set for this company. Add one under Payroll → Pay rates.',
+                'lunchAmount.required' => 'No lunch pay rate is set for this company. Add one under Payroll → Pay rates.',
+                'dinnerAmount.required' => 'No dinner pay rate is set for this company. Add one under Payroll → Pay rates.',
             ],
             default => [],
         };
@@ -967,34 +1412,10 @@ class HireWizard extends Component
         $rules = [];
 
         foreach (array_keys($this->emergencyContacts) as $index) {
-            if ((int) $index === 0) {
-                $rules["emergencyContacts.{$index}.name"] = ['required', 'string', 'max:150'];
-                $rules["emergencyContacts.{$index}.relationship"] = ['required', 'string', 'max:50', Rule::in($relationshipNames)];
-                $rules["emergencyContacts.{$index}.phone"] = ['required', 'string', 'max:20', 'regex:'.self::PHONE_REGEX];
-
-                continue;
-            }
-
-            $rules["emergencyContacts.{$index}.name"] = [
-                'nullable',
-                'string',
-                'max:150',
-                "required_with:emergencyContacts.{$index}.relationship,emergencyContacts.{$index}.phone",
-            ];
-            $rules["emergencyContacts.{$index}.relationship"] = [
-                'nullable',
-                'string',
-                'max:50',
-                "required_with:emergencyContacts.{$index}.name,emergencyContacts.{$index}.phone",
-                Rule::in(array_merge([''], $relationshipNames)),
-            ];
-            $rules["emergencyContacts.{$index}.phone"] = [
-                'nullable',
-                'string',
-                'max:20',
-                'regex:'.self::PHONE_REGEX,
-                "required_with:emergencyContacts.{$index}.name,emergencyContacts.{$index}.relationship",
-            ];
+            $rules["emergencyContacts.{$index}.name"] = ['required', 'string', 'max:150'];
+            $rules["emergencyContacts.{$index}.relationship"] = ['required', 'string', 'max:50', Rule::in($relationshipNames)];
+            $rules["emergencyContacts.{$index}.phone"] = ['required', 'string', 'max:20', 'regex:'.self::PHONE_REGEX];
+            $rules["emergencyContacts.{$index}.address"] = ['nullable', 'string', 'max:255'];
         }
 
         return $rules;
@@ -1063,10 +1484,17 @@ class HireWizard extends Component
             }
         }
 
-        if ($this->hostelAvailable && isset($seen['HOSTEL'])) {
-            throw ValidationException::withMessages([
-                'hostelPaidAmount' => 'Hostel is already selected as a deduction. Remove it there or clear Hostel available.',
-            ]);
+        foreach ([
+            'HOSTEL' => ['hostelAvailable', 'hostelPaidAmount', 'Hostel'],
+            'BREAKFAST' => ['foodBreakfast', 'breakfastAmount', 'Breakfast'],
+            'LUNCH' => ['foodLunch', 'lunchAmount', 'Lunch'],
+            'DINNER' => ['foodDinner', 'dinnerAmount', 'Dinner'],
+        ] as $code => [$flag, $amountField, $label]) {
+            if ($this->{$flag} && isset($seen[$code])) {
+                throw ValidationException::withMessages([
+                    $amountField => $label.' is already selected as a deduction. Remove it there or clear the '.$label.' option.',
+                ]);
+            }
         }
     }
 
@@ -1409,7 +1837,10 @@ class HireWizard extends Component
             'departments' => $companyId === null ? [] : OrgUnitOptions::departments($companyId),
             'sectionOptions' => $companyId === null || $this->departmentId === null || $this->departmentId === ''
                 ? []
-                : OrgUnitOptions::underDepartment((int) $this->departmentId, $companyId),
+                : OrgUnitOptions::sections((int) $this->departmentId, $companyId),
+            'subsectionOptions' => $companyId === null || $this->sectionId === null || $this->sectionId === ''
+                ? []
+                : OrgUnitOptions::subsections((int) $this->sectionId, $companyId),
             'attendanceTiers' => AttendanceAllowanceTier::query()
                 ->orderBy('code')
                 ->get(['code', 'base_amount'])
@@ -1421,6 +1852,8 @@ class HireWizard extends Component
                 ]),
             'attachableEarningComponents' => $this->attachablePayComponents(ComponentKind::EARNING),
             'attachableDeductionComponents' => $this->attachablePayComponents(ComponentKind::DEDUCTION),
+            'payComponentOptions' => $this->payComponentOptions(),
+            'salarySummaryRows' => $this->salarySummaryRows(),
             'deviceGroups' => DeviceGroup::query()
                 ->where('is_active', true)
                 ->orderBy('code')
@@ -1436,6 +1869,8 @@ class HireWizard extends Component
             'totalSalaryPreview' => $this->totalSalaryPreview(),
             'isInternForEpf' => $this->isInternForEpf(),
             'plannedResignDate' => $this->plannedResignDate(),
+            'formLocked' => $this->formIsLocked(),
+            'personLocked' => $this->personDetailsAreLocked(),
             'review' => $this->step === 5 ? $this->reviewData() : [],
         ])->layout('components.layouts.module', [
             'moduleName' => 'Employees',
@@ -1485,6 +1920,114 @@ class HireWizard extends Component
         }
 
         return $this->formatMoneyDisplay($total);
+    }
+
+    /**
+     * @return list<array{id: string, label: string}>
+     */
+    private function payComponentOptions(): array
+    {
+        $earnings = $this->attachablePayComponents(ComponentKind::EARNING)
+            ->map(fn (PayComponent $c) => [
+                'id' => $c->code,
+                'label' => $c->name,
+            ]);
+
+        $deductions = $this->attachablePayComponents(ComponentKind::DEDUCTION)
+            ->map(fn (PayComponent $c) => [
+                'id' => $c->code,
+                'label' => $c->code.' — '.$c->name,
+            ]);
+
+        return $earnings->concat($deductions)->values()->all();
+    }
+
+    /**
+     * Lines shown in the salary summary panel (basic, OT, attendance, added components).
+     *
+     * @return list<array{label: string, amount: string, removable: bool, kind: string|null, index: int|null}>
+     */
+    private function salarySummaryRows(): array
+    {
+        $rows = [];
+
+        $basic = $this->plainMoney($this->basicSalary);
+        $rows[] = [
+            'label' => 'Basic Salary',
+            'amount' => $basic !== '' && is_numeric($basic) ? $this->formatMoneyDisplay($basic) : '0.00',
+            'removable' => false,
+            'kind' => null,
+            'index' => null,
+        ];
+
+        $otPlain = $this->plainMoney($this->otRate);
+        $rows[] = [
+            'label' => 'OT Rate',
+            'amount' => $this->otRateMode === OtRateMode::FIXED->value && $otPlain !== '' && is_numeric($otPlain)
+                ? $this->formatMoneyDisplay($otPlain)
+                : ($this->otRateMode === OtRateMode::CALCULATED->value ? 'Calculated' : '0.00'),
+            'removable' => false,
+            'kind' => null,
+            'index' => null,
+        ];
+
+        $tierCode = trim($this->attendanceTierCode);
+        $tierAmount = '0.00';
+        if ($tierCode !== '') {
+            $on = $this->hireDate !== '' ? $this->hireDate : CarbonImmutable::now(config('app.timezone'))->toDateString();
+            $tier = app(PayRuleService::class)->tier($tierCode, $on);
+            if ($tier !== null && is_numeric((string) $tier->base_amount)) {
+                $tierAmount = $this->formatMoneyDisplay((string) $tier->base_amount);
+            }
+        }
+        $rows[] = [
+            'label' => 'Attendance Allowance',
+            'amount' => $tierAmount,
+            'removable' => false,
+            'kind' => null,
+            'index' => null,
+        ];
+
+        $names = PayComponent::query()
+            ->whereIn('code', collect($this->earningComponents)->pluck('code')
+                ->merge(collect($this->deductionComponents)->pluck('code'))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all())
+            ->pluck('name', 'code');
+
+        foreach ($this->earningComponents as $index => $row) {
+            $code = trim((string) ($row['code'] ?? ''));
+            if ($code === '') {
+                continue;
+            }
+            $amount = $this->plainMoney((string) ($row['amount'] ?? ''));
+            $rows[] = [
+                'label' => (string) ($names[$code] ?? $code),
+                'amount' => $amount !== '' && is_numeric($amount) ? $this->formatMoneyDisplay($amount) : '0.00',
+                'removable' => true,
+                'kind' => 'earning',
+                'index' => $index,
+            ];
+        }
+
+        foreach ($this->deductionComponents as $index => $row) {
+            $code = trim((string) ($row['code'] ?? ''));
+            if ($code === '') {
+                continue;
+            }
+            $amount = $this->plainMoney((string) ($row['amount'] ?? ''));
+            $rows[] = [
+                'label' => (string) ($names[$code] ?? $code),
+                'amount' => $amount !== '' && is_numeric($amount) ? $this->formatMoneyDisplay($amount) : '0.00',
+                'removable' => true,
+                'kind' => 'deduction',
+                'index' => $index,
+            ];
+        }
+
+        return $rows;
     }
 
     public function epfNoPreview(): string
@@ -1562,73 +2105,112 @@ class HireWizard extends Component
         }
     }
 
-    /** @return array<string, string> */
+    /**
+     * Review sections mirror the hire form sheet titles and field order.
+     *
+     * @return array<string, array<string, string>>
+     */
     private function reviewData(): array
     {
         $name = fn (string $model, mixed $id) => $id === null || $id === '' ? '—' : ($model::query()->find((int) $id)?->name ?? '—');
+        $dash = fn (string $value) => trim($value) !== '' ? trim($value) : '—';
+
+        $bankName = '—';
+        $branchName = '—';
+        if (! $this->isCash) {
+            $bankName = $name(\Modules\CoreHr\Models\Bank::class, $this->bankId);
+            $branchName = $name(\Modules\CoreHr\Models\BankBranch::class, $this->bankBranchId);
+        }
 
         return [
-            'Company' => $name(Company::class, $this->companyId),
-            'Mode' => $this->mode === 'REJOIN' ? 'Rejoin' : 'New hire',
-            'NIC' => trim($this->nic) !== '' ? trim($this->nic) : '—',
-            'Passport no.' => trim($this->passportNo) !== '' ? trim($this->passportNo) : '—',
-            'Full name' => trim($this->fullName) !== '' ? trim($this->fullName) : '—',
-            'Name with initials' => $this->nameWithInitials,
-            'Calling name' => $this->callingName !== '' ? $this->callingName : '—',
-            'Date of birth' => $this->dateOfBirth,
-            'Planned resign date' => $this->plannedResignDate(),
-            'Gender' => ucfirst(strtolower($this->gender)),
-            'Nationality' => $this->nationality !== '' ? $this->nationality : '—',
-            'Driving licence no.' => $this->drivingLicenceNo !== '' ? $this->drivingLicenceNo : '—',
-            'Landline no.' => $this->landlineNo !== '' ? $this->landlineNo : '—',
-            'Office no.' => $this->officeNo !== '' ? $this->officeNo : '—',
-            'Region' => $this->region !== '' ? $this->region : '—',
-            'Arrive work from' => $this->arriveWorkFrom !== ''
-                ? (ArriveWorkFrom::tryFrom($this->arriveWorkFrom)?->label() ?? $this->arriveWorkFrom)
-                : '—',
-            'Mobile' => $this->mobile,
-            'Email' => $this->email !== '' ? $this->email : '—',
-            'Permanent address' => implode(', ', array_filter([$this->addressLine1, $this->city])),
-            'Province' => $this->province !== '' ? $this->province : '—',
-            'Electorate district' => $this->electorateDistrict !== '' ? $this->electorateDistrict : '—',
-            'GN division' => $this->gnDivision !== '' ? $this->gnDivision : '—',
-            'Distance (km)' => $this->distanceKm !== '' ? $this->distanceKm : '—',
-            'Emergency contacts' => $this->emergencyContactsSummary(),
-            'Employee no.' => $this->employeeNoPreview(),
-            'Type' => ucfirst(strtolower($this->type)),
-            'Hire date' => $this->hireDate,
-            'Confirmation due' => $this->confirmationDueDate !== '' ? $this->confirmationDueDate : '—',
-            'EPF' => $this->employmentData()['epf_liable'] ? 'Liable · '.$this->epfNoPreview() : 'Not liable',
-            'HRMIS active' => $this->hrmisActive ? 'Yes' : 'No',
-            'Attendance active' => $this->attendanceActive ? 'Yes' : 'No',
-            'Payroll active' => $this->payrollActive ? 'Yes' : 'No',
-            'Employee category' => $name(EmployeeCategory::class, $this->employeeCategoryId),
-            'Office / shop category' => $name(StaffWorkCategory::class, $this->staffWorkCategoryId),
-            'Department' => $name(OrgUnit::class, $this->departmentId),
-            'Section / subsection' => $name(OrgUnit::class, $this->orgUnitId),
-            'Designation' => $name(Designation::class, $this->designationId),
-            'Basic salary' => $this->basicSalary !== '' ? $this->formatMoneyDisplay($this->basicSalary) : '—',
-            'Total salary' => $this->totalSalaryPreview(),
-            'OT rate mode' => $this->otRateMode,
-            'Fixed OT rate' => $this->otRateMode === OtRateMode::FIXED->value && $this->otRate !== ''
-                ? $this->formatMoneyDisplay($this->otRate)
-                : '—',
-            'Attendance tier' => $this->attendanceTierCode !== '' ? $this->attendanceTierCode : '—',
-            'Earnings' => $this->payComponentsSummary($this->earningComponents),
-            'Deductions' => $this->payComponentsSummary($this->deductionComponents),
-            'Hostel available' => $this->hostelAvailable ? 'Yes' : 'No',
-            'Hostel paid amount' => $this->hostelAvailable && $this->hostelPaidAmount !== ''
-                ? $this->formatMoneyDisplay($this->hostelPaidAmount)
-                : '—',
-            'Meals' => $this->mealsSummary(),
-            'Payment' => $this->isCash ? 'Cash' : 'Bank account '.$this->accountNo,
-            'Fingerprint' => $this->attendanceActive && trim($this->deviceGroup) !== ''
-                ? trim($this->deviceGroup).' · ID '.$this->deviceUserId
-                : ($this->attendanceActive ? 'Required' : 'Not enrolled (attendance inactive)'),
+            'Identity' => [
+                'Company' => $name(Company::class, $this->companyId),
+                'Mode' => $this->mode === 'REJOIN' ? 'Rejoin' : 'New hire',
+                'NIC' => $dash($this->nic),
+                'Passport no.' => $dash($this->passportNo),
+            ],
+            'Personal details' => [
+                'Full name' => $dash($this->fullName),
+                'Name with initials' => $dash($this->nameWithInitials),
+                'Calling name' => $dash($this->callingName),
+                'Date of birth' => $dash($this->dateOfBirth),
+                'Planned resign date' => $this->plannedResignDate(),
+                'Gender' => $this->gender !== '' ? ucfirst(strtolower($this->gender)) : '—',
+                'Marital status' => $this->maritalStatus !== ''
+                    ? ucfirst(strtolower($this->maritalStatus))
+                    : '—',
+                'Nationality' => $dash($this->nationality),
+                'Driving licence no.' => $dash($this->drivingLicenceNo),
+                'Landline no.' => $dash($this->landlineNo),
+                'Office no.' => $dash($this->officeNo),
+                'Region' => $dash($this->region),
+                'Arrive work from' => $this->arriveWorkFrom !== ''
+                    ? (ArriveWorkFrom::tryFrom($this->arriveWorkFrom)?->label() ?? $this->arriveWorkFrom)
+                    : '—',
+                'Mobile' => $dash($this->mobile),
+                'Email' => $dash($this->email),
+                'Permanent address' => $dash(implode(', ', array_filter([$this->addressLine1, $this->city]))),
+                'Province' => $dash($this->province),
+                'Electorate district' => $dash($this->electorateDistrict),
+                'GN division' => $dash($this->gnDivision),
+                'Distance (km)' => $dash($this->distanceKm),
+            ],
+            'Emergency contact details' => [
+                'Emergency contacts' => $this->emergencyContactsSummary(),
+            ],
+            'Employment details' => [
+                'Employee no.' => $this->employeeNoPreview(),
+                'Type' => $this->type !== '' ? ucfirst(strtolower($this->type)) : '—',
+                'Hire date' => $dash($this->hireDate),
+                'Confirmation due' => $dash($this->confirmationDueDate),
+                'EPF' => $this->employmentData()['epf_liable'] ? 'Liable · '.$this->epfNoPreview() : 'Not liable',
+                'HRMIS active' => $this->hrmisActive ? 'Yes' : 'No',
+                'Attendance active' => $this->attendanceActive ? 'Yes' : 'No',
+                'Payroll active' => $this->payrollActive ? 'Yes' : 'No',
+                'Employee category' => $name(EmployeeCategory::class, $this->employeeCategoryId),
+                'Office / shop category' => $name(StaffWorkCategory::class, $this->staffWorkCategoryId),
+                'Department' => $name(OrgUnit::class, $this->departmentId),
+                'Section' => $name(OrgUnit::class, $this->sectionId),
+                'Subsection' => $name(OrgUnit::class, $this->subsectionId),
+                'Designation' => $name(Designation::class, $this->designationId),
+            ],
+            'Salary details' => [
+                'Basic salary' => $this->basicSalary !== '' ? $this->formatMoneyDisplay($this->basicSalary) : '—',
+                'Total salary' => $this->totalSalaryPreview(),
+                'OT rate mode' => $dash($this->otRateMode),
+                'Fixed OT rate' => $this->otRateMode === OtRateMode::FIXED->value && $this->otRate !== ''
+                    ? $this->formatMoneyDisplay($this->otRate)
+                    : '—',
+                'Attendance tier' => $dash($this->attendanceTierCode),
+                'Earnings' => $this->payComponentsSummary($this->earningComponents),
+                'Deductions' => $this->payComponentsSummary($this->deductionComponents),
+                'Hostel' => $this->hostelAvailable
+                    ? ($this->hostelPaidAmount !== '' ? 'Yes · '.$this->hostelPaidAmount : 'Yes')
+                    : 'No',
+                'Breakfast' => $this->foodBreakfast
+                    ? ($this->breakfastAmount !== '' ? $this->breakfastAmount : 'Yes')
+                    : 'No',
+                'Lunch' => $this->foodLunch
+                    ? ($this->lunchAmount !== '' ? $this->lunchAmount : 'Yes')
+                    : 'No',
+                'Dinner' => $this->foodDinner
+                    ? ($this->dinnerAmount !== '' ? $this->dinnerAmount : 'Yes')
+                    : 'No',
+                'Paid in cash' => $this->isCash ? 'Yes' : 'No',
+                'Bank' => $this->isCash ? '—' : $bankName,
+                'Branch' => $this->isCash ? '—' : $branchName,
+                'Account number' => $this->isCash ? '—' : $dash($this->accountNo),
+                'Fingerprint ID' => $this->attendanceActive
+                    && trim($this->deviceGroup) !== ''
+                    && $this->deviceUserId !== null
+                    && $this->deviceUserId !== ''
+                    ? trim($this->deviceGroup).' · ID '.$this->deviceUserId
+                    : ($this->attendanceActive ? 'Not set' : 'Not enrolled (attendance inactive)'),
+            ],
         ];
     }
 
-    /** @return list<array{name: string, relationship: string, phone: string}> */
+    /** @return list<array{name: string, relationship: string, phone: string, address: string}> */
     private function filledEmergencyContacts(): array
     {
         $filled = [];
@@ -1637,6 +2219,7 @@ class HireWizard extends Component
             $name = trim((string) ($row['name'] ?? ''));
             $relationship = trim((string) ($row['relationship'] ?? ''));
             $phone = trim((string) ($row['phone'] ?? ''));
+            $address = trim((string) ($row['address'] ?? ''));
 
             if ($name === '' && $relationship === '' && $phone === '') {
                 continue;
@@ -1646,6 +2229,7 @@ class HireWizard extends Component
                 'name' => $name,
                 'relationship' => $relationship,
                 'phone' => $phone,
+                'address' => $address,
             ];
         }
 
@@ -1660,28 +2244,56 @@ class HireWizard extends Component
             $this->filledPayComponentRows($this->deductionComponents),
         );
 
-        if ($this->hostelAvailable) {
-            $plain = $this->plainMoney($this->hostelPaidAmount);
-            $filled[] = [
-                'code' => 'HOSTEL',
-                'amount' => $plain !== '' && is_numeric($plain)
-                    ? number_format((float) $plain, 2, '.', '')
-                    : $plain,
-            ];
-        }
-
         return $filled;
     }
 
     private function mealsSummary(): string
     {
         $meals = array_values(array_filter([
-            $this->foodBreakfast ? 'Breakfast' : null,
-            $this->foodLunch ? 'Lunch' : null,
-            $this->foodDinner ? 'Dinner' : null,
+            $this->foodBreakfast
+                ? 'Breakfast'.($this->breakfastAmount !== '' ? ' · '.$this->breakfastAmount : '')
+                : null,
+            $this->foodLunch
+                ? 'Lunch'.($this->lunchAmount !== '' ? ' · '.$this->lunchAmount : '')
+                : null,
+            $this->foodDinner
+                ? 'Dinner'.($this->dinnerAmount !== '' ? ' · '.$this->dinnerAmount : '')
+                : null,
         ]));
 
         return $meals === [] ? 'None' : implode(', ', $meals);
+    }
+
+    private function refreshFacilityPayRateAmounts(): void
+    {
+        if ($this->hostelAvailable) {
+            $this->hostelPaidAmount = $this->payRateDisplayAmount('HOSTEL');
+        }
+        if ($this->foodBreakfast) {
+            $this->breakfastAmount = $this->payRateDisplayAmount('BREAKFAST');
+        }
+        if ($this->foodLunch) {
+            $this->lunchAmount = $this->payRateDisplayAmount('LUNCH');
+        }
+        if ($this->foodDinner) {
+            $this->dinnerAmount = $this->payRateDisplayAmount('DINNER');
+        }
+    }
+
+    private function payRateDisplayAmount(string $componentCode): string
+    {
+        $companyId = $this->companyId === null || $this->companyId === '' ? null : (int) $this->companyId;
+        if ($companyId === null) {
+            return '';
+        }
+
+        $on = trim($this->hireDate) !== '' ? $this->hireDate : now(config('app.timezone'))->toDateString();
+        $rate = app(PayRateService::class)->currentFor($companyId, $componentCode, $on);
+        if ($rate === null) {
+            return '';
+        }
+
+        return $this->formatMoneyDisplay((string) $rate->amount);
     }
 
     /**

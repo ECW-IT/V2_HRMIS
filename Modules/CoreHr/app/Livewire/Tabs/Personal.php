@@ -61,6 +61,11 @@ class Personal extends Component
 
     public string $drivingLicenceNo = '';
 
+    /** Primary mobile contact number (person_contacts MOBILE). */
+    public string $mobile = '';
+
+    public ?int $mobileContactId = null;
+
     public string $landlineNo = '';
 
     public string $officeNo = '';
@@ -128,6 +133,12 @@ class Personal extends Component
     /** When true (edit employee modal), Add only queues rows; footer Save submits them. */
     public bool $deferRelatedSaves = false;
 
+    /** When true, render the Profile sheet layout used by the list edit modal. */
+    public bool $profileSheet = false;
+
+    /** Reason supplied by the edit-modal approval dialog. */
+    public string $approvalReason = '';
+
     /** @var list<array{id: ?int, type: string, value: string, is_primary: bool}> */
     public array $pendingContacts = [];
 
@@ -142,21 +153,23 @@ class Personal extends Component
 
     private int $nextDraftId = -1;
 
-    public function mount(Employment $employment, bool $deferRelatedSaves = false): void
+    public function mount(Employment $employment, bool $deferRelatedSaves = false, bool $profileSheet = false): void
     {
         $this->employment = $employment;
         $this->deferRelatedSaves = $deferRelatedSaves;
+        $this->profileSheet = $profileSheet;
         $this->flashOnParent = true;
         $this->fillFromPerson();
     }
 
     #[On('save-edit-form')]
-    public function saveFromEditForm(): void
+    public function saveFromEditForm(string $reason = '', string $effectiveDate = ''): void
     {
         if (! auth()->user()?->can('employee.update')) {
             return;
         }
 
+        $this->approvalReason = trim($reason) !== '' ? trim($reason) : 'Personal details update';
         $this->save();
 
         if ($this->errorMessage === 'Nothing was changed.') {
@@ -180,6 +193,7 @@ class Personal extends Component
         // Parent modal shows the alert; keep this step quiet.
         $this->message = '';
         $this->errorMessage = '';
+        $this->approvalReason = '';
     }
 
     public function save(): void
@@ -197,6 +211,7 @@ class Personal extends Component
             'maritalStatus' => ['nullable', Rule::enum(MaritalStatus::class)],
             'nationality' => ['nullable', 'string', 'max:50'],
             'drivingLicenceNo' => ['nullable', 'string', 'max:50'],
+            'mobile' => ['nullable', 'string', 'max:20', 'regex:/^$|^0[0-9]{9}$/'],
             'landlineNo' => ['nullable', 'string', 'max:20'],
             'officeNo' => ['nullable', 'string', 'max:20'],
             'region' => ['nullable', 'string', 'max:50', Rule::in(array_merge([''], Region::activeNames()))],
@@ -218,20 +233,29 @@ class Personal extends Component
             return;
         }
 
-        $current = $this->employment->person()->with('addresses')->firstOrFail();
+        $current = $this->employment->person()->with(['addresses', 'contacts'])->firstOrFail();
         $person = $this->changedPersonFields($current);
+        $mobileChanged = $this->mobileContactChanged($current);
 
         if ($person === null) {
             return;
         }
 
-        if ($person === []) {
+        if ($person === [] && ! $mobileChanged) {
             $this->errorMessage = 'Nothing was changed.';
 
             return;
         }
 
-        $this->submitRequest('UPDATE_PERSON', ['person' => $person, 'reason' => 'Personal details update']);
+        $reason = trim($this->approvalReason) !== '' ? trim($this->approvalReason) : 'Personal details update';
+
+        if ($person !== []) {
+            $this->submitRequest('UPDATE_PERSON', ['person' => $person, 'reason' => $reason]);
+        }
+
+        if ($mobileChanged) {
+            $this->submitMobileContact();
+        }
     }
 
     public function openAddContact(): void
@@ -1178,6 +1202,55 @@ class Personal extends Component
         return $this->sameText($current, $proposed);
     }
 
+    private function mobileContactChanged(Person $person): bool
+    {
+        $current = $person->contacts
+            ->where('type', ContactType::MOBILE)
+            ->sortByDesc('is_primary')
+            ->first();
+
+        $this->mobileContactId = $current?->id;
+
+        return ! $this->sameText($current?->value, trim($this->mobile));
+    }
+
+    private function submitMobileContact(): void
+    {
+        $value = trim($this->mobile);
+
+        if ($value === '') {
+            if ($this->mobileContactId !== null && $this->mobileContactId > 0) {
+                if ($this->deferRelatedSaves) {
+                    if (! in_array($this->mobileContactId, $this->removedContactIds, true)) {
+                        $this->removedContactIds[] = $this->mobileContactId;
+                    }
+                } else {
+                    $this->submitRequest('REMOVE_CONTACT', ['contact_id' => $this->mobileContactId]);
+                }
+            }
+
+            return;
+        }
+
+        $contact = [
+            'type' => ContactType::MOBILE->value,
+            'value' => $value,
+            'is_primary' => true,
+        ];
+
+        if ($this->mobileContactId !== null && $this->mobileContactId > 0) {
+            $contact['id'] = $this->mobileContactId;
+        }
+
+        if ($this->deferRelatedSaves) {
+            $this->queueContact($contact);
+
+            return;
+        }
+
+        $this->submitRequest('UPSERT_CONTACT', ['contact' => $contact]);
+    }
+
     private function sameText(mixed $left, mixed $right): bool
     {
         $left = $left === null ? '' : trim((string) $left);
@@ -1188,7 +1261,7 @@ class Personal extends Component
 
     private function fillFromPerson(): void
     {
-        $person = $this->employment->person()->with('addresses')->firstOrFail();
+        $person = $this->employment->person()->with(['addresses', 'contacts'])->firstOrFail();
 
         $this->nic = (string) ($person->nic_as_entered ?: $person->nic);
         $this->dateOfBirth = $person->date_of_birth?->format('Y-m-d') ?? '';
@@ -1203,6 +1276,12 @@ class Personal extends Component
         $this->maritalStatus = $person->marital_status?->value ?? '';
         $this->nationality = (string) $person->nationality;
         $this->drivingLicenceNo = (string) $person->driving_licence_no;
+        $mobile = $person->contacts
+            ->where('type', ContactType::MOBILE)
+            ->sortByDesc('is_primary')
+            ->first();
+        $this->mobileContactId = $mobile?->id;
+        $this->mobile = (string) ($mobile?->value ?? '');
         $this->landlineNo = (string) $person->landline_no;
         $this->officeNo = (string) $person->office_no;
         $this->region = (string) $person->region;
@@ -1233,27 +1312,29 @@ class Personal extends Component
             'contacts', 'emergencyContacts', 'dependents', 'qualifications', 'experience',
         ])->firstOrFail();
 
-        return view('corehr::livewire.tabs.personal', [
-            'person' => $person,
-            'displayContacts' => $this->displayContacts($person),
-            'displayEmergencies' => $this->displayChildren($person, 'emergency'),
-            'displayDependents' => $this->displayChildren($person, 'dependent'),
-            'displayQualifications' => $this->displayChildren($person, 'qualification'),
-            'displayExperiences' => $this->displayChildren($person, 'experience'),
-            'maritalStatuses' => MaritalStatus::cases(),
-            'genders' => Gender::cases(),
-            'contactTypes' => ContactType::cases(),
-            'provinces' => SriLankaGeo::provinces(),
-            'districts' => SriLankaGeo::districts(),
-            'electorateDistricts' => $this->province !== ''
-                ? SriLankaGeo::districtsForProvince($this->province)
-                : SriLankaGeo::districts(),
-            'gnDivisionSuggestions' => GnDivision::namesForDistrictName($this->electorateDistrict),
-            'relationships' => Relationship::activeNames(),
-            'regions' => Region::activeNames(),
-            'arriveWorkFromOptions' => ArriveWorkFrom::cases(),
-            'canEdit' => auth()->user()->can('employee.update'),
-        ]);
+        return view($this->profileSheet
+            ? 'corehr::livewire.tabs.personal-profile-sheet'
+            : 'corehr::livewire.tabs.personal', [
+                'person' => $person,
+                'displayContacts' => $this->displayContacts($person),
+                'displayEmergencies' => $this->displayChildren($person, 'emergency'),
+                'displayDependents' => $this->displayChildren($person, 'dependent'),
+                'displayQualifications' => $this->displayChildren($person, 'qualification'),
+                'displayExperiences' => $this->displayChildren($person, 'experience'),
+                'maritalStatuses' => MaritalStatus::cases(),
+                'genders' => Gender::cases(),
+                'contactTypes' => ContactType::cases(),
+                'provinces' => SriLankaGeo::provinces(),
+                'districts' => SriLankaGeo::districts(),
+                'electorateDistricts' => $this->province !== ''
+                    ? SriLankaGeo::districtsForProvince($this->province)
+                    : SriLankaGeo::districts(),
+                'gnDivisionSuggestions' => GnDivision::namesForDistrictName($this->electorateDistrict),
+                'relationships' => Relationship::activeNames(),
+                'regions' => Region::activeNames(),
+                'arriveWorkFromOptions' => ArriveWorkFrom::cases(),
+                'canEdit' => auth()->user()->can('employee.update'),
+            ]);
     }
 
     public function updatedNic(): void

@@ -200,6 +200,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'nav.payroll.how-calculated',
             'nav.payroll.pay-entries',
             'nav.payroll.compensation',
+            'nav.payroll.pay-rates',
             'nav.payroll.current-earnings',
             'nav.payroll.ytd-openings',
             'nav.payroll.loans',

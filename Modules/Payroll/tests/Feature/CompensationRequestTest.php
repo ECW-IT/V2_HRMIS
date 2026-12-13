@@ -157,6 +157,37 @@ class CompensationRequestTest extends TestCase
             ->assertDontSee('65000.00');
     }
 
+    public function test_set_compensation_on_an_existing_start_date_updates_that_row_on_approval(): void
+    {
+        $e = $this->paidEmployment();
+        $admin = $this->user('super-admin', $e);
+
+        $res = $this->req->request($admin, 'SET_COMPENSATION', $e, [
+            'from' => '2026-01-01',
+            'basic_salary' => '70000.00',
+            'ot_rate_mode' => OtRateMode::CALCULATED->value,
+            'change_reason' => 'Correction',
+            'attendance_tier_code' => 'T2',
+        ]);
+
+        $this->assertSame(ApprovalStatus::PENDING, $res->status);
+        $this->assertSame('60000.00', $this->comp->on($e, '2026-01-01')->basic_salary);
+
+        app(ApprovalService::class)->approve($res, $admin);
+
+        $row = EmployeeCompensation::query()
+            ->where('employment_id', $e->id)
+            ->whereDate('effective_from', '2026-01-01')
+            ->first();
+
+        $this->assertNotNull($row);
+        $this->assertSame('70000.00', $row->basic_salary);
+        $this->assertSame('T2', $row->attendance_tier_code);
+        $this->assertSame('Correction', $row->change_reason);
+        $this->assertSame($res->id, $row->approval_request_id);
+        $this->assertSame(1, EmployeeCompensation::query()->where('employment_id', $e->id)->count());
+    }
+
     public function test_change_component_waits_for_approval_for_apply_directly_users(): void
     {
         $e = $this->paid('2026-01-01', null, [], ['FUEL' => '5000.00']);

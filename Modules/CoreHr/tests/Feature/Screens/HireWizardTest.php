@@ -31,7 +31,9 @@ use Modules\Organisation\Models\OrgUnit;
 use Modules\Payroll\Database\Seeders\PayComponentSeeder;
 use Modules\Payroll\Enums\OtRateMode;
 use Modules\Payroll\Models\AttendanceAllowanceTier;
+use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Services\CompensationService;
+use Modules\Payroll\Services\PayRateService;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -59,11 +61,12 @@ class HireWizardTest extends TestCase
             'province' => 'Western',
             'electorateDistrict' => 'Gampaha',
             'gnDivision' => 'Nittambuwa North',
+            'distanceKm' => '12.5',
             'mobile' => '0771234567',
             'addressLine1' => '12 Main St',
             'city' => 'Nittambuwa',
             'emergencyContacts' => [
-                ['name' => 'Kamala Perera', 'relationship' => 'Wife', 'phone' => '0771111111'],
+                ['name' => 'Kamala Perera', 'relationship' => 'Wife', 'phone' => '0771111111', 'address' => ''],
             ],
         ], $overrides);
     }
@@ -130,7 +133,7 @@ class HireWizardTest extends TestCase
         $district = District::factory()->create(['code' => 'GAM', 'name' => 'Gampaha']);
         GnDivision::factory()->create(['district_id' => $district->id, 'code' => 'GN-NIT', 'name' => 'Nittambuwa North']);
         $categoryId = $this->employeeCategoryId();
-        DeviceGroup::factory()->create(['code' => 'NIT', 'name' => 'Nittambuwa']);
+        DeviceGroup::factory()->create(['code' => 'D01', 'name' => 'main']);
         $this->loginAs('hr-manager', $c);
 
         $component = Livewire::test(HireWizard::class)
@@ -167,8 +170,10 @@ class HireWizardTest extends TestCase
             ->set('shiftId', $this->shift()->id)->call('next')
             ->set('basicSalary', '55000.00')->set('otRateMode', OtRateMode::CALCULATED->value)
             ->set('bankId', $bank->id)->set('bankBranchId', $branch->id)->set('accountNo', '0012345678')
-            ->set('deviceGroup', 'NIT')->set('deviceUserId', 116)->call('next')
-            ->assertSet('step', 5)->assertSee('The employee number will be issued when you save.')->assertSee('Western')->assertSee('Nimal S Perera')->call('hire')
+            ->assertSet('deviceGroup', 'D01')
+            ->assertDontSeeHtml('Search device group')
+            ->set('deviceUserId', 116)->call('next')
+            ->assertSet('step', 5)->assertSee('Review employee')->assertSee('Western')->assertSee('Nimal S Perera')->call('hire')
             ->assertHasNoErrors()->assertRedirect();
 
         $e = Employment::sole();
@@ -187,7 +192,7 @@ class HireWizardTest extends TestCase
         $this->assertNotNull($comp);
         $this->assertSame('55000.00', $comp->basic_salary);
         $this->assertSame(OtRateMode::CALCULATED, $comp->ot_rate_mode);
-        $this->assertSame($e->id, app(EnrolmentService::class)->resolve('NIT', 116, '2026-12-01 08:00:00'));
+        $this->assertSame($e->id, app(EnrolmentService::class)->resolve('D01', 116, '2026-12-01 08:00:00'));
         $this->assertSame('0771234567', $e->person->contacts()->where('type', 'MOBILE')->sole()->value);
         $address = $e->person->addresses()->where('type', 'PERMANENT')->sole();
         $this->assertSame('Nittambuwa', $address->city);
@@ -226,8 +231,8 @@ class HireWizardTest extends TestCase
 
         foreach ($this->requiredPersonalFields([
             'emergencyContacts' => [
-                ['name' => 'Kamala Perera', 'relationship' => 'Wife', 'phone' => '0771111111'],
-                ['name' => 'Sunil Perera', 'relationship' => 'Brother', 'phone' => '0772222222'],
+                ['name' => 'Kamala Perera', 'relationship' => 'Wife', 'phone' => '0771111111', 'address' => 'Colombo'],
+                ['name' => 'Sunil Perera', 'relationship' => 'Brother', 'phone' => '0772222222', 'address' => ''],
             ],
         ]) as $property => $value) {
             $component->set($property, $value);
@@ -250,9 +255,93 @@ class HireWizardTest extends TestCase
         $this->assertSame('Kamala Perera', $contacts[0]->name);
         $this->assertSame('Wife', $contacts[0]->relationship);
         $this->assertSame('0771111111', $contacts[0]->phone);
+        $this->assertSame('Colombo', $contacts[0]->address);
         $this->assertSame('Sunil Perera', $contacts[1]->name);
         $this->assertSame('Brother', $contacts[1]->relationship);
         $this->assertSame('0772222222', $contacts[1]->phone);
+    }
+
+    public function test_emergency_contact_add_button_appends_rows_to_the_table(): void
+    {
+        $this->seedHireLookups();
+        $c = $this->company();
+        $this->loginAs('hr-manager', $c);
+
+        Livewire::test(HireWizard::class)
+            ->set('companyId', $c->id)
+            ->set('nic', '853400937V')
+            ->call('next')
+            ->assertSee('No emergency contacts added yet.')
+            ->call('openAddEmergency')
+            ->assertSet('showEmergencyForm', true)
+            ->set('emergencyName', 'Kamala Perera')
+            ->set('emergencyRelationship', 'Wife')
+            ->set('emergencyPhone', '0771111111')
+            ->set('emergencyAddress', 'Colombo')
+            ->call('addEmergencyContact')
+            ->assertHasNoErrors()
+            ->assertSet('showEmergencyForm', false)
+            ->assertCount('emergencyContacts', 1)
+            ->assertSee('Kamala Perera')
+            ->assertSee('Wife')
+            ->assertSee('0771111111')
+            ->assertSee('Colombo')
+            ->assertSet('emergencyName', '')
+            ->call('openAddEmergency')
+            ->set('emergencyName', 'Sunil Perera')
+            ->set('emergencyRelationship', 'Brother')
+            ->set('emergencyPhone', '0772222222')
+            ->call('addEmergencyContact')
+            ->assertCount('emergencyContacts', 2)
+            ->assertSee('Sunil Perera')
+            ->call('removeEmergencyContact', 0)
+            ->assertCount('emergencyContacts', 1)
+            ->assertDontSee('Kamala Perera')
+            ->assertSee('Sunil Perera');
+    }
+
+    public function test_review_commits_draft_emergency_contact_into_the_table(): void
+    {
+        $this->seedHireLookups();
+        $c = $this->company();
+        $a = $this->asg($c);
+        $categoryId = $this->employeeCategoryId();
+        $this->loginAs('hr-manager', $c);
+        $this->travelTo('2026-12-01');
+
+        $component = Livewire::test(HireWizard::class)
+            ->set('companyId', $c->id)
+            ->set('nic', '853400937V')
+            ->call('next');
+
+        foreach ($this->requiredPersonalFields([
+            'emergencyContacts' => [],
+            'showEmergencyForm' => true,
+            'emergencyName' => 'Kamala Perera',
+            'emergencyRelationship' => 'Wife',
+            'emergencyPhone' => '0771111111',
+            'emergencyAddress' => 'Colombo',
+        ]) as $property => $value) {
+            $component->set($property, $value);
+        }
+
+        $component
+            ->set('type', 'PERMANENT')
+            ->set('hireDate', '2026-12-01')
+            ->set('attendanceActive', false)
+            ->set('employeeCategoryId', $categoryId)
+            ->set('departmentId', $a['org_unit_id'])
+            ->set('orgUnitId', $a['org_unit_id'])
+            ->set('designationId', $a['designation_id'])
+            ->set('shiftId', $this->shift()->id)
+            ->set('basicSalary', '55000.00')
+            ->set('otRateMode', OtRateMode::CALCULATED->value)
+            ->set('isCash', true)
+            ->call('goToReview')
+            ->assertHasNoErrors()
+            ->assertSet('step', 5)
+            ->assertCount('emergencyContacts', 1)
+            ->assertSee('Kamala Perera');
     }
 
     public function test_hire_saves_licence_phones_region_and_arrive_work_from(): void
@@ -483,7 +572,7 @@ class HireWizardTest extends TestCase
                 'electorateDistrict',
                 'gnDivision',
                 'mobile',
-                'emergencyContacts.0.name',
+                'emergencyContacts',
             ]);
     }
 
@@ -531,6 +620,29 @@ class HireWizardTest extends TestCase
             ->call('next')
             ->assertSet('step', 3)
             ->assertHasErrors(['employeeCategoryId']);
+    }
+
+    public function test_selecting_employee_category_autofills_ot_and_late_settings(): void
+    {
+        $c = $this->company();
+        $category = EmployeeCategory::factory()->create([
+            'early_ot' => true,
+            'evening_ot' => true,
+            'late_deduction' => true,
+            'evening_late' => false,
+        ]);
+        $this->loginAs('hr-manager', $c);
+
+        Livewire::test(HireWizard::class)
+            ->set('companyId', $c->id)
+            ->set('employeeCategoryId', $category->id)
+            ->assertSet('otMode', 'BOTH')
+            ->assertSet('lateDeduction', 'YES')
+            ->assertSet('eveningLate', 'NO')
+            ->set('employeeCategoryId', '')
+            ->assertSet('otMode', 'DEFAULT')
+            ->assertSet('lateDeduction', 'DEFAULT')
+            ->assertSet('eveningLate', 'DEFAULT');
     }
 
     public function test_non_intern_hire_auto_issues_epf_and_skips_taken_numbers(): void
@@ -592,6 +704,80 @@ class HireWizardTest extends TestCase
             ->assertSet('step', 2);
     }
 
+    public function test_entering_nic_autofills_date_of_birth_gender_and_resign_date(): void
+    {
+        $c = $this->company();
+        $this->loginAs('hr-manager', $c);
+
+        Livewire::test(HireWizard::class)
+            ->set('companyId', $c->id)
+            ->assertSet('identityReady', false)
+            ->set('nic', '853400937V')
+            ->assertSet('dateOfBirth', '1985-12-05')
+            ->assertSet('gender', 'MALE')
+            ->assertSet('identityLocked', true)
+            ->assertSet('identityReady', true)
+            ->assertSee('2045-12-05');
+    }
+
+    public function test_form_stays_locked_when_nic_belongs_to_active_employee(): void
+    {
+        $e = $this->hired();
+        $this->loginAs('hr-manager', $e->company);
+
+        Livewire::test(HireWizard::class)
+            ->set('companyId', $e->company_id)
+            ->set('nic', $e->person->nic)
+            ->assertSet('identityReady', false)
+            ->assertSee('already employed')
+            ->assertSeeHtml('hire-locked');
+    }
+
+    public function test_entering_complete_invalid_nic_shows_format_error(): void
+    {
+        $c = $this->company();
+        $this->loginAs('hr-manager', $c);
+
+        Livewire::test(HireWizard::class)
+            ->set('companyId', $c->id)
+            ->set('nic', '999999999V')
+            ->assertHasErrors(['nic'])
+            ->assertSet('identityLocked', false);
+    }
+
+    public function test_entering_nic_of_active_employee_shows_duplicate_without_lookup(): void
+    {
+        $e = $this->hired();
+        $this->loginAs('hr-manager', $e->company);
+
+        Livewire::test(HireWizard::class)
+            ->set('companyId', $e->company_id)
+            ->set('nic', $e->person->nic)
+            ->assertSee('already employed')
+            ->assertSee($e->employee_no)
+            ->assertSet('alreadyEmployedId', $e->id);
+    }
+
+    public function test_twelve_digit_and_legacy_ten_digit_nic_are_same_duplicate(): void
+    {
+        $c = $this->company();
+        $p = $this->person([
+            'nic' => '199980711863',
+            'nic_as_entered' => '199980711863',
+            'date_of_birth' => '1999-11-02',
+            'gender' => 'FEMALE',
+        ]);
+        $e = $this->hired('2024-01-01', $c, p: $p);
+        $this->loginAs('hr-manager', $c);
+
+        Livewire::test(HireWizard::class)
+            ->set('companyId', $c->id)
+            ->set('nic', '9980711863V')
+            ->assertSee('already employed')
+            ->assertSee($e->employee_no)
+            ->assertSet('alreadyEmployedId', $e->id);
+    }
+
     public function test_invalid_nic_stays_on_step_one(): void
     {
         $c = $this->company();
@@ -620,16 +806,22 @@ class HireWizardTest extends TestCase
 
         $this->walkToReview((string) $c->id)
             ->set('step', 4)
-            ->assertSeeHtml('Search earning')
-            ->assertSeeHtml('Search deduction')
+            ->assertSeeHtml('Search allowance or deduction')
             ->assertSeeHtml('searchableSelect')
-            ->set('earningComponents', [
-                ['code' => 'PERF', 'amount' => '20000.00'],
-                ['code' => 'TRAVEL', 'amount' => '10000.00'],
-            ])
-            ->set('deductionComponents', [
-                ['code' => 'HOSTEL', 'amount' => '1500.00'],
-            ])
+            ->assertSee('Salary details')
+            ->set('payDraftCode', 'PERF')
+            ->set('payDraftAmount', '20000.00')
+            ->call('addPayComponentDraft')
+            ->set('payDraftCode', 'TRAVEL')
+            ->set('payDraftAmount', '10000.00')
+            ->call('addPayComponentDraft')
+            ->set('payDraftCode', 'HOSTEL')
+            ->set('payDraftAmount', '1500.00')
+            ->call('addPayComponentDraft')
+            ->assertCount('earningComponents', 2)
+            ->assertCount('deductionComponents', 1)
+            ->assertSee('Performance allowance')
+            ->assertSee('Travel allowance')
             ->call('next')
             ->assertSet('step', 5)
             ->assertSee('Performance allowance 20,000.00')
@@ -714,13 +906,66 @@ class HireWizardTest extends TestCase
             ->set('type', 'PERMANENT')->set('hireDate', '2026-12-01')->set('attendanceActive', false)
             ->set('employeeCategoryId', $categoryId)
             ->set('departmentId', $department->id)
+            ->assertSet('sectionId', null)
             ->assertSet('orgUnitId', null)
-            ->set('orgUnitId', $section->id)
+            ->assertSee('Section')
+            ->assertSee('Subsection')
+            ->set('sectionId', $section->id)
+            ->assertSet('orgUnitId', $section->id)
             ->set('designationId', $a['designation_id'])
             ->set('shiftId', $this->shift()->id)
             ->call('next')
             ->assertSet('step', 4)
-            ->assertSet('orgUnitId', $section->id);
+            ->assertSet('orgUnitId', $section->id)
+            ->assertSet('sectionId', $section->id);
+    }
+
+    public function test_cascading_section_selects_subsection_as_org_unit(): void
+    {
+        $this->seedHireLookups();
+        $c = $this->company();
+        $department = OrgUnit::factory()->create([
+            'company_id' => $c->id,
+            'type' => OrgUnitType::DEPARTMENT,
+            'name' => 'Production',
+        ]);
+        $section = OrgUnit::factory()->create([
+            'company_id' => $c->id,
+            'parent_id' => $department->id,
+            'type' => OrgUnitType::SECTION,
+            'name' => 'Sewing',
+        ]);
+        $subsection = OrgUnit::factory()->create([
+            'company_id' => $c->id,
+            'parent_id' => $section->id,
+            'type' => OrgUnitType::SUBSECTION,
+            'name' => 'Line A',
+        ]);
+        $a = $this->asg($c, ['org_unit_id' => $subsection->id]);
+        $categoryId = $this->employeeCategoryId();
+        $this->loginAs('hr-manager', $c);
+        $this->travelTo('2026-12-01');
+
+        $component = Livewire::test(HireWizard::class)
+            ->set('companyId', $c->id)->set('nic', '853400937V')->call('next');
+
+        foreach ($this->requiredPersonalFields() as $property => $value) {
+            $component->set($property, $value);
+        }
+
+        $component->call('next')
+            ->set('type', 'PERMANENT')->set('hireDate', '2026-12-01')->set('attendanceActive', false)
+            ->set('employeeCategoryId', $categoryId)
+            ->set('departmentId', $department->id)
+            ->set('sectionId', $section->id)
+            ->assertSet('orgUnitId', null)
+            ->set('subsectionId', $subsection->id)
+            ->assertSet('orgUnitId', $subsection->id)
+            ->set('designationId', $a['designation_id'])
+            ->set('shiftId', $this->shift()->id)
+            ->call('next')
+            ->assertSet('step', 4)
+            ->assertSet('orgUnitId', $subsection->id);
     }
 
     public function test_comma_formatted_amounts_round_trip_on_hire(): void
@@ -764,6 +1009,21 @@ class HireWizardTest extends TestCase
             ->assertSee('T1 — 5,000');
     }
 
+    public function test_device_group_defaults_to_d01_and_is_hidden_on_the_form(): void
+    {
+        $c = $this->company();
+        DeviceGroup::factory()->create(['code' => 'D01', 'name' => 'main']);
+        $this->loginAs('hr-manager', $c);
+
+        Livewire::test(HireWizard::class)
+            ->assertSet('deviceGroup', 'D01')
+            ->assertDontSeeHtml('Search device group')
+            ->set('attendanceActive', false)
+            ->assertSet('deviceGroup', '')
+            ->set('attendanceActive', true)
+            ->assertSet('deviceGroup', 'D01');
+    }
+
     public function test_device_group_must_exist_on_the_master_list(): void
     {
         $c = $this->company();
@@ -772,7 +1032,7 @@ class HireWizardTest extends TestCase
         $this->walkToReview((string) $c->id)
             ->set('step', 4)
             ->set('attendanceActive', true)
-            ->set('deviceGroup', 'UNKNOWN')
+            ->assertSet('deviceGroup', 'D01')
             ->set('deviceUserId', 99)
             ->call('next')
             ->assertSet('step', 4)
@@ -782,11 +1042,11 @@ class HireWizardTest extends TestCase
     public function test_duplicate_fingerprint_id_fails_on_step_four(): void
     {
         $c = $this->company();
-        DeviceGroup::factory()->create(['code' => 'NIT', 'name' => 'Nittambuwa']);
+        DeviceGroup::factory()->create(['code' => 'D01', 'name' => 'main']);
         $existing = $this->hired('2026-01-01', $c);
         BiometricEnrolment::factory()->create([
             'employment_id' => $existing->id,
-            'device_group' => 'NIT',
+            'device_group' => 'D01',
             'device_user_id' => 116,
             'valid_from' => '2026-01-01',
             'valid_to' => null,
@@ -796,26 +1056,35 @@ class HireWizardTest extends TestCase
         $this->walkToReview((string) $c->id)
             ->set('step', 4)
             ->set('attendanceActive', true)
-            ->set('deviceGroup', 'NIT')
+            ->assertSet('deviceGroup', 'D01')
             ->set('deviceUserId', 116)
             ->call('next')
             ->assertSet('step', 4)
             ->assertHasErrors(['deviceUserId']);
     }
 
-    public function test_hostel_available_with_amount_saves_flag_and_hostel_component(): void
+    public function test_hostel_available_loads_pay_rate_amount_and_saves_flag_only(): void
     {
         $this->seed(PayComponentSeeder::class);
         $c = $this->company(['employee_no_prefix' => 'ECW', 'next_employee_seq' => 710]);
         $this->loginAs('hr-manager', $c);
+        CompanyContext::set($c->id);
+
+        $hostel = PayComponent::query()->where('code', 'HOSTEL')->firstOrFail();
+        app(PayRateService::class)->create([
+            'company_id' => $c->id,
+            'pay_component_id' => $hostel->id,
+            'amount' => '2500.00',
+            'effective_from' => '2026-01-01',
+            'status' => 'ACTIVE',
+        ]);
 
         $this->walkToReview((string) $c->id)
             ->set('step', 4)
             ->set('hostelAvailable', true)
-            ->set('hostelPaidAmount', '2,500.00')
+            ->assertSet('hostelPaidAmount', '2,500.00')
             ->call('next')
             ->assertSet('step', 5)
-            ->assertSee('Hostel available')
             ->assertSee('2,500.00')
             ->call('hire')
             ->assertHasNoErrors()
@@ -826,22 +1095,29 @@ class HireWizardTest extends TestCase
         $this->assertFalse($e->food_breakfast);
         $this->assertFalse($e->food_lunch);
         $this->assertFalse($e->food_dinner);
-
-        $components = app(CompensationService::class)->componentsOn($e, '2026-12-01');
-        $this->assertSame(['HOSTEL'], $components->pluck('payComponent.code')->all());
-        $this->assertSame('2500.00', number_format((float) $components->first()->amount, 2, '.', ''));
+        $this->assertTrue(app(CompensationService::class)->componentsOn($e, '2026-12-01')->isEmpty());
     }
 
-    public function test_hostel_unchecked_saves_no_hostel_component_and_false_flags(): void
+    public function test_hostel_unchecked_clears_rate_amount_and_saves_false_flag(): void
     {
         $this->seed(PayComponentSeeder::class);
         $c = $this->company(['employee_no_prefix' => 'ECW', 'next_employee_seq' => 711]);
         $this->loginAs('hr-manager', $c);
+        CompanyContext::set($c->id);
+
+        $hostel = PayComponent::query()->where('code', 'HOSTEL')->firstOrFail();
+        app(PayRateService::class)->create([
+            'company_id' => $c->id,
+            'pay_component_id' => $hostel->id,
+            'amount' => '1500.00',
+            'effective_from' => '2026-01-01',
+            'status' => 'ACTIVE',
+        ]);
 
         $this->walkToReview((string) $c->id)
             ->set('step', 4)
             ->set('hostelAvailable', true)
-            ->set('hostelPaidAmount', '1,500.00')
+            ->assertSet('hostelPaidAmount', '1,500.00')
             ->set('hostelAvailable', false)
             ->assertSet('hostelPaidAmount', '')
             ->call('next')
@@ -855,20 +1131,37 @@ class HireWizardTest extends TestCase
         $this->assertTrue(app(CompensationService::class)->componentsOn($e, '2026-12-01')->isEmpty());
     }
 
-    public function test_meal_checkboxes_persist_on_employment(): void
+    public function test_meal_checkboxes_load_pay_rates_and_persist_on_employment(): void
     {
         $this->seed(PayComponentSeeder::class);
         $c = $this->company(['employee_no_prefix' => 'ECW', 'next_employee_seq' => 712]);
         $this->loginAs('hr-manager', $c);
+        CompanyContext::set($c->id);
+
+        $rates = app(PayRateService::class);
+        foreach (['BREAKFAST' => '300.00', 'LUNCH' => '400.00'] as $code => $amount) {
+            $component = PayComponent::query()->where('code', $code)->firstOrFail();
+            $rates->create([
+                'company_id' => $c->id,
+                'pay_component_id' => $component->id,
+                'amount' => $amount,
+                'effective_from' => '2026-01-01',
+                'status' => 'ACTIVE',
+            ]);
+        }
 
         $this->walkToReview((string) $c->id)
             ->set('step', 4)
             ->set('foodBreakfast', true)
             ->set('foodLunch', true)
             ->set('foodDinner', false)
+            ->assertSet('breakfastAmount', '300.00')
+            ->assertSet('lunchAmount', '400.00')
+            ->assertSet('dinnerAmount', '')
             ->call('next')
             ->assertSet('step', 5)
-            ->assertSee('Breakfast, Lunch')
+            ->assertSee('300.00')
+            ->assertSee('400.00')
             ->call('hire')
             ->assertHasNoErrors()
             ->assertRedirect();

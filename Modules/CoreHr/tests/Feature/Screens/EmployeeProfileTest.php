@@ -518,6 +518,30 @@ class EmployeeProfileTest extends TestCase
         $this->assertDatabaseMissing('person_contacts', ['id' => $contact->id]);
     }
 
+    public function test_personal_tab_contact_number_field_sends_mobile_for_approval(): void
+    {
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $e = $this->hired();
+        $contact = PersonContact::factory()->create([
+            'person_id' => $e->person_id,
+            'type' => 'MOBILE',
+            'value' => '0771111111',
+            'is_primary' => true,
+        ]);
+        $this->loginAs('hr-manager', $e->company);
+
+        Livewire::test(Personal::class, ['employment' => $e])
+            ->assertSet('mobile', '0771111111')
+            ->assertSee('Contact number')
+            ->set('mobile', '0772222333')
+            ->call('save')
+            ->assertSee('Sent for approval');
+
+        $this->assertSame('0771111111', $contact->fresh()->value);
+        $this->approvePending();
+        $this->assertSame('0772222333', $contact->fresh()->value);
+    }
+
     private function approvePending(): void
     {
         $request = ApprovalRequest::query()->where('status', 'PENDING')->latest('id')->firstOrFail();

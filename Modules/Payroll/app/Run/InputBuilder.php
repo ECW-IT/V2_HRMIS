@@ -22,6 +22,7 @@ use Modules\Payroll\Services\ArrearsService;
 use Modules\Payroll\Services\CompensationService;
 use Modules\Payroll\Services\LoanService;
 use Modules\Payroll\Services\PayEntryService;
+use Modules\Payroll\Services\PayRateService;
 use Modules\Payroll\Services\PayRuleService;
 
 final class InputBuilder
@@ -34,6 +35,7 @@ final class InputBuilder
         private readonly AdvanceService $advances,
         private readonly LoanService $loans,
         private readonly BankAccountService $banks,
+        private readonly PayRateService $payRates,
     ) {}
 
     /**
@@ -214,6 +216,22 @@ final class InputBuilder
                     $items[] = new PayItem($code, $amount, number_format($qty, 2, '.', ''), 'employee_component', (int) $row->id);
                 }
             }
+        }
+
+        $presentCodes = array_map(fn (PayItem $item) => $item->code, $items);
+        foreach (PayRateService::FLAG_CODES as $code => $flag) {
+            if (in_array($code, $presentCodes, true)) {
+                continue;
+            }
+            if (! (bool) ($employment->{$flag} ?? false)) {
+                continue;
+            }
+            $rate = $this->payRates->currentFor((int) $employment->company_id, $code, $lookup);
+            if ($rate === null) {
+                continue;
+            }
+            $items[] = new PayItem($code, $this->money($rate->amount), null, 'pay_rate', (int) $rate->id);
+            $presentCodes[] = $code;
         }
 
         foreach ($entries as $entry) {

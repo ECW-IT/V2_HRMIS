@@ -70,7 +70,8 @@
     <div
         x-show="open"
         x-cloak
-        class="absolute {{ $panelPositionClass }} z-50 w-full overflow-hidden rounded border border-gray-200 bg-white shadow-lg"
+        x-transition.opacity.duration.100ms
+        class="absolute {{ $panelPositionClass }} z-[80] w-full overflow-hidden rounded border border-gray-200 bg-white shadow-lg"
         role="listbox"
     >
         <ul class="max-h-48 overflow-y-auto overscroll-contain py-1 text-sm">

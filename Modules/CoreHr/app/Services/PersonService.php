@@ -171,12 +171,18 @@ final class PersonService
     public function findByNic(string $raw): ?Person
     {
         try {
+            $keys = Nic::identityKeys($raw);
             $normalised = Nic::normalise($raw);
         } catch (InvalidNic) {
             return null;
         }
 
-        return Person::query()->where('nic', $normalised)->first();
+        return Person::query()
+            ->where(function ($query) use ($keys, $normalised) {
+                $query->where('nic', $normalised)
+                    ->orWhereIn('nic_as_entered', $keys);
+            })
+            ->first();
     }
 
     /**

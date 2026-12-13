@@ -119,6 +119,12 @@
                 @error('drivingLicenceNo')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Contact number</label>
+                <input wire:model="mobile" type="text" maxlength="10" inputmode="tel" placeholder="07XXXXXXXX" @disabled(! $canEdit)
+                    class="w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 @error('mobile') border-red-400 @enderror" />
+                @error('mobile')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+            </div>
+            <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Landline no.</label>
                 <input wire:model="landlineNo" type="text" maxlength="20" @disabled(! $canEdit)
                     class="w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 @error('landlineNo') border-red-400 @enderror" />

@@ -21,6 +21,14 @@ class NicTest extends TestCase
         $this->assertSame('199062300123', Nic::normalise('906230123X'));
     }
 
+    public function test_legacy_ten_digit_plus_letter_matches_twelve_digit(): void
+    {
+        $this->assertSame('199980711863', Nic::normalise('9980711863V'));
+        $this->assertSame('199980711863', Nic::normalise('199980711863'));
+        $this->assertContains('9980711863V', Nic::identityKeys('199980711863'));
+        $this->assertContains('199980711863', Nic::identityKeys('9980711863V'));
+    }
+
     public function test_garbage_is_refused(): void
     {
         foreach (['', '12345', '85340093V', '8534009371', 'ABCDEFGHIJKL', '853400937VV', '1985340009371', '853400937A'] as $bad) {

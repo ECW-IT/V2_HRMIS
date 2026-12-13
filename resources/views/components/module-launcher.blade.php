@@ -79,6 +79,7 @@
                 'nav.payroll.components' => 'payroll.components',
                 'nav.payroll.pay-entries' => 'payroll.pay-entries',
                 'nav.payroll.compensation' => 'payroll.compensation',
+                'nav.payroll.pay-rates' => 'payroll.pay-rates',
                 'nav.payroll.loans' => 'payroll.loans',
                 'nav.payroll.advances' => 'payroll.advances',
                 'nav.payroll.ytd-openings' => 'payroll.ytd-openings',

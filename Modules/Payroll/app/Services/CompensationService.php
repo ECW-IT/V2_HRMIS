@@ -100,6 +100,25 @@ final class CompensationService
             'approval_request_id' => $approvalRequestId,
         ];
 
+        $sameStart = EmployeeCompensation::query()
+            ->where('employment_id', $e->id)
+            ->whereDate('effective_from', $from)
+            ->first();
+
+        if ($sameStart !== null) {
+            $sameStart->fill([
+                'basic_salary' => $basic,
+                'ot_rate_mode' => $mode,
+                'ot_rate' => $otRate,
+                'attendance_tier_code' => $tierCode,
+                'change_reason' => $data['change_reason'] ?? null,
+                'approval_request_id' => $approvalRequestId,
+            ]);
+            $sameStart->save();
+
+            return $sameStart->fresh();
+        }
+
         /** @var EmployeeCompensation $saved */
         $saved = EffectiveDating::insert(new EmployeeCompensation($payload));
 

@@ -6,8 +6,10 @@ use App\Exceptions\Domain\DomainException;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\View\View;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Modules\CoreHr\Models\Employment;
+use Modules\CoreHr\Services\EmploymentService;
 use Modules\Payroll\Enums\CalcMethod;
 use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Enums\OtRateMode;
@@ -17,11 +19,15 @@ use Modules\Payroll\Models\EmployeeComponent;
 use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Services\CompensationRequestService;
 use Modules\Payroll\Services\CompensationService;
+use Modules\Payroll\Services\PayRateService;
 use Modules\Payroll\Services\PayRuleService;
 
 class EmployeeCompensationPanel extends Component
 {
     public Employment $employment;
+
+    /** When true, render the Profile sheet salary layout used by the list edit modal. */
+    public bool $profileSheet = false;
 
     public bool $showCompensationForm = false;
 
@@ -61,10 +67,344 @@ class EmployeeCompensationPanel extends Component
 
     public ?string $notice = null;
 
-    public function mount(Employment $employment): void
+    /** @var list<array{code: string, name: string, kind: string, amount: string}> */
+    public array $draftComponents = [];
+
+    /** @var list<array{employee_component_id: int, code: string, name: string, amount: string}> */
+    public array $draftComponentChanges = [];
+
+    public ?int $editingOpenComponentId = null;
+
+    public string $editingOpenComponentName = '';
+
+    public bool $hostelAvailable = false;
+
+    public bool $foodBreakfast = false;
+
+    public bool $foodLunch = false;
+
+    public bool $foodDinner = false;
+
+    public string $hostelPaidAmount = '';
+
+    public string $breakfastAmount = '';
+
+    public string $lunchAmount = '';
+
+    public string $dinnerAmount = '';
+
+    public function mount(Employment $employment, bool $profileSheet = false): void
     {
         $this->authorize('compensation.view');
         $this->employment = $employment;
+        $this->profileSheet = $profileSheet;
+
+        if ($this->profileSheet) {
+            $this->fillProfileSheetFields(app(CompensationService::class));
+        }
+    }
+
+    /** Prefill compensation fields for the profile sheet. */
+    private function fillProfileSheetFields(CompensationService $compensation): void
+    {
+        $today = now(config('app.timezone'))->toDateString();
+        $current = $compensation->on($this->employment, $today);
+        $this->from = CarbonImmutable::now(config('app.timezone'))->startOfMonth()->addMonth()->toDateString();
+        $this->basic_salary = $current !== null ? (string) $current->basic_salary : '';
+        $this->ot_rate_mode = $current?->ot_rate_mode instanceof OtRateMode
+            ? $current->ot_rate_mode->value
+            : OtRateMode::CALCULATED->value;
+        $this->ot_rate = $current?->ot_rate !== null ? (string) $current->ot_rate : '';
+        $this->attendance_tier_code = $current?->attendance_tier_code ?? '';
+        $this->change_reason = '';
+        $this->component_kind = ComponentKind::EARNING->value;
+        $this->component_code = '';
+        $this->component_amount = '';
+        $this->draftComponents = [];
+        $this->draftComponentChanges = [];
+        $this->editingOpenComponentId = null;
+        $this->editingOpenComponentName = '';
+        $this->hostelAvailable = (bool) $this->employment->hostel_available;
+        $this->foodBreakfast = (bool) $this->employment->food_breakfast;
+        $this->foodLunch = (bool) $this->employment->food_lunch;
+        $this->foodDinner = (bool) $this->employment->food_dinner;
+        $this->refreshFacilityPayRateAmounts();
+    }
+
+    public function updatedHostelAvailable(): void
+    {
+        $this->hostelPaidAmount = $this->hostelAvailable
+            ? $this->payRateDisplayAmount('HOSTEL')
+            : '';
+    }
+
+    public function updatedFoodBreakfast(): void
+    {
+        $this->breakfastAmount = $this->foodBreakfast
+            ? $this->payRateDisplayAmount('BREAKFAST')
+            : '';
+    }
+
+    public function updatedFoodLunch(): void
+    {
+        $this->lunchAmount = $this->foodLunch
+            ? $this->payRateDisplayAmount('LUNCH')
+            : '';
+    }
+
+    public function updatedFoodDinner(): void
+    {
+        $this->dinnerAmount = $this->foodDinner
+            ? $this->payRateDisplayAmount('DINNER')
+            : '';
+    }
+
+    /** Load an open component into Amount so it can be changed, then click +. */
+    public function startEditOpenComponent(int $componentId): void
+    {
+        $this->authorize('compensation.manage');
+        $this->formError = null;
+
+        $row = EmployeeComponent::query()
+            ->with('payComponent')
+            ->where('employment_id', $this->employment->id)
+            ->whereKey($componentId)
+            ->firstOrFail();
+
+        if ($row->effective_to !== null) {
+            $this->formError = 'Only an open component can be changed.';
+
+            return;
+        }
+
+        $this->editingOpenComponentId = $row->id;
+        $this->editingOpenComponentName = (string) ($row->payComponent?->name ?? 'Component');
+        $this->component_code = (string) ($row->payComponent?->code ?? '');
+        $this->component_kind = $row->payComponent?->kind instanceof ComponentKind
+            ? $row->payComponent->kind->value
+            : (string) ($row->payComponent?->kind ?? ComponentKind::EARNING->value);
+        $pending = collect($this->draftComponentChanges)
+            ->firstWhere('employee_component_id', $row->id);
+        $this->component_amount = $pending['amount'] ?? (string) $row->amount;
+    }
+
+    /** Queue an allowance/deduction line (or an edit of an open one) into the salary footer. */
+    public function addDraftComponent(): void
+    {
+        $this->authorize('compensation.manage');
+        $this->formError = null;
+
+        if ($this->editingOpenComponentId !== null) {
+            $this->validate([
+                'component_amount' => ['required', 'string'],
+            ]);
+
+            $row = EmployeeComponent::query()
+                ->with('payComponent')
+                ->where('employment_id', $this->employment->id)
+                ->whereKey($this->editingOpenComponentId)
+                ->firstOrFail();
+
+            $change = [
+                'employee_component_id' => $row->id,
+                'code' => (string) ($row->payComponent?->code ?? ''),
+                'name' => (string) ($row->payComponent?->name ?? 'Component'),
+                'amount' => trim($this->component_amount),
+            ];
+
+            $replaced = false;
+            foreach ($this->draftComponentChanges as $i => $existing) {
+                if ((int) $existing['employee_component_id'] === $row->id) {
+                    $this->draftComponentChanges[$i] = $change;
+                    $replaced = true;
+                    break;
+                }
+            }
+            if (! $replaced) {
+                $this->draftComponentChanges[] = $change;
+            }
+
+            $this->editingOpenComponentId = null;
+            $this->editingOpenComponentName = '';
+            $this->component_code = '';
+            $this->component_amount = '';
+            $this->component_kind = ComponentKind::EARNING->value;
+
+            return;
+        }
+
+        $this->validate([
+            'component_code' => ['required', 'string'],
+            'component_amount' => ['required', 'string'],
+        ]);
+
+        $component = PayComponent::query()
+            ->where('code', $this->component_code)
+            ->where('is_active', true)
+            ->first();
+
+        if ($component === null) {
+            $this->formError = 'Select a valid allowance or deduction.';
+
+            return;
+        }
+
+        foreach ($this->draftComponents as $draft) {
+            if ($draft['code'] === $component->code) {
+                $this->formError = $component->name.' is already in the list.';
+
+                return;
+            }
+        }
+
+        $this->draftComponents[] = [
+            'code' => $component->code,
+            'name' => $component->name,
+            'kind' => $component->kind instanceof ComponentKind
+                ? $component->kind->value
+                : (string) $component->kind,
+            'amount' => trim($this->component_amount),
+        ];
+
+        $this->component_code = '';
+        $this->component_amount = '';
+        $this->component_kind = ComponentKind::EARNING->value;
+    }
+
+    public function removeDraftComponent(int $index): void
+    {
+        $this->authorize('compensation.manage');
+        unset($this->draftComponents[$index]);
+        $this->draftComponents = array_values($this->draftComponents);
+    }
+
+    public function cancelEditOpenComponent(): void
+    {
+        $this->editingOpenComponentId = null;
+        $this->editingOpenComponentName = '';
+        $this->component_code = '';
+        $this->component_amount = '';
+        $this->component_kind = ComponentKind::EARNING->value;
+        $this->formError = null;
+    }
+
+    #[On('save-edit-form')]
+    public function saveFromEditForm(CompensationRequestService $requests, string $reason = '', string $effectiveDate = ''): void
+    {
+        if (! $this->profileSheet || ! auth()->user()?->can('compensation.manage')) {
+            return;
+        }
+
+        $this->formError = null;
+        $this->notice = null;
+
+        if (trim($effectiveDate) !== '') {
+            $this->from = trim($effectiveDate);
+        }
+        if (trim($reason) !== '') {
+            $this->change_reason = trim($reason);
+        }
+
+        if (! $this->saveFacilityFlags()) {
+            return;
+        }
+
+        $sent = false;
+
+        if ($this->basic_salary !== '') {
+            $this->validate([
+                'from' => ['required', 'date'],
+                'basic_salary' => ['required', 'string'],
+                'ot_rate_mode' => ['required', 'string'],
+                'ot_rate' => ['nullable', 'string'],
+                'attendance_tier_code' => ['nullable', 'string'],
+                'change_reason' => ['nullable', 'string'],
+            ]);
+
+            try {
+                $approval = $requests->request(
+                    auth()->user(),
+                    'SET_COMPENSATION',
+                    $this->employment,
+                    [
+                        'from' => $this->from,
+                        'basic_salary' => $this->basic_salary,
+                        'ot_rate_mode' => $this->ot_rate_mode,
+                        'ot_rate' => $this->ot_rate !== '' ? $this->ot_rate : null,
+                        'attendance_tier_code' => $this->attendance_tier_code !== '' ? $this->attendance_tier_code : null,
+                        'change_reason' => $this->change_reason !== '' ? $this->change_reason : 'Compensation update',
+                    ],
+                );
+                $sent = true;
+                if ($approval !== null) {
+                    $this->dispatch('edit-form-saved', message: 'Sent for approval.');
+                }
+            } catch (DomainException|AuthorizationException $e) {
+                $this->formError = $e->getMessage();
+                $this->dispatch('edit-form-error', message: $e->getMessage());
+
+                return;
+            }
+        }
+
+        $from = $this->from !== '' ? $this->from : now(config('app.timezone'))->toDateString();
+
+        foreach ($this->draftComponents as $draft) {
+            try {
+                $approval = $requests->request(
+                    auth()->user(),
+                    'ADD_COMPONENT',
+                    $this->employment,
+                    [
+                        'component_code' => $draft['code'],
+                        'amount' => $draft['amount'],
+                        'from' => $from,
+                        'to' => null,
+                        'note' => null,
+                    ],
+                );
+                $sent = true;
+                if ($approval !== null) {
+                    $this->dispatch('edit-form-saved', message: 'Sent for approval.');
+                }
+            } catch (DomainException|AuthorizationException $e) {
+                $this->formError = $e->getMessage();
+                $this->dispatch('edit-form-error', message: $e->getMessage());
+
+                return;
+            }
+        }
+
+        foreach ($this->draftComponentChanges as $change) {
+            try {
+                $approval = $requests->request(
+                    auth()->user(),
+                    'CHANGE_COMPONENT',
+                    $this->employment,
+                    [
+                        'employee_component_id' => $change['employee_component_id'],
+                        'amount' => $change['amount'],
+                        'from' => $from,
+                        'note' => null,
+                    ],
+                );
+                $sent = true;
+                if ($approval !== null) {
+                    $this->dispatch('edit-form-saved', message: 'Sent for approval.');
+                }
+            } catch (DomainException|AuthorizationException $e) {
+                $this->formError = $e->getMessage();
+                $this->dispatch('edit-form-error', message: $e->getMessage());
+
+                return;
+            }
+        }
+
+        if ($sent) {
+            $this->draftComponents = [];
+            $this->draftComponentChanges = [];
+            $this->notice = 'Sent for approval.';
+        }
     }
 
     public function openCompensation(CompensationService $compensation): void
@@ -282,7 +622,7 @@ class EmployeeCompensationPanel extends Component
             ->orderByDesc('effective_from')
             ->get();
 
-        return view('payroll::livewire.employee-compensation-panel', [
+        $viewData = [
             'current' => $current,
             'currentAttendanceLabel' => $this->attendanceTierDisplay(
                 $current?->attendance_tier_code,
@@ -303,10 +643,24 @@ class EmployeeCompensationPanel extends Component
             'deductionComponents' => $ofKind(ComponentKind::DEDUCTION),
             'attachableEarnings' => $toOptions($attachable->filter(fn (PayComponent $c) => $c->kind === ComponentKind::EARNING)),
             'attachableDeductions' => $toOptions($attachable->filter(fn (PayComponent $c) => $c->kind === ComponentKind::DEDUCTION)),
+            'attachableAll' => $toOptions($attachable),
             'tiers' => $this->attendanceTierOptions(),
             'modes' => OtRateMode::cases(),
             'canManage' => auth()->user()?->can('compensation.manage') ?? false,
-        ]);
+            'footerAttendanceLabel' => $this->attendanceTierDisplay(
+                $this->attendance_tier_code !== '' ? $this->attendance_tier_code : null,
+                $today,
+                $rules,
+            ),
+            'footerOtRate' => $this->footerOtRateAmount($compensation, $rules, $today),
+        ];
+
+        return view(
+            $this->profileSheet
+                ? 'payroll::livewire.employee-compensation-profile-sheet'
+                : 'payroll::livewire.employee-compensation-panel',
+            $viewData,
+        );
     }
 
     /** @return list<array{code: string, label: string}> */
@@ -346,6 +700,108 @@ class EmployeeCompensationPanel extends Component
         $this->ot_rate = '';
         $this->attendance_tier_code = '';
         $this->change_reason = '';
+    }
+
+    private function saveFacilityFlags(): bool
+    {
+        foreach ([
+            'HOSTEL' => [$this->hostelAvailable, 'hostelPaidAmount', 'No hostel pay rate is set for this company.'],
+            'BREAKFAST' => [$this->foodBreakfast, 'breakfastAmount', 'No breakfast pay rate is set for this company.'],
+            'LUNCH' => [$this->foodLunch, 'lunchAmount', 'No lunch pay rate is set for this company.'],
+            'DINNER' => [$this->foodDinner, 'dinnerAmount', 'No dinner pay rate is set for this company.'],
+        ] as $code => [$enabled, $amountProp, $message]) {
+            if ($enabled && trim($this->{$amountProp}) === '') {
+                $this->{$amountProp} = $this->payRateDisplayAmount($code);
+            }
+            if ($enabled && trim($this->{$amountProp}) === '') {
+                $this->formError = $message;
+                $this->dispatch('edit-form-error', message: $message);
+
+                return false;
+            }
+        }
+
+        $employment = $this->employment;
+        $changed = (bool) $employment->hostel_available !== $this->hostelAvailable
+            || (bool) $employment->food_breakfast !== $this->foodBreakfast
+            || (bool) $employment->food_lunch !== $this->foodLunch
+            || (bool) $employment->food_dinner !== $this->foodDinner;
+
+        if (! $changed) {
+            return true;
+        }
+
+        try {
+            $this->employment = app(EmploymentService::class)->updateEmploymentDetails($employment, [
+                'hostel_available' => $this->hostelAvailable,
+                'food_breakfast' => $this->foodBreakfast,
+                'food_lunch' => $this->foodLunch,
+                'food_dinner' => $this->foodDinner,
+            ]);
+            $this->dispatch('facility-flags-updated', [
+                'hostel_available' => $this->hostelAvailable,
+                'food_breakfast' => $this->foodBreakfast,
+                'food_lunch' => $this->foodLunch,
+                'food_dinner' => $this->foodDinner,
+            ]);
+        } catch (DomainException $e) {
+            $this->formError = $e->getMessage();
+            $this->dispatch('edit-form-error', message: $e->getMessage());
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function refreshFacilityPayRateAmounts(): void
+    {
+        $this->hostelPaidAmount = $this->hostelAvailable ? $this->payRateDisplayAmount('HOSTEL') : '';
+        $this->breakfastAmount = $this->foodBreakfast ? $this->payRateDisplayAmount('BREAKFAST') : '';
+        $this->lunchAmount = $this->foodLunch ? $this->payRateDisplayAmount('LUNCH') : '';
+        $this->dinnerAmount = $this->foodDinner ? $this->payRateDisplayAmount('DINNER') : '';
+    }
+
+    private function payRateDisplayAmount(string $componentCode): string
+    {
+        $on = $this->from !== ''
+            ? $this->from
+            : now(config('app.timezone'))->toDateString();
+        $rate = app(PayRateService::class)->currentFor(
+            (int) $this->employment->company_id,
+            $componentCode,
+            $on,
+        );
+        if ($rate === null) {
+            return '';
+        }
+
+        return number_format((float) $rate->amount, 2, '.', ',');
+    }
+
+    /** OT amount shown in the salary footer (FIXED = entered rate; CALCULATED = from basic). */
+    private function footerOtRateAmount(CompensationService $compensation, PayRuleService $rules, string $on): ?string
+    {
+        if ($this->ot_rate_mode === OtRateMode::FIXED->value) {
+            return $this->ot_rate !== '' ? $this->ot_rate : null;
+        }
+
+        if ($this->ot_rate_mode !== OtRateMode::CALCULATED->value || trim($this->basic_salary) === '') {
+            return null;
+        }
+
+        try {
+            $payRules = $rules->rulesFor($this->employment->company, $on);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $row = new EmployeeCompensation([
+            'basic_salary' => $this->basic_salary,
+            'ot_rate_mode' => OtRateMode::CALCULATED->value,
+        ]);
+
+        return $compensation->otRate($row, $payRules);
     }
 
     /** @param  array<string, mixed>  $data */

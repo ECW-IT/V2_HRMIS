@@ -25,6 +25,7 @@ use Modules\Payroll\Livewire\LoansIndex;
 use Modules\Payroll\Livewire\LoanTypesIndex;
 use Modules\Payroll\Livewire\PayComponentsIndex;
 use Modules\Payroll\Livewire\PayEntriesIndex;
+use Modules\Payroll\Livewire\PayRatesIndex;
 use Modules\Payroll\Livewire\PayrollReportsIndex;
 use Modules\Payroll\Livewire\PayRunShow;
 use Modules\Payroll\Livewire\PayRunsIndex;
@@ -90,6 +91,7 @@ class PayrollServiceProvider extends ModuleServiceProvider
         Livewire::component('payroll.pay-run-summary', PayRunSummary::class);
         Livewire::component('payroll.payroll-reports-index', PayrollReportsIndex::class);
         Livewire::component('payroll.compensation-index', CompensationIndex::class);
+        Livewire::component('payroll.pay-rates-index', PayRatesIndex::class);
         Livewire::component('payroll.current-earnings-index', CurrentEarningsIndex::class);
         Livewire::component('payroll.employee-compensation-panel', EmployeeCompensationPanel::class);
         Livewire::component('payroll.ytd-openings-index', YtdOpeningsIndex::class);

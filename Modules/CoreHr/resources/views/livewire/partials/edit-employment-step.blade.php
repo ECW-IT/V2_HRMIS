@@ -5,14 +5,20 @@
 
 <div class="space-y-3">
     <p class="rounded bg-blue-50 px-3 py-2 text-xs text-blue-800">
-        Employee number and hire date cannot be edited here. Save each section separately — only that section is sent for approval.
+        @if($unifiedApprovalSave)
+            Employee number and hire date cannot be edited. Change fields, then use Save for approval at the top.
+        @else
+            Employee number and hire date cannot be edited here. Save each section separately — only that section is sent for approval.
+        @endif
     </p>
 
     <div class="rounded border bg-white p-3">
         <div class="mb-2 flex items-center justify-between border-b pb-1.5">
             <h3 class="text-sm font-semibold text-gray-700">Employment</h3>
-            <button type="button" wire:click="saveEmploymentSection" wire:loading.attr="disabled" wire:target="saveEmploymentSection"
-                class="{{ $sectionSave }}">Save</button>
+            @unless($unifiedApprovalSave)
+                <button type="button" wire:click="saveEmploymentSection" wire:loading.attr="disabled" wire:target="saveEmploymentSection"
+                    class="{{ $sectionSave }}">Save</button>
+            @endunless
         </div>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div class="rounded border bg-gray-50 px-3 py-2 text-sm text-gray-700">
@@ -62,8 +68,10 @@
     <div class="rounded border bg-white p-3">
         <div class="mb-2 flex items-center justify-between border-b pb-1.5">
             <h3 class="text-sm font-semibold text-gray-700">Assignment</h3>
-            <button type="button" wire:click="saveAssignmentSection" wire:loading.attr="disabled" wire:target="saveAssignmentSection"
-                class="{{ $sectionSave }}">Save</button>
+            @unless($unifiedApprovalSave)
+                <button type="button" wire:click="saveAssignmentSection" wire:loading.attr="disabled" wire:target="saveAssignmentSection"
+                    class="{{ $sectionSave }}">Save</button>
+            @endunless
         </div>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
@@ -119,8 +127,10 @@
     <div class="rounded border bg-white p-3">
         <div class="mb-2 flex items-center justify-between border-b pb-1.5">
             <h3 class="text-sm font-semibold text-gray-700">Time profile</h3>
-            <button type="button" wire:click="saveTimeProfileSection" wire:loading.attr="disabled" wire:target="saveTimeProfileSection"
-                class="{{ $sectionSave }}">Save</button>
+            @unless($unifiedApprovalSave)
+                <button type="button" wire:click="saveTimeProfileSection" wire:loading.attr="disabled" wire:target="saveTimeProfileSection"
+                    class="{{ $sectionSave }}">Save</button>
+            @endunless
         </div>
         @if ($categoryTimeStatus !== '')
             <p class="mb-3 text-xs text-gray-600">{{ $categoryTimeStatus }}</p>
@@ -190,8 +200,10 @@
     <div class="rounded border bg-white p-3">
         <div class="mb-2 flex items-center justify-between border-b pb-1.5">
             <h3 class="text-sm font-semibold text-gray-700">EPF, confirmation, hostel and meals</h3>
-            <button type="button" wire:click="saveEmploymentDetailsSection" wire:loading.attr="disabled" wire:target="saveEmploymentDetailsSection"
-                class="{{ $sectionSave }}">Save</button>
+            @unless($unifiedApprovalSave)
+                <button type="button" wire:click="saveEmploymentDetailsSection" wire:loading.attr="disabled" wire:target="saveEmploymentDetailsSection"
+                    class="{{ $sectionSave }}">Save</button>
+            @endunless
         </div>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div class="flex items-end">
@@ -269,8 +281,10 @@
         <div class="rounded border bg-white p-3">
             <div class="mb-2 flex items-center justify-between border-b pb-1.5">
                 <h3 class="text-sm font-semibold text-gray-700">Fingerprint</h3>
-                <button type="button" wire:click="saveEnrolmentSection" wire:loading.attr="disabled" wire:target="saveEnrolmentSection"
-                    class="{{ $sectionSave }}">Save</button>
+                @unless($unifiedApprovalSave)
+                    <button type="button" wire:click="saveEnrolmentSection" wire:loading.attr="disabled" wire:target="saveEnrolmentSection"
+                        class="{{ $sectionSave }}">Save</button>
+                @endunless
             </div>
             <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div>
@@ -309,8 +323,10 @@
     <div class="rounded border bg-white p-3">
         <div class="mb-2 flex items-center justify-between border-b pb-1.5">
             <h3 class="text-sm font-semibold text-gray-700">Office / shop category</h3>
-            <button type="button" wire:click="saveStaffWorkCategorySection" wire:loading.attr="disabled" wire:target="saveStaffWorkCategorySection"
-                class="{{ $sectionSave }}">Save</button>
+            @unless($unifiedApprovalSave)
+                <button type="button" wire:click="saveStaffWorkCategorySection" wire:loading.attr="disabled" wire:target="saveStaffWorkCategorySection"
+                    class="{{ $sectionSave }}">Save</button>
+            @endunless
         </div>
         <div class="min-w-[14rem] max-w-md">
             <label class="mb-1 block text-xs font-medium text-gray-600">Category</label>
@@ -329,8 +345,10 @@
     <div class="rounded border bg-white p-3">
         <div class="mb-2 flex items-center justify-between border-b pb-1.5">
             <h3 class="text-sm font-semibold text-gray-700">Module flags</h3>
-            <button type="button" wire:click="saveModuleFlagsSection" wire:loading.attr="disabled" wire:target="saveModuleFlagsSection"
-                class="{{ $sectionSave }}">Save</button>
+            @unless($unifiedApprovalSave)
+                <button type="button" wire:click="saveModuleFlagsSection" wire:loading.attr="disabled" wire:target="saveModuleFlagsSection"
+                    class="{{ $sectionSave }}">Save</button>
+            @endunless
         </div>
         <div class="flex flex-wrap items-center gap-3">
             <label class="flex items-center gap-1.5 text-sm">

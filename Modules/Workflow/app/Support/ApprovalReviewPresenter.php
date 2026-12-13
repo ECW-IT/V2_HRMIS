@@ -20,9 +20,11 @@ use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Models\Location;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Models\StaffWorkCategory;
+use Modules\Payroll\Enums\OtRateMode;
 use Modules\Payroll\Models\EmployeeComponent;
 use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Models\PayRunLine;
+use Modules\Payroll\Services\CompensationService;
 use Modules\Workflow\Models\ApprovalRequest;
 
 final class ApprovalReviewPresenter
@@ -182,6 +184,12 @@ final class ApprovalReviewPresenter
                 self::OPERATIONS[$payload['operation']] ?? self::label($payload['operation']),
                 true,
             );
+        }
+
+        if (($payload['operation'] ?? null) === 'SET_COMPENSATION' && $subject instanceof Employment) {
+            array_push($rows, ...self::setCompensationDiffRows($subject, $payload));
+
+            return $rows;
         }
 
         foreach ($payload as $key => $value) {
@@ -1079,6 +1087,58 @@ final class ApprovalReviewPresenter
     private static function label(string $key): string
     {
         return ucfirst(strtolower(str_replace('_', ' ', $key)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return list<array{field: string, current: string, requested: string, changed: bool}>
+     */
+    private static function setCompensationDiffRows(Employment $employment, array $payload): array
+    {
+        $from = is_string($payload['from'] ?? null) ? $payload['from'] : null;
+        $current = $from !== null
+            ? app(CompensationService::class)->on($employment, $from)
+            : null;
+
+        $currentByKey = [
+            'from' => $current?->effective_from,
+            'basic_salary' => $current?->basic_salary,
+            'ot_rate_mode' => $current?->ot_rate_mode,
+            'ot_rate' => $current?->ot_rate,
+            'attendance_tier_code' => $current?->attendance_tier_code,
+            'change_reason' => $current?->change_reason,
+        ];
+
+        $rows = [];
+        foreach (['from', 'basic_salary', 'ot_rate_mode', 'ot_rate', 'attendance_tier_code', 'change_reason'] as $key) {
+            if (! array_key_exists($key, $payload)) {
+                continue;
+            }
+
+            $requested = $payload[$key];
+            if ($key === 'ot_rate_mode' && is_string($requested)) {
+                try {
+                    $requested = OtRateMode::from($requested);
+                } catch (\ValueError) {
+                    // keep raw string
+                }
+            }
+
+            $currentValue = self::display($currentByKey[$key] ?? null);
+            $requestedValue = self::display($requested);
+            if ($current !== null && $currentValue === $requestedValue) {
+                continue;
+            }
+
+            $rows[] = self::row(
+                self::FIELD_LABELS[$key] ?? self::label($key),
+                $currentValue,
+                $requestedValue,
+                $currentValue !== $requestedValue,
+            );
+        }
+
+        return $rows;
     }
 
     /** @return array{field: string, current: string, requested: string, changed: bool} */

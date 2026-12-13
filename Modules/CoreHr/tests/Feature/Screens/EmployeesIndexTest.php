@@ -137,7 +137,7 @@ class EmployeesIndexTest extends TestCase
             ->assertDontSeeHtml('openEdit');
     }
 
-    public function test_edit_opens_hire_style_modal_with_personal_step(): void
+    public function test_edit_opens_summary_style_modal_with_all_details(): void
     {
         $a = $this->company();
         $active = $this->hired(c: $a);
@@ -147,16 +147,26 @@ class EmployeesIndexTest extends TestCase
         Livewire::test(EmployeesIndex::class)
             ->call('openEdit', $active->id)
             ->assertSet('editingEmploymentId', $active->id)
-            ->assertSet('editStep', 1)
-            ->assertSee('Edit employee')
+            ->assertSee('Profile')
             ->assertSee('Personal details')
-            ->assertSee('Employment')
-            ->assertSee('Pay and bank')
+            ->assertSee('Employment details')
+            ->assertSee('Salary details')
             ->assertSee('Full name')
-            ->assertSee('NIC');
+            ->assertSee('NIC')
+            ->assertSeeHtml('wire:model.live.debounce.400ms="fullName"')
+            ->assertSeeHtml('wire:model.live.debounce.400ms="nic"')
+            ->assertSee('Update')
+            ->assertDontSee('Next section')
+            ->call('saveEditForm')
+            ->assertSet('showApprovalModal', true)
+            ->assertSee('Effective date')
+            ->assertSee('Reason')
+            ->set('approvalReason', 'Correction')
+            ->call('confirmSaveForApproval')
+            ->assertSet('showApprovalModal', false);
     }
 
-    public function test_edit_pay_step_shows_compensation_panel_when_permitted(): void
+    public function test_edit_modal_shows_compensation_panel_when_permitted(): void
     {
         $a = $this->company();
         $active = $this->paid('2026-01-01', $a);
@@ -165,14 +175,13 @@ class EmployeesIndexTest extends TestCase
 
         Livewire::test(EmployeesIndex::class)
             ->call('openEdit', $active->id)
-            ->call('setEditStep', 3)
-            ->assertSet('editStep', 3)
-            ->assertSee('Pay and bank')
-            ->assertSee('Save')
-            ->assertSee('Done');
+            ->assertSee('Salary details')
+            ->assertSee('Employment details')
+            ->assertSee('Update')
+            ->assertSee('Close');
     }
 
-    public function test_edit_pay_step_hides_compensation_without_permission_but_bank_still_works(): void
+    public function test_edit_modal_hides_compensation_without_permission_but_bank_still_works(): void
     {
         $a = $this->company();
         $active = $this->hired(c: $a);
@@ -187,11 +196,9 @@ class EmployeesIndexTest extends TestCase
 
         Livewire::test(EmployeesIndex::class)
             ->call('openEdit', $active->id)
-            ->call('setEditStep', 3)
-            ->assertSet('editStep', 3)
             ->assertSee('No permission to view compensation.')
-            ->assertSee('Save')
-            ->assertSee('Done');
+            ->assertSee('Update')
+            ->assertSee('Close');
     }
 
     public function test_status_filter_shows_exited(): void

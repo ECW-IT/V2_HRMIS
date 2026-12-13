@@ -677,5 +677,116 @@
         background-color: #f8fafc;
         z-index: 15;
     }
+
+    .emp-sheet { font-size: 0.8125rem; color: #111; }
+    .emp-sheet .sheet-section {
+        margin: 0 0 0.65rem;
+        border: 1px solid #c5d0dc;
+        overflow: hidden;
+        border-radius: 2px;
+    }
+    .emp-sheet .sheet-title {
+        background: #2A527A;
+        color: #fff;
+        font-weight: 700;
+        font-size: 0.75rem;
+        letter-spacing: 0.01em;
+        padding: 0.4rem 0.55rem;
+        margin: 0;
+    }
+    .emp-sheet table.sheet-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .emp-sheet table.sheet-grid td {
+        border: 1px solid #c5d0dc;
+        padding: 0.35rem 0.45rem;
+        vertical-align: top;
+        background: #fff;
+        word-break: break-word;
+    }
+    .emp-sheet table.sheet-grid tr:nth-child(even) td { background: #f3f6f9; }
+    .emp-sheet table.sheet-grid td.sheet-label {
+        width: 10%;
+        font-weight: 700;
+        color: #333;
+        background: #eef3f8;
+    }
+    .emp-sheet table.sheet-grid tr:nth-child(even) td.sheet-label { background: #e4ebf3; }
+    .emp-sheet table.sheet-grid td.sheet-value { width: 15%; color: #111; }
+    .emp-sheet table.sheet-list { width: 100%; border-collapse: collapse; }
+    .emp-sheet table.sheet-list th {
+        background: #2A527A;
+        color: #fff;
+        text-align: left;
+        padding: 0.4rem 0.5rem;
+        font-weight: 700;
+        font-size: 0.75rem;
+    }
+    .emp-sheet table.sheet-list td {
+        border: 1px solid #c5d0dc;
+        padding: 0.35rem 0.5rem;
+        background: #fff;
+    }
+    .emp-sheet table.sheet-list tr:nth-child(even) td { background: #f3f6f9; }
+
+    /* Edit employee — Profile sheet (navy bars, 3-col label|input) */
+    .emp-edit-form {
+        border: 1px solid #c5d0dc;
+    }
+    .profile-section {
+        overflow: hidden;
+        border: 1px solid #b8c4d4;
+        border-radius: 2px;
+        background: #fff;
+    }
+    .profile-section-title {
+        margin: 0;
+        padding: 0.45rem 0.65rem;
+        background: #2A527A;
+        color: #fff;
+        font-size: 0.8125rem;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+    }
+    .profile-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.55rem 0.75rem;
+        padding: 0.75rem;
+        background: #f3f6f9;
+    }
+    @media (min-width: 768px) {
+        .profile-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+    .profile-field {
+        display: grid;
+        grid-template-columns: 7.5rem minmax(0, 1fr);
+        align-items: center;
+        gap: 0.4rem;
+        min-width: 0;
+    }
+    .profile-field--span-2 {
+        grid-column: 1 / -1;
+    }
+    @media (min-width: 768px) {
+        .profile-field--span-2 {
+            grid-column: span 2 / span 2;
+        }
+    }
+    .profile-field-label {
+        margin: 0;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #334155;
+        line-height: 1.2;
+    }
+    .profile-field-control {
+        min-width: 0;
+    }
+    .profile-section table thead th {
+        background: #2A527A !important;
+        color: #fff !important;
+        border-color: #1e3a5f;
+    }
 }
      

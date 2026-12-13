@@ -15,6 +15,7 @@ use Modules\Payroll\Livewire\LoansIndex;
 use Modules\Payroll\Livewire\LoanTypesIndex;
 use Modules\Payroll\Livewire\PayComponentsIndex;
 use Modules\Payroll\Livewire\PayEntriesIndex;
+use Modules\Payroll\Livewire\PayRatesIndex;
 use Modules\Payroll\Livewire\PayRunShow;
 use Modules\Payroll\Livewire\PayRunsIndex;
 use Modules\Payroll\Livewire\PayRunSummary;
@@ -61,6 +62,10 @@ Route::middleware(['auth', 'password.changed', 'can:pay-entry.manage'])
 Route::middleware(['auth', 'password.changed', 'can:compensation.view'])
     ->get('/payroll/compensation', CompensationIndex::class)
     ->name('payroll.compensation');
+
+Route::middleware(['auth', 'password.changed', 'can:compensation.view'])
+    ->get('/payroll/pay-rates', PayRatesIndex::class)
+    ->name('payroll.pay-rates');
 
 Route::middleware(['auth', 'password.changed', 'can:payroll.config'])
     ->get('/payroll/ytd-openings', YtdOpeningsIndex::class)

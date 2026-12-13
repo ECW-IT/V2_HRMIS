@@ -48,6 +48,8 @@ final class PayrollNav
                 ? self::child('Pay entries', 'payroll.pay-entries', 'pay-entries', $active) : null,
             NavPermissionCatalog::allows('nav.payroll.compensation')
                 ? self::child('Compensation', 'payroll.compensation', 'compensation', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.pay-rates')
+                ? self::child('Pay rates', 'payroll.pay-rates', 'pay-rates', $active) : null,
             NavPermissionCatalog::allows('nav.payroll.current-earnings')
                 ? self::child('Current earnings', 'payroll.current-earnings', 'current-earnings', $active) : null,
             NavPermissionCatalog::allows('nav.payroll.ytd-openings')
