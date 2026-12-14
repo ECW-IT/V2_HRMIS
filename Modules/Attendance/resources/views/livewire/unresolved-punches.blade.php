@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-6xl px-6 py-8">
+<div class="w-full px-4 py-4">
     <div class="mb-4">
         <h1 class="text-lg font-semibold text-slate-800">Unresolved punches</h1>
         <p class="text-sm text-slate-500">Device user IDs with punches that are not linked to an employee.</p>

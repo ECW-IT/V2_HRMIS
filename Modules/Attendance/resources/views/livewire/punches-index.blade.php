@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-6xl px-6 py-8">
+<div class="w-full px-4 py-4">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Punches</h1>
@@ -34,7 +34,7 @@
             </select>
         </label>
         <label class="text-xs text-slate-500">Search
-            <input type="search" wire:model.live.debounce.300ms="search" placeholder="Employee, name, or device user ID" class="mt-1 block w-64 rounded border px-3 py-1.5 text-sm">
+            <input type="search" wire:model.live.debounce.300ms="search" placeholder="Employee, calling name, or device user ID" class="mt-1 block w-64 rounded border px-3 py-1.5 text-sm">
         </label>
     </div>
 
@@ -43,7 +43,7 @@
             <thead class="erp-thead text-xs uppercase">
                 <tr>
                     <th class="px-3 py-2">Employee no.</th>
-                    <th class="px-3 py-2">Name</th>
+                    <th class="px-3 py-2">Calling name</th>
                     <th class="px-3 py-2">Device user ID</th>
                     <th class="px-3 py-2">Date</th>
                     <th class="px-3 py-2">Time</th>
@@ -58,7 +58,7 @@
                 @forelse ($punches as $punch)
                     <tr class="border-t" wire:key="punch-{{ $punch->id }}">
                         <td class="px-3 py-2">{{ $punch->employment?->employee_no }}</td>
-                        <td class="px-3 py-2">{{ $punch->employment?->person?->name_with_initials }}</td>
+                        <td class="px-3 py-2">{{ $punch->employment?->person?->displayCallingName() }}</td>
                         <td class="px-3 py-2 font-medium">{{ $punch->device_user_id }}</td>
                         <td class="px-3 py-2">{{ $punch->punched_at->format('Y-m-d') }}</td>
                         <td class="px-3 py-2">{{ $punch->punched_at->format('H:i:s') }}</td>

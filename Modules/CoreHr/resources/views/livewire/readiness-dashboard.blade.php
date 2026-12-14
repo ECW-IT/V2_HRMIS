@@ -83,9 +83,7 @@
                     <button type="button" wire:click="export" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
                         Export Excel
                     </button>
-                    <button type="button" wire:click="clearSelection" class="rounded border px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50">
-                        Close
-                    </button>
+                    <x-action-icon-button variant="close" wire:click="clearSelection" />
                 </div>
             </div>
             <table class="table-compact min-w-full text-left">

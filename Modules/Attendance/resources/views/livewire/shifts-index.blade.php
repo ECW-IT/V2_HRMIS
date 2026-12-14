@@ -137,7 +137,7 @@
             <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-4 shadow-xl">
                 <div class="flex items-center justify-between gap-3">
                     <h2 class="text-base font-semibold text-slate-800">{{ $roster['code'] }} — Employees now</h2>
-                    <button type="button" wire:click="closeRoster" class="rounded border px-3 py-1.5 text-sm">Close</button>
+                    <x-action-icon-button variant="close" wire:click="closeRoster" />
                 </div>
                 @if ($roster['employees'] === [])
                     <p class="mt-4 text-sm text-slate-500">No employees on this shift.</p>
@@ -147,7 +147,7 @@
                             <thead class="erp-thead text-xs uppercase">
                                 <tr>
                                     <th class="px-3 py-2">Employee no</th>
-                                    <th class="px-3 py-2">Name</th>
+                                    <th class="px-3 py-2">Calling name</th>
                                     <th class="px-3 py-2">Assigned unit</th>
                                 </tr>
                             </thead>

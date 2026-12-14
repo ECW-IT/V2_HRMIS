@@ -176,7 +176,7 @@ class PeriodSummary extends Component
             $category = EmployeeCategory::query()->find($values['employee_category_id']);
             $cells = [
                 (string) $employment->employee_no,
-                (string) $employment->person?->name_with_initials,
+                (string) ($employment->person?->displayCallingName() ?? ''),
                 (string) ($category?->name ?? ''),
                 (string) $values['mode'],
                 (string) $values['employed'],

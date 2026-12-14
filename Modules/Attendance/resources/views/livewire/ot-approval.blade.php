@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-[1280px] space-y-4 px-6 py-4">
+<div class="w-full space-y-4 px-4 py-4">
     <div class="flex flex-wrap items-end justify-between gap-3">
         <h1 class="text-lg font-semibold text-gray-800">OT approval</h1>
         <div class="flex flex-wrap gap-3">
@@ -43,7 +43,7 @@
                         <input type="checkbox" aria-label="Select all" wire:click="toggleAll" @checked($allSelected) @disabled($rows->isEmpty()) />
                     </th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Employee no.</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Name</th>
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Calling name</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Date</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Computed minutes</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Approved minutes</th>
@@ -55,7 +55,7 @@
                     <tr class="hover:bg-gray-50" wire:key="ot-{{ $row->id }}">
                         <td class="px-3 py-1.5"><input type="checkbox" wire:model="selected" value="{{ $row->id }}" /></td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row->employment?->employee_no }}</td>
-                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row->employment?->person?->name_with_initials }}</td>
+                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row->employment?->person?->displayCallingName() }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row->work_date->toDateString() }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ (int) $row->ot_morning_minutes + (int) $row->ot_evening_minutes }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row->ot_approved_minutes === null ? '' : $row->ot_approved_minutes }}</td>

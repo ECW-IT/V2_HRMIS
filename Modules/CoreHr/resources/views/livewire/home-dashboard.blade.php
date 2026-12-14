@@ -140,9 +140,7 @@
                 <div class="flex max-h-[90vh] w-full max-w-lg flex-col rounded-lg bg-white p-4 shadow-xl">
                     <div class="flex items-center justify-between gap-3">
                         <h2 class="text-base font-semibold text-slate-800">{{ $absentModalTitle }}</h2>
-                        <button type="button" wire:click="closeAbsentModal" class="rounded border px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
-                            Close
-                        </button>
+                        <x-action-icon-button variant="close" wire:click="closeAbsentModal" />
                     </div>
                     <div class="mt-3 overflow-y-auto">
                         <table class="min-w-full text-left text-sm">

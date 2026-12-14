@@ -61,7 +61,7 @@ final class IndividualAttendanceSummaryService
             $cursor->addDay();
         }
 
-        $name = (string) ($employment->person?->name_with_initials ?? '');
+        $name = (string) ($employment->person?->displayCallingName() ?? '');
         $title = 'Attendance summary — '.$employment->employee_no.' '.$name.' ('.$from.' to '.$to.')';
 
         $rows[] = [

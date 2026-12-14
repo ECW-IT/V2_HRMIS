@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-6xl px-6 py-8">
+<div class="w-full px-4 py-4">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Devices</h1>
@@ -16,7 +16,7 @@
             <div class="mt-2 flex flex-wrap items-center gap-2">
                 <code class="rounded bg-white px-2 py-1 text-sm">{{ $newToken }}</code>
                 <button type="button" x-data x-on:click="navigator.clipboard.writeText(@js($newToken))" class="rounded border px-2 py-1 text-sm">Copy</button>
-                <button type="button" wire:click="dismissToken" class="rounded border px-2 py-1 text-sm">Close</button>
+                <x-action-icon-button variant="close" wire:click="dismissToken" />
             </div>
         </div>
     @endif

@@ -137,7 +137,7 @@
             <div class="w-full max-w-2xl rounded bg-white p-4 shadow-lg">
                 <div class="mb-3 flex items-center justify-between">
                     <h3 class="text-sm font-semibold text-gray-800">Upload pay entries</h3>
-                    <button type="button" wire:click="closeUpload" class="text-sm text-gray-500 hover:text-gray-800">Close</button>
+                    <x-action-icon-button variant="close" wire:click="closeUpload" />
                 </div>
                 {{-- <p class="mb-3 text-xs text-gray-600">
                     Use the template columns Emp no, Name and Amount. Emp no is required and used to match employees.

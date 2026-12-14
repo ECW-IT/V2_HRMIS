@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-6xl px-6 py-8">
+<div class="w-full px-4 py-4">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Timecards</h1>
@@ -23,7 +23,7 @@
             <input type="date" wire:model.live="to" class="mt-1 block rounded border px-3 py-1.5 text-sm">
         </label>
         <label class="text-xs text-slate-500">Search
-            <input type="search" wire:model.live.debounce.300ms="search" placeholder="Employee number or name" class="mt-1 block w-64 rounded border px-3 py-1.5 text-sm">
+            <input type="search" wire:model.live.debounce.300ms="search" placeholder="Employee number or calling name" class="mt-1 block w-64 rounded border px-3 py-1.5 text-sm">
         </label>
     </div>
 
@@ -35,7 +35,7 @@
                     <th class="px-3 py-2">Name</th>
                     <th class="px-3 py-2">Date</th>
                     <th class="px-3 py-2">Day</th>
-                    <th class="px-3 py-2">Value</th>
+                    
                     <th class="px-3 py-2">In</th>
                     <th class="px-3 py-2">Out</th>
                     <th class="px-3 py-2">Exception</th>
@@ -48,10 +48,10 @@
                 @forelse ($timecards as $card)
                     <tr class="border-t" wire:key="timecard-{{ $card->id }}">
                         <td class="px-3 py-2">{{ $card->employment?->employee_no }}</td>
-                        <td class="px-3 py-2">{{ $card->employment?->person?->name_with_initials }}</td>
+                        <td class="px-3 py-2">{{ $card->employment?->person?->displayCallingName() }}</td>
                         <td class="px-3 py-2">{{ $card->work_date->format('Y-m-d') }}</td>
                         <td class="px-3 py-2">{{ $card->day_type->value }}</td>
-                        <td class="px-3 py-2">{{ $card->day_value }}</td>
+                        {{-- <td class="px-3 py-2">{{ $card->day_value }}</td> --}}
                         <td class="px-3 py-2">{{ $card->first_in?->timezone(config('app.timezone'))->format('H:i:s') }}</td>
                         <td class="px-3 py-2">{{ $card->last_out?->timezone(config('app.timezone'))->format('H:i:s') }}</td>
                         <td class="px-3 py-2">{{ $card->exception?->value }}</td>

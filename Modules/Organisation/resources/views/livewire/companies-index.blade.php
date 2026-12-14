@@ -18,7 +18,7 @@
     @error('deactivate')
         <div class="mb-3 flex items-start justify-between gap-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             <p class="min-w-0">{{ $message }}</p>
-            <button type="button" wire:click="dismissError('deactivate')" class="shrink-0 text-red-500 hover:text-red-700" aria-label="Close">×</button>
+            <x-action-icon-button variant="close" wire:click="dismissError('deactivate')" />
         </div>
     @enderror
 

@@ -146,7 +146,7 @@ class Exceptions extends Component
                 'kind' => 'profile',
                 'employment_id' => $employment->id,
                 'employee_no' => $employment->employee_no,
-                'name' => $employment->person?->name_with_initials,
+                'name' => $employment->person?->displayCallingName(),
                 'href' => route('employees.show', $employment).'?tab=time',
             ]);
         }
@@ -177,7 +177,7 @@ class Exceptions extends Component
                 'id' => $card->id,
                 'employment_id' => $card->employment_id,
                 'employee_no' => $card->employment?->employee_no,
-                'name' => $card->employment?->person?->name_with_initials,
+                'name' => $card->employment?->person?->displayCallingName(),
                 'date' => $card->work_date->toDateString(),
                 'first_in' => $card->first_in?->timezone(config('app.timezone'))->format('H:i') ?? '',
             ]);

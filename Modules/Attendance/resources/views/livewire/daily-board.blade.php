@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-[1280px] space-y-4 px-6 py-4">
+<div class="w-full space-y-4 px-4 py-4">
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-gray-800">Daily board</h1>
@@ -96,7 +96,7 @@
             <thead class="erp-thead border-b">
                 <tr>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Employee no.</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Name</th>
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Calling name</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Org unit</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Shift</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Status</th>

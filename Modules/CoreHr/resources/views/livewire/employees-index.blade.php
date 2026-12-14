@@ -135,7 +135,7 @@
             <div class="w-full max-w-lg rounded bg-white p-4 shadow-lg">
                 <div class="mb-3 flex items-center justify-between">
                     <h3 class="text-sm font-semibold text-gray-800">Upload employee hires</h3>
-                    <button type="button" wire:click="closeHireUpload" class="text-sm text-gray-500 hover:text-gray-800">Close</button>
+                    <x-action-icon-button variant="close" wire:click="closeHireUpload" />
                 </div>
                 <p class="mb-3 text-xs text-gray-600">
                     Use the hire template. Company comes from the header selector. Employee numbers are issued on save.
@@ -180,7 +180,7 @@
             <div class="w-full max-w-lg rounded bg-white p-4 shadow-lg">
                 <div class="mb-3 flex items-center justify-between">
                     <h3 class="text-sm font-semibold text-gray-800">Upload fingerprint IDs</h3>
-                    <button type="button" wire:click="closeFingerprintUpload" class="text-sm text-gray-500 hover:text-gray-800">Close</button>
+                    <x-action-icon-button variant="close" wire:click="closeFingerprintUpload" />
                 </div>
                 <p class="mb-3 text-xs text-gray-600">
                     Use the fingerprint template. Company comes from the header selector.
@@ -226,7 +226,7 @@
             <div class="w-full max-w-lg rounded bg-white p-4 shadow-lg">
                 <div class="mb-3 flex items-center justify-between">
                     <h3 class="text-sm font-semibold text-gray-800">Upload payroll components</h3>
-                    <button type="button" wire:click="closePayrollUpload" class="text-sm text-gray-500 hover:text-gray-800">Close</button>
+                    <x-action-icon-button variant="close" wire:click="closePayrollUpload" />
                 </div>
                 <p class="mb-3 text-xs text-gray-600">
                     Use the payroll template. First column is Emp no; other columns are component amounts.

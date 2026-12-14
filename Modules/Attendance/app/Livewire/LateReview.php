@@ -26,6 +26,8 @@ class LateReview extends Component
 
     public ?int $activeId = null;
 
+    public ?int $expandedEmploymentId = null;
+
     public string $error = '';
 
     public string $notice = '';
@@ -41,10 +43,44 @@ class LateReview extends Component
             ->value('id');
     }
 
+    public function updatedPeriodId(): void
+    {
+        $this->closeDetails();
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->closeDetails();
+    }
+
+    public function openDetails(int $employmentId): void
+    {
+        $this->authorize('timecard.view');
+        $this->expandedEmploymentId = $employmentId;
+        $this->activeId = null;
+        $this->reason = '';
+        $this->error = '';
+    }
+
+    public function closeDetails(): void
+    {
+        $this->expandedEmploymentId = null;
+        $this->activeId = null;
+        $this->reason = '';
+        $this->error = '';
+    }
+
     public function openWaive(int $timecardId): void
     {
         $this->authorize('late.waive');
         $this->activeId = $timecardId;
+        $this->reason = '';
+        $this->error = '';
+    }
+
+    public function closeWaive(): void
+    {
+        $this->activeId = null;
         $this->reason = '';
         $this->error = '';
     }
@@ -70,6 +106,10 @@ class LateReview extends Component
 
         return view('attendance::livewire.late-review', [
             'periods' => PayPeriod::query()->orderByDesc('year')->orderByDesc('month')->get(),
+            'period' => $period,
+            'periodLabel' => $period === null
+                ? ''
+                : sprintf('%04d-%02d', $period->year, $period->month),
             'groups' => $period === null ? [] : $this->groups($period),
         ])->layout('components.layouts.module', [
             'moduleName' => 'Time',
@@ -95,7 +135,9 @@ class LateReview extends Component
             $like = '%'.addcslashes($term, '%_\\').'%';
             $cards->whereHas('employment', function (Builder $employment) use ($like): void {
                 $employment->where('employee_no', 'like', $like)
-                    ->orWhereHas('person', fn (Builder $person) => $person->where('name_with_initials', 'like', $like));
+                    ->orWhereHas('person', fn (Builder $person) => $person
+                        ->where('calling_name', 'like', $like)
+                        ->orWhere('name_with_initials', 'like', $like));
             });
         }
 
@@ -122,8 +164,12 @@ class LateReview extends Component
 
             $groups[] = [
                 'employment' => $employment,
-                'name' => (string) $employment->person?->name_with_initials,
+                'employment_id' => (int) $employment->id,
+                'name' => (string) ($employment->person?->displayCallingName() ?? ''),
                 'employee_no' => (string) $employment->employee_no,
+                'late_count' => (int) $rows->sum(
+                    fn ($row): int => (int) $row->late_in_minutes + (int) $row->early_out_minutes
+                ),
                 'chargeable' => $chargeable,
                 'rows' => $rows,
             ];

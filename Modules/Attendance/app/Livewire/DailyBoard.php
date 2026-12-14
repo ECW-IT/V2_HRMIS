@@ -232,7 +232,7 @@ class DailyBoard extends Component
             $rows[] = [
                 'id' => (string) $employment->id,
                 'employee_no' => (string) $employment->employee_no,
-                'name' => (string) $employment->person?->name_with_initials,
+                'name' => (string) ($employment->person?->displayCallingName() ?? ''),
                 'org_unit' => (string) ($assignment?->orgUnit?->name ?? ''),
                 'shift' => (string) ($profile?->shift?->code ?? ''),
                 'status' => $status,

@@ -60,6 +60,14 @@ class Person extends Model
         ];
     }
 
+    /** Prefer calling name; fall back to name with initials when empty. */
+    public function displayCallingName(): string
+    {
+        $calling = trim((string) ($this->calling_name ?? ''));
+
+        return $calling !== '' ? $calling : trim((string) ($this->name_with_initials ?? ''));
+    }
+
     public function contacts(): HasMany
     {
         return $this->hasMany(PersonContact::class);

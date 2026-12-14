@@ -226,8 +226,8 @@ class ShiftsIndex extends Component
             ->get()
             ->map(function (EmploymentTimeProfile $profile): array {
                 $employment = $profile->employment;
-                $callingName = trim((string) ($employment->person?->calling_name ?? ''));
                 $unitName = trim((string) ($employment->assignments->first()?->orgUnit?->name ?? ''));
+                $callingName = (string) ($employment->person?->displayCallingName() ?? '');
 
                 return [
                     'employee_no' => (string) $employment->employee_no,

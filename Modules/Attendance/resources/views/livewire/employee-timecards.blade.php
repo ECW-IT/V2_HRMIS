@@ -1,9 +1,9 @@
-<div class="space-y-4">
+<div @class(['space-y-4', 'w-full px-4 py-4' => ! ($embedded ?? false)])>
     <div class="rounded bg-white shadow">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
             <div>
                 <h3 class="text-sm font-semibold text-gray-700">Timecard</h3>
-                <p class="text-xs text-gray-500">{{ $employment->employee_no }} · {{ $employment->person?->name_with_initials }}</p>
+                <p class="text-xs text-gray-500">{{ $employment->employee_no }} · {{ $employment->person?->displayCallingName() }}</p>
             </div>
             <div class="flex items-center gap-2">
                 @if($closedLabel)

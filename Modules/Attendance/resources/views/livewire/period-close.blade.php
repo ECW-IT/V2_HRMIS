@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-[960px] space-y-4 px-6 py-4">
+<div class="w-full space-y-4 px-4 py-4">
     <div class="flex flex-wrap items-end justify-between gap-3">
         <h1 class="text-lg font-semibold text-gray-800">Period close</h1>
         <label class="text-xs text-gray-600">Period

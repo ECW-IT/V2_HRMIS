@@ -253,7 +253,7 @@
                 @endif
 
                 <div class="mt-4 flex justify-end">
-                    <button type="button" wire:click="closeNowEarning" class="rounded border px-3 py-1.5 text-sm">Close</button>
+                    <x-action-icon-button variant="close" wire:click="closeNowEarning" />
                 </div>
             </div>
         </div>

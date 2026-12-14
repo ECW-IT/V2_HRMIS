@@ -42,7 +42,7 @@ final class CorrectionReportService
                 $rows[] = [
                     $row->work_date->toDateString(),
                     $row->employment?->employee_no ?? '',
-                    (string) ($row->employment?->person?->name_with_initials ?? ''),
+                    (string) ($row->employment?->person?->displayCallingName() ?? ''),
                     'Adjustment · '.$row->type->value,
                     trim(($row->status->value).($row->reason !== '' ? ' — '.$row->reason : '')),
                     $actor,
@@ -64,7 +64,7 @@ final class CorrectionReportService
                 $rows[] = [
                     $log->work_date->toDateString(),
                     $log->employment?->employee_no ?? '',
-                    (string) ($log->employment?->person?->name_with_initials ?? ''),
+                    (string) ($log->employment?->person?->displayCallingName() ?? ''),
                     'Decision · '.$kind,
                     trim(($log->reason ?? '').' ('.$log->old_value.' → '.$log->new_value.')'),
                     $log->user?->name,
@@ -87,7 +87,7 @@ final class CorrectionReportService
                 $rows[] = [
                     $period?->start_date?->toDateString() ?? $from,
                     $override->employment?->employee_no ?? '',
-                    (string) ($override->employment?->person?->name_with_initials ?? ''),
+                    (string) ($override->employment?->person?->displayCallingName() ?? ''),
                     'Override · '.$override->field->value,
                     trim($override->reason.' (value '.$override->value.')'),
                     $override->setBy?->name,

@@ -150,10 +150,7 @@ final class DailyAttendanceReportService
                 continue;
             }
 
-            $calling = trim((string) ($employment->person?->calling_name ?? ''));
-            $displayName = $calling !== ''
-                ? $calling
-                : (string) ($employment->person?->name_with_initials ?? '');
+            $displayName = (string) ($employment->person?->displayCallingName() ?? '');
 
             $buckets[$groupKey]['employees'][] = [
                 'employment_id' => $employmentId,
@@ -344,10 +341,7 @@ final class DailyAttendanceReportService
                 continue;
             }
 
-            $calling = trim((string) ($employment->person?->calling_name ?? ''));
-            $displayName = $calling !== ''
-                ? $calling
-                : (string) ($employment->person?->name_with_initials ?? '');
+            $displayName = (string) ($employment->person?->displayCallingName() ?? '');
 
             if ($isToday) {
                 $firstIn = $this->clock($counts->first_at ?? null);
@@ -566,10 +560,7 @@ final class DailyAttendanceReportService
                 continue;
             }
 
-            $calling = trim((string) ($employment->person?->calling_name ?? ''));
-            $displayName = $calling !== ''
-                ? $calling
-                : (string) ($employment->person?->name_with_initials ?? '');
+            $displayName = (string) ($employment->person?->displayCallingName() ?? '');
 
             $buckets[$groupKey]['employees'][] = [
                 'employee_no' => (string) $employment->employee_no,

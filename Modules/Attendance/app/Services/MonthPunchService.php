@@ -265,7 +265,7 @@ final class MonthPunchService
         return [
             'employment_id' => $employment->id,
             'employee_no' => (string) $employment->employee_no,
-            'name' => (string) ($employment->person?->name_with_initials ?? ''),
+            'name' => (string) ($employment->person?->displayCallingName() ?? ''),
             'enrolment_missing' => $this->placement($employment, $start) === null,
             'days' => $days,
         ];

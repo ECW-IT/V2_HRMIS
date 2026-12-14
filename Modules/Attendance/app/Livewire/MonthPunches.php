@@ -57,13 +57,13 @@ class MonthPunches extends Component
 
         return view('attendance::livewire.month-punches', [
             'employeeOptions' => Employment::query()
-                ->with('person:id,name_with_initials')
+                ->with('person:id,calling_name,name_with_initials')
                 ->where('status', EmploymentStatus::ACTIVE)
                 ->orderBy('employee_no')
                 ->get(['id', 'person_id', 'employee_no'])
                 ->map(fn (Employment $employee) => [
                     'id' => $employee->employee_no,
-                    'label' => $employee->employee_no.' — '.($employee->person?->name_with_initials ?? ''),
+                    'label' => $employee->employee_no.' — '.($employee->person?->displayCallingName() ?? ''),
                 ])
                 ->all(),
             'departments' => OrgUnit::query()

@@ -40,7 +40,20 @@ class LateReviewTest extends TestCase
         $this->work($employment, $days);
         $this->loginAs('hr-manager', $company);
 
-        Livewire::test(LateReview::class)->assertSee('Chargeable late minutes: 39');
+        $lateMinutes = (int) Timecard::query()
+            ->where('employment_id', $employment->id)
+            ->get()
+            ->sum(fn (Timecard $card): int => (int) $card->late_in_minutes + (int) $card->early_out_minutes);
+
+        Livewire::test(LateReview::class)
+            ->assertSee($employment->employee_no)
+            ->assertSee('Late minutes')
+            ->assertSee((string) $lateMinutes)
+            ->assertSee('39')
+            ->call('openDetails', $employment->id)
+            ->assertSee('Late details')
+            ->assertSee('Chargeable late minutes: 39')
+            ->assertSee('Morning late');
     }
 
     public function test_waive_updates_the_row(): void
@@ -56,6 +69,7 @@ class LateReviewTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(LateReview::class)
+            ->call('openDetails', $employment->id)
             ->call('openWaive', $card->id)
             ->set('reason', 'Traffic holdup')
             ->call('saveWaive')

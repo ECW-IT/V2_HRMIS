@@ -187,7 +187,7 @@
                 </div>
 
                 <div class="mt-4 flex justify-end">
-                    <button type="button" wire:click="closeSyncForm" class="rounded border px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">Close</button>
+                    <x-action-icon-button variant="close" wire:click="closeSyncForm" />
                 </div>
             </div>
         </div>

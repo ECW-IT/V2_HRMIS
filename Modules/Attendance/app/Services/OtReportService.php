@@ -60,7 +60,7 @@ final class OtReportService
             $assignment = $card->employment?->assignmentOn($card->work_date->toDateString());
             $rows[] = [
                 $card->employment?->employee_no ?? '',
-                (string) ($card->employment?->person?->name_with_initials ?? ''),
+                (string) ($card->employment?->person?->displayCallingName() ?? ''),
                 (string) ($assignment?->orgUnit?->name ?? ''),
                 $card->work_date->toDateString(),
                 $this->hours($morning),

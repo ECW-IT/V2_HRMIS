@@ -110,7 +110,9 @@ class PunchesIndex extends Component
 
                 $byEmployee = function (Builder $employment) use ($like): void {
                     $employment->where('employee_no', 'like', $like)
-                        ->orWhereHas('person', fn (Builder $person) => $person->where('name_with_initials', 'like', $like));
+                        ->orWhereHas('person', fn (Builder $person) => $person
+                            ->where('calling_name', 'like', $like)
+                            ->orWhere('name_with_initials', 'like', $like));
                 };
 
                 if ($matchedId) {

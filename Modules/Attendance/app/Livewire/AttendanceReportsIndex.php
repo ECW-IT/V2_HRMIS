@@ -175,7 +175,7 @@ class AttendanceReportsIndex extends Component
                 ->orderBy('employee_no')
                 ->get()
                 ->mapWithKeys(fn (Employment $e) => [
-                    $e->id => $e->employee_no.' — '.$e->person->name_with_initials,
+                    $e->id => $e->employee_no.' — '.$e->person->displayCallingName(),
                 ]);
 
         return view('attendance::livewire.attendance-reports-index', [

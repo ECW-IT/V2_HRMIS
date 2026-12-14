@@ -174,7 +174,7 @@
                 </div>
 
                 <div class="mt-4 flex justify-end gap-2">
-                    <button type="button" wire:click="close" class="rounded border px-3 py-1.5 text-sm">Close</button>
+                    <x-action-icon-button variant="close" wire:click="close" />
                     <button type="button" wire:click="reject" class="rounded border border-red-300 px-3 py-1.5 text-sm text-red-700">Reject</button>
                     <button type="button" wire:click="approve" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Approve</button>
                 </div>

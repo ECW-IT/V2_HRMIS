@@ -96,7 +96,7 @@
                                 <td class="px-3 py-2">
                                     <input type="checkbox" wire:click="toggle({{ $employee->id }})" @checked(in_array($employee->id, $selected, true))>
                                 </td>
-                                <td class="px-3 py-2">{{ $employee->employee_no }} · {{ $employee->person->name_with_initials }}</td>
+                                <td class="px-3 py-2">{{ $employee->employee_no }} · {{ $employee->person->displayCallingName() }}</td>
                                 <td class="px-3 py-2">{{ ($currentShift)($employee)?->code ?? '—' }}</td>
                                 <td class="px-3 py-2 text-slate-600">{{ $results[$employee->id] ?? '' }}</td>
                             </tr>
