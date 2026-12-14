@@ -27,7 +27,8 @@ final class PersonPhotoController
 
         return Storage::disk('private')->response($path, basename($path), [
             'Content-Type' => $mime,
-            'Cache-Control' => 'private, no-cache',
+            // Browser may reuse the list thumbnail; ?v=photo_path busts cache on replace.
+            'Cache-Control' => 'private, max-age=86400',
         ]);
     }
 }

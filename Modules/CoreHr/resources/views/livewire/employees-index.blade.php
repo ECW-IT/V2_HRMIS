@@ -1,4 +1,22 @@
-<div class="w-full px-4 py-4">
+<div
+    class="w-full px-4 py-4"
+    x-data="{
+        photoOpen: false,
+        photoSrc: '',
+        photoAlt: '',
+        openPhoto(src, alt) {
+            this.photoSrc = src || '';
+            this.photoAlt = alt || '';
+            this.photoOpen = true;
+        },
+        closePhoto() {
+            this.photoOpen = false;
+            this.photoSrc = '';
+            this.photoAlt = '';
+        }
+    }"
+    @keydown.escape.window="if (photoOpen) closePhoto()"
+>
     @if(session('success'))
         <div class="mb-4 rounded bg-green-100 px-4 py-2 text-sm text-green-700">{{ session('success') }}</div>
     @endif
@@ -332,15 +350,20 @@
 
                         <td class="px-3 py-1.5 text-center text-xs text-gray-600">{{ $loop->iteration }}</td>
                         <td class="px-3 py-1.5 text-center" onclick="event.stopPropagation()">
+                            @php
+                                $listPhotoUrl = $employee->photo_path
+                                    ? route('persons.photo', $employee->person_id).'?v='.urlencode((string) $employee->photo_path)
+                                    : '';
+                            @endphp
                             <button
                                 type="button"
                                 class="inline-flex"
                                 title="View profile"
-                                wire:click="openPhotoPreview({{ (int) $employee->person_id }}, @js((string) ($employee->photo_path ?? '')), @js((string) ($employee->name_with_initials ?? '')))"
+                                @click="openPhoto(@js($listPhotoUrl), @js((string) ($employee->name_with_initials ?? '')))"
                             >
                                 @if($employee->photo_path)
                                     <img wire:key="list-photo-{{ $employee->id }}-{{ $employee->photo_path }}"
-                                        src="{{ route('persons.photo', $employee->person_id) }}?v={{ urlencode((string) $employee->photo_path) }}"
+                                        src="{{ $listPhotoUrl }}"
                                         alt="{{ $employee->name_with_initials }}"
                                         class="h-8 w-8 rounded-full object-cover ring-1 ring-gray-200" />
                                 @else
@@ -443,38 +466,39 @@
         </div>
     </div>
 
-    @if ($photoPreviewPersonId !== null)
-        <div
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3"
-            wire:click.self="closePhotoPreview"
-            wire:keydown.escape.window="closePhotoPreview"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Employee photo"
-        >
-            <div class="relative overflow-hidden rounded-lg bg-black shadow-xl" style="width: min(90vw, 90vh); height: min(90vw, 90vh);">
-                <button
-                    type="button"
-                    wire:click="closePhotoPreview"
-                    class="absolute right-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded bg-red-600 text-white shadow hover:bg-red-700"
-                    aria-label="Close"
-                >
-                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-                @if ($photoPreviewPath !== '')
-                    <img
-                        src="{{ route('persons.photo', $photoPreviewPersonId) }}?v={{ urlencode($photoPreviewPath) }}"
-                        alt="{{ $photoPreviewName !== '' ? $photoPreviewName : 'Employee photo' }}"
-                        class="block h-full w-full object-cover object-center"
-                    />
-                @else
-                    <div class="flex h-full w-full items-center justify-center bg-[var(--color-erp-accent-soft)] text-5xl font-semibold text-[var(--color-erp-accent)]">
-                        {{ $photoPreviewName !== '' ? mb_strtoupper(mb_substr($photoPreviewName, 0, 1)) : '?' }}
-                    </div>
-                @endif
+    <div
+        x-show="photoOpen"
+        x-cloak
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3"
+        @click.self="closePhoto()"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Employee photo"
+    >
+        <div class="relative" style="width: min(90vw, 90vh); height: min(90vw, 90vh);">
+            <button
+                type="button"
+                @click="closePhoto()"
+                class="absolute right-0 top-0 z-10 inline-flex h-9 w-9 items-center justify-center rounded-bl-md rounded-tr-lg bg-red-600 text-white shadow hover:bg-red-700"
+                aria-label="Close"
+            >
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+            <div class="h-full w-full overflow-hidden rounded-lg bg-black shadow-xl">
+                <img
+                    x-show="photoSrc !== ''"
+                    :src="photoSrc"
+                    :alt="photoAlt"
+                    class="block h-full w-full object-cover object-center"
+                />
+                <div
+                    x-show="photoSrc === ''"
+                    class="flex h-full w-full items-center justify-center bg-[var(--color-erp-accent-soft)] text-5xl font-semibold text-[var(--color-erp-accent)]"
+                    x-text="photoAlt ? photoAlt.charAt(0).toUpperCase() : '?'"
+                ></div>
             </div>
         </div>
-    @endif
+    </div>
 </div>

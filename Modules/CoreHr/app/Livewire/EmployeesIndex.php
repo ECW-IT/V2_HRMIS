@@ -122,26 +122,6 @@ class EmployeesIndex extends Component
     /** @var list<string> */
     public array $fingerprintImportErrors = [];
 
-    public ?int $photoPreviewPersonId = null;
-
-    public string $photoPreviewPath = '';
-
-    public string $photoPreviewName = '';
-
-    public function openPhotoPreview(int $personId, string $photoPath = '', string $name = ''): void
-    {
-        $this->photoPreviewPersonId = $personId;
-        $this->photoPreviewPath = $photoPath;
-        $this->photoPreviewName = $name;
-    }
-
-    public function closePhotoPreview(): void
-    {
-        $this->photoPreviewPersonId = null;
-        $this->photoPreviewPath = '';
-        $this->photoPreviewName = '';
-    }
-
     public function updatedDepartmentId(): void
     {
         $this->resetPage();
@@ -149,11 +129,9 @@ class EmployeesIndex extends Component
 
     public function updated(string $name): void
     {
-        if (str_starts_with($name, 'paginators') || str_starts_with($name, 'photoPreview')) {
-            return;
+        if (! str_starts_with($name, 'paginators')) {
+            $this->resetPage();
         }
-
-        $this->resetPage();
     }
 
     public function sort(string $column): void
