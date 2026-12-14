@@ -217,12 +217,8 @@ class LeaveServiceTest extends TestCase
         }
 
         LeavePolicy::query()->delete();
-        try {
-            $this->svc->request($e2, $this->ml, '2026-12-15', LeavePortion::FULL, $o2);
-            $this->fail('no policy');
-        } catch (InvalidLeaveRequest) {
-            $this->addToAssertionCount(1);
-        }
+        $withoutPolicy = $this->svc->request($e2, $this->ml, '2026-12-15', LeavePortion::FULL, $o2);
+        $this->assertSame('PENDING', $withoutPolicy->status->value);
     }
 
     public function test_request_in_a_closed_period_is_refused(): void

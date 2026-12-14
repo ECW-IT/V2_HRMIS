@@ -53,11 +53,7 @@ final class LeaveService
 
         $days = $portion === LeavePortion::FULL ? 1.0 : 0.5;
         $period = $this->periodFor($e, $day);
-
-        if ($type->enforce_balance && $days > $this->balances->available($e, $leaveTypeId, $period)) {
-            $available = $this->balances->available($e, $leaveTypeId, $period);
-            throw new InsufficientLeaveBalance("Insufficient leave balance. Available: {$available}.");
-        }
+        $this->assertBalanceAvailable($e, $type, $leaveTypeId, $period, $days, $day);
 
         // TODO Phase 4: requires_document check
 
@@ -187,11 +183,7 @@ final class LeaveService
 
         $days = $portion === LeavePortion::FULL ? 1.0 : 0.5;
         $period = $this->periodFor($e, $day);
-
-        if ($type->enforce_balance && $days > $this->balances->available($e, $leaveTypeId, $period)) {
-            $available = $this->balances->available($e, $leaveTypeId, $period);
-            throw new InsufficientLeaveBalance("Insufficient leave balance. Available: {$available}.");
-        }
+        $this->assertBalanceAvailable($e, $type, $leaveTypeId, $period, $days, $day);
 
         return DB::transaction(function () use ($r, $e, $leaveTypeId, $day, $portion, $days, $by, $opts, $approval) {
             $employmentChanged = (int) $r->employment_id !== (int) $e->id;
@@ -385,7 +377,7 @@ final class LeaveService
             throw new InvalidLeaveRequest('That period is closed.');
         }
 
-        if ($type->enforce_balance) {
+        if ($type->enforce_balance && $this->policies->resolve($employment, (int) $request->leave_type_id, $day) !== null) {
             // On approval, check ledger balance (not available): other PENDING holds must not block this grant.
             $balance = $this->balances->balance($employment, (int) $request->leave_type_id, $period);
             if ((float) $request->days > $balance) {
@@ -524,6 +516,29 @@ final class LeaveService
         return $by->companies()->where('companies.id', $companyId)->exists();
     }
 
+    /** Balance is enforced only when a leave policy covers the employee on that date. */
+    private function assertBalanceAvailable(
+        Employment $e,
+        LeaveType $type,
+        int $leaveTypeId,
+        PayPeriod $period,
+        float $days,
+        string $day,
+    ): void {
+        if (! $type->enforce_balance) {
+            return;
+        }
+
+        if ($this->policies->resolve($e, $leaveTypeId, $day) === null) {
+            return;
+        }
+
+        $available = $this->balances->available($e, $leaveTypeId, $period);
+        if ($days > $available) {
+            throw new InsufficientLeaveBalance("Insufficient leave balance. Available: {$available}.");
+        }
+    }
+
     private function assertRequestAllowed(
         Employment $e,
         LeaveType $type,
@@ -556,12 +571,6 @@ final class LeaveService
 
         if ($this->periods->isDateLocked((int) $e->company_id, $day)) {
             throw new InvalidLeaveRequest('That period is closed.');
-        }
-
-        if ($this->policies->resolve($e, (int) $type->id, $day) === null) {
-            throw new InvalidLeaveRequest(
-                "This employee has no entitlement to {$type->name}. Add a leave policy for their company, category and employment type that covers {$day}."
-            );
         }
 
         $this->assertNoOverlap($e, $day, $portion, $excludeLeaveRequestId);
