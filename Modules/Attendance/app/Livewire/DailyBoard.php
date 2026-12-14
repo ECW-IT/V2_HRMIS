@@ -18,7 +18,6 @@ use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Services\DailyAttendanceReportService;
 use Modules\Attendance\Services\TimecardService;
-use Modules\Attendance\Services\TimeProfileService;
 use Modules\Attendance\Support\AttendanceNav;
 use Modules\Attendance\Timecards\WorkDate;
 use Modules\Calendar\Services\HolidayService;
@@ -163,7 +162,12 @@ class DailyBoard extends Component
 
         $timecards = $this->syncStaleTimecards($employments, $date, $punchCounts, $timecards);
 
-        $this->voidLeaveWhenAttended($ids, $date);
+        $punchedIds = $punchCounts
+            ->filter(fn ($row) => (int) ($row->punch_count ?? 0) > 0)
+            ->keys()
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $this->voidLeaveWhenAttended($punchedIds, $date);
 
         $onLeave = LeaveRequest::query()
             ->whereIn('employment_id', $ids)
@@ -173,15 +177,13 @@ class DailyBoard extends Component
             ->map(fn ($id) => (int) $id)
             ->all();
 
-        $profiles = app(TimeProfileService::class);
         $holidays = app(HolidayService::class);
         $holidayName = [];
         $rows = [];
         $cards = $emptyCards;
 
         foreach ($employments as $employment) {
-            $profile = $profiles->on($employment, $date);
-            $profile?->loadMissing('shift');
+            $profile = $employment->timeProfiles->first();
             $card = $timecards->get($employment->id);
             $counts = $punchCounts->get($employment->id);
             $punchCount = (int) ($counts->punch_count ?? 0);
@@ -207,7 +209,7 @@ class DailyBoard extends Component
                 ? $holidayName[$companyId].' · '.$base
                 : $base;
 
-            $assignment = $employment->assignmentOn($date);
+            $assignment = $employment->assignments->first();
             $first = $isToday
                 ? $this->clock($counts->first_at ?? null)
                 : ($card?->first_in?->timezone(config('app.timezone'))->format('H:i') ?? '');
@@ -249,8 +251,7 @@ class DailyBoard extends Component
     }
 
     /**
-     * Recompute cards for anyone with punches on this date so late minutes
-     * stay current (rules changes and missed queue jobs).
+     * Compute cards only when missing or punch data no longer matches the card.
      *
      * @param  Collection<int, Employment>  $employments
      * @param  Collection<int|string, mixed>  $punchCounts
@@ -269,7 +270,9 @@ class DailyBoard extends Component
         foreach ($employments as $employment) {
             $counts = $punchCounts->get($employment->id);
             $punchCount = (int) ($counts->punch_count ?? 0);
-            if ($punchCount === 0) {
+            $card = $timecards->get($employment->id);
+
+            if (! $this->cardNeedsRecompute($card, $counts, $punchCount)) {
                 continue;
             }
 
@@ -290,6 +293,44 @@ class DailyBoard extends Component
             ->whereDate('work_date', $date)
             ->get()
             ->keyBy('employment_id');
+    }
+
+    private function cardNeedsRecompute(?Timecard $card, mixed $counts, int $punchCount): bool
+    {
+        if ($punchCount === 0) {
+            return false;
+        }
+
+        if ($card === null) {
+            return true;
+        }
+
+        if ((int) $card->punch_count !== $punchCount) {
+            return true;
+        }
+
+        $tz = config('app.timezone');
+        $firstAt = $counts->first_at ?? null;
+        if ($firstAt !== null) {
+            $cardFirst = $card->first_in?->timezone($tz)->format('Y-m-d H:i:s');
+            $punchFirst = Carbon::parse($firstAt)->timezone($tz)->format('Y-m-d H:i:s');
+            if ($cardFirst !== $punchFirst) {
+                return true;
+            }
+        }
+
+        if ($punchCount >= 2) {
+            $lastAt = $counts->last_at ?? null;
+            if ($lastAt !== null) {
+                $cardLast = $card->last_out?->timezone($tz)->format('Y-m-d H:i:s');
+                $punchLast = Carbon::parse($lastAt)->timezone($tz)->format('Y-m-d H:i:s');
+                if ($cardLast !== $punchLast) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function pastStatus(?Timecard $card): string
@@ -323,7 +364,11 @@ class DailyBoard extends Component
         }
 
         return Employment::query()
-            ->with('person')
+            ->with([
+                'person',
+                'assignments' => fn ($query) => $query->effectiveOn($date)->with('orgUnit'),
+                'timeProfiles' => fn ($query) => $query->effectiveOn($date)->with('shift'),
+            ])
             ->whereDate('hire_date', '<=', $date)
             ->where(function ($query) use ($date) {
                 $query->whereNull('exit_date')->orWhereDate('exit_date', '>=', $date);

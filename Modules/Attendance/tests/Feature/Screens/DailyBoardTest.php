@@ -470,6 +470,7 @@ class DailyBoardTest extends TestCase
         $this->punch($employment, '2026-12-01 17:00:00');
 
         $period = app(PayPeriodService::class)->ensure($company, 2026, 12);
+        // Stale after a missed second-punch recompute (punch_count lag).
         Timecard::factory()->create([
             'company_id' => $company->id,
             'employment_id' => $employment->id,
@@ -477,8 +478,8 @@ class DailyBoardTest extends TestCase
             'pay_period_id' => $period->id,
             'shift_id' => $shift->id,
             'first_in' => '2026-12-01 08:30:00',
-            'last_out' => '2026-12-01 17:00:00',
-            'punch_count' => 2,
+            'last_out' => null,
+            'punch_count' => 1,
             'day_type' => DayType::FULL,
             'day_value' => 1,
             'short_leave' => true,
