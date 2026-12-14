@@ -18,8 +18,6 @@ final class AttendanceNav
         $time = array_values(array_filter([
             NavPermissionCatalog::allows('nav.attendance.board')
                 ? self::child('Daily board', 'attendance.board', 'board', $active) : null,
-            NavPermissionCatalog::allows('nav.attendance.timecards')
-                ? self::child('Timecards', 'attendance.timecards.index', 'timecards', $active) : null,
             NavPermissionCatalog::allows('nav.attendance.exceptions')
                 ? self::child('Exceptions', 'attendance.exceptions', 'exceptions', $active) : null,
             NavPermissionCatalog::allows('nav.attendance.ot')

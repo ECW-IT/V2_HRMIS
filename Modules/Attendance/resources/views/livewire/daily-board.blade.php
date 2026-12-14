@@ -17,7 +17,7 @@
 
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
-            <h1 class="text-lg font-semibold text-gray-800">Daily board</h1>
+            <h1 class="text-lg font-semibold text-gray-800">Time Card</h1>
             <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-600">
                 <span class="inline-flex items-center gap-1.5">
                     <span class="inline-block h-3 w-3 rounded border border-red-200 bg-red-100"></span>

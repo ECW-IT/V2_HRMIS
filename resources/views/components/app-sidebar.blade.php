@@ -130,11 +130,11 @@
     @endif
 
     <nav style="flex:1;margin:0;padding:0;display:flex;flex-direction:column;gap:0;overflow:auto;">
-        <a href="{{ route('home') }}" class="{{ $onHome ? 'is-active' : '' }}">
+        <a href="{{ route('home') }}" wire:navigate class="{{ $onHome ? 'is-active' : '' }}">
             <span>🏠</span><span class="dash-side-text">Dashboard</span>
         </a>
         @foreach ($navModules as $item)
-            <a href="{{ route($item['route']) }}" class="{{ ! empty($item['active']) ? 'is-active' : '' }}" style="justify-content:space-between;">
+            <a href="{{ route($item['route']) }}" wire:navigate class="{{ ! empty($item['active']) ? 'is-active' : '' }}" style="justify-content:space-between;">
                 <span style="display:inline-flex;align-items:center;gap:0.5rem;min-width:0;color:#fff;">
                     <span style="color:#fff;">{{ $item['icon'] }}</span>
                     <span class="dash-side-text">{{ $item['label'] }}</span>

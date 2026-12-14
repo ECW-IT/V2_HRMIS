@@ -141,6 +141,7 @@
         <div class="{{ $itemClasses }}">
             <a
                 href="{{ $active ? route($module['route']) : '#' }}"
+                @if ($active) wire:navigate @endif
                 @class(['flex flex-col items-center gap-1.5', 'pointer-events-none' => ! $active])
             >
                 <div @class([

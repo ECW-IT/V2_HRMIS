@@ -46,6 +46,7 @@
                             @foreach($item['children'] as $child)
                                 <a
                                     href="{{ $child['route'] ?? '#' }}"
+                                    @if(($child['route'] ?? '#') !== '#') wire:navigate @endif
                                     @class([
                                         'block px-3 py-1.5 text-xs text-gray-900 hover:bg-[var(--color-erp-accent-soft)]',
                                         'bg-[var(--color-erp-accent-soft)] font-medium' => ! empty($child['active']),
@@ -61,6 +62,7 @@
                     {{-- Plain link --}}
                     <a
                         href="{{ $item['route'] ?? '#' }}"
+                        @if(($item['route'] ?? '#') !== '#') wire:navigate @endif
                         class="flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium transition-colors
                             {{ ($item['active'] ?? false)
                                 ? 'bg-[var(--color-erp-accent)] text-white'
