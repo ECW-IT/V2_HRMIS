@@ -559,7 +559,9 @@ final class LeaveService
         }
 
         if ($this->policies->resolve($e, (int) $type->id, $day) === null) {
-            throw new InvalidLeaveRequest("This employee has no entitlement to {$type->name}.");
+            throw new InvalidLeaveRequest(
+                "This employee has no entitlement to {$type->name}. Add a leave policy for their company, category and employment type that covers {$day}."
+            );
         }
 
         $this->assertNoOverlap($e, $day, $portion, $excludeLeaveRequestId);

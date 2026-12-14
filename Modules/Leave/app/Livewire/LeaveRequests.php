@@ -71,6 +71,9 @@ class LeaveRequests extends Component
     public function mount(): void
     {
         $this->authorize('leave.view');
+        $today = now(config('app.timezone'))->toDateString();
+        $this->filterDateFrom = $today;
+        $this->filterDateTo = $today;
     }
 
     public function openForm(): void
@@ -153,8 +156,9 @@ class LeaveRequests extends Component
 
     public function clearFilters(): void
     {
-        $this->filterDateFrom = '';
-        $this->filterDateTo = '';
+        $today = now(config('app.timezone'))->toDateString();
+        $this->filterDateFrom = $today;
+        $this->filterDateTo = $today;
         $this->filterOrgUnitId = '';
         $this->filterEmploymentId = '';
     }

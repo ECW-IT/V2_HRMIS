@@ -549,6 +549,8 @@ class LeaveRequestsScreenTest extends TestCase
         CompanyContext::set($employment->company_id);
 
         Livewire::test(LeaveRequests::class)
+            ->set('filterDateFrom', '2026-12-01')
+            ->set('filterDateTo', '2026-12-02')
             ->assertSee('Approve all waiting HOD')
             ->call('approveAllHod')
             ->assertSet('notice', 'Approved 2 waiting HOD, skipped 0.');
@@ -564,6 +566,8 @@ class LeaveRequestsScreenTest extends TestCase
         CompanyContext::set($employment->company_id);
 
         Livewire::test(LeaveRequests::class)
+            ->set('filterDateFrom', '2026-12-01')
+            ->set('filterDateTo', '2026-12-02')
             ->call('approveAllHr')
             ->assertSet('notice', 'Approved 2 waiting HR, skipped 0.');
 

@@ -54,6 +54,12 @@ class LeaveApproversIndex extends Component
         }
     }
 
+    public function closeForm(): void
+    {
+        $this->showForm = false;
+        $this->resetForm();
+    }
+
     public function save(): void
     {
         $this->authorize('leave.manage');

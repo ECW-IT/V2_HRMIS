@@ -67,78 +67,89 @@
     </div>
 
     @if ($showForm && $canManage)
-        <div class="mt-4 rounded bg-white p-4 shadow">
-            <h2 class="mb-3 text-base font-medium text-slate-800">Add leave approver mapping</h2>
-            <div class="grid gap-3 sm:grid-cols-2">
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Scope</label>
-                    <select wire:model.live="scopeType" class="w-full rounded border px-3 py-2 text-sm">
-                        <option value="SECTION">Section</option>
-                        <option value="EMPLOYEE">Employee</option>
-                    </select>
-                    @error('scopeType') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-6"
+            wire:click.self="closeForm">
+            <div class="popup mt-10 w-full max-w-2xl bg-white p-5 shadow-xl">
+                <div class="mb-3 flex items-start justify-between gap-3 border-b pb-3">
+                    <h2 class="text-base font-semibold text-slate-800">Add leave approver mapping</h2>
+                    <x-action-icon-button variant="close" wire:click="closeForm" />
                 </div>
 
-                @if ($scopeType === 'EMPLOYEE')
+                @if ($error !== '')
+                    <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $error }}</div>
+                @endif
+
+                <div class="grid gap-3 sm:grid-cols-2">
                     <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Employee</label>
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Scope</label>
+                        <select wire:model.live="scopeType" class="w-full rounded border px-3 py-2 text-sm">
+                            <option value="SECTION">Section</option>
+                            <option value="EMPLOYEE">Employee</option>
+                        </select>
+                        @error('scopeType') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    </div>
+
+                    @if ($scopeType === 'EMPLOYEE')
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">Employee</label>
+                            <x-searchable-select
+                                model="employmentId"
+                                :value="$employmentId"
+                                :options="$employeeOptions"
+                                empty-label="Choose"
+                                aria-label="Employee"
+                                search-placeholder="Search employee"
+                                input-class="w-full rounded border px-3 py-2 text-sm"
+                            />
+                            @if ($employeeOptions === [])
+                                <p class="mt-1 text-xs text-slate-500">No active employees for the selected company.</p>
+                            @endif
+                            @error('employmentId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                        </div>
+                    @else
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-gray-600">Section</label>
+                            <x-searchable-select
+                                model="orgUnitId"
+                                :value="$orgUnitId"
+                                :options="$sectionOptions"
+                                empty-label="Choose"
+                                aria-label="Section"
+                                search-placeholder="Search section"
+                                input-class="w-full rounded border px-3 py-2 text-sm"
+                            />
+                            @error('orgUnitId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                        </div>
+                    @endif
+
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Leave approved by</label>
                         <x-searchable-select
-                            model="employmentId"
-                            :value="$employmentId"
-                            :options="$employeeOptions"
+                            model="approverEmploymentId"
+                            :value="$approverEmploymentId"
+                            :options="$approverOptions"
                             empty-label="Choose"
-                            aria-label="Employee"
+                            aria-label="Leave approved by"
                             search-placeholder="Search employee"
                             input-class="w-full rounded border px-3 py-2 text-sm"
                         />
-                        @if ($employeeOptions === [])
+                        @if ($approverOptions === [])
                             <p class="mt-1 text-xs text-slate-500">No active employees for the selected company.</p>
                         @endif
-                        @error('employmentId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                        @error('approverEmploymentId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                     </div>
-                @else
+
                     <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Section</label>
-                        <x-searchable-select
-                            model="orgUnitId"
-                            :value="$orgUnitId"
-                            :options="$sectionOptions"
-                            empty-label="Choose"
-                            aria-label="Section"
-                            search-placeholder="Search section"
-                            input-class="w-full rounded border px-3 py-2 text-sm"
-                        />
-                        @error('orgUnitId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Effective from</label>
+                        <input type="date" wire:model="effectiveFrom" class="w-full rounded border px-3 py-2 text-sm">
+                        @error('effectiveFrom') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                     </div>
-                @endif
-
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Leave approved by</label>
-                    <x-searchable-select
-                        model="approverEmploymentId"
-                        :value="$approverEmploymentId"
-                        :options="$approverOptions"
-                        empty-label="Choose"
-                        aria-label="Leave approved by"
-                        search-placeholder="Search employee"
-                        input-class="w-full rounded border px-3 py-2 text-sm"
-                    />
-                    @if ($approverOptions === [])
-                        <p class="mt-1 text-xs text-slate-500">No active employees for the selected company.</p>
-                    @endif
-                    @error('approverEmploymentId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
 
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Effective from</label>
-                    <input type="date" wire:model="effectiveFrom" class="w-full rounded border px-3 py-2 text-sm">
-                    @error('effectiveFrom') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                <div class="mt-4 flex justify-end gap-2">
+                    <button type="button" wire:click="closeForm" class="rounded border px-3 py-1.5 text-sm">Cancel</button>
+                    <button type="button" wire:click="save" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Save</button>
                 </div>
-            </div>
-
-            <div class="mt-4 flex justify-end gap-2">
-                <button type="button" wire:click="$set('showForm', false)" class="rounded border px-3 py-1.5 text-sm">Cancel</button>
-                <button type="button" wire:click="save" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Save</button>
             </div>
         </div>
     @endif
