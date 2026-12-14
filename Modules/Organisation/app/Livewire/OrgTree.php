@@ -61,7 +61,7 @@ class OrgTree extends Component
         $this->resetFormState();
         $this->formMode = 'create';
         $this->parentId = $parent->id;
-        $this->parentLabel = $parent->code.' — '.$parent->name;
+        $this->parentLabel = $parent->name;
         $this->type = match ($parent->type) {
             OrgUnitType::DEPARTMENT => OrgUnitType::SECTION->value,
             OrgUnitType::SECTION => OrgUnitType::SUBSECTION->value,
@@ -83,7 +83,7 @@ class OrgTree extends Component
         $this->type = $unit->type->value;
         $this->parentId = $unit->parent_id;
         $this->parentLabel = $unit->parent
-            ? $unit->parent->code.' — '.$unit->parent->name
+            ? $unit->parent->name
             : '';
         $this->showForm = true;
     }

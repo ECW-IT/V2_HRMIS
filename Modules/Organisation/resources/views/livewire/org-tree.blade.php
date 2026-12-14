@@ -189,7 +189,15 @@
                     @else
                         @if ($parentLabel !== '' && $type !== \Modules\Organisation\Enums\OrgUnitType::DEPARTMENT->value)
                             <div>
-                                <label class="mb-1 block text-xs font-medium text-slate-600">Parent</label>
+                                <label class="mb-1 block text-xs font-medium text-slate-600">
+                                    @if ($type === \Modules\Organisation\Enums\OrgUnitType::SECTION->value)
+                                        Department name
+                                    @elseif ($type === \Modules\Organisation\Enums\OrgUnitType::SUBSECTION->value)
+                                        Section name
+                                    @else
+                                        Parent
+                                    @endif
+                                </label>
                                 <p class="rounded border bg-slate-50 px-3 py-2 text-sm text-slate-700">{{ $parentLabel }}</p>
                             </div>
                         @endif
@@ -208,12 +216,8 @@
                             <input type="text" wire:model="name" class="w-full rounded border px-3 py-2 text-sm" placeholder="Enter name">
                             @error('name') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                             @error('code') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                        </div>
-                        <div>
-                            <label class="mb-1 block text-xs font-medium text-slate-600">Type</label>
-                            <p class="rounded border bg-slate-50 px-3 py-2 text-sm capitalize text-slate-700">{{ $typeLabel }}</p>
-                            <input type="hidden" wire:model="type">
                             @error('type') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            <input type="hidden" wire:model="type">
                         </div>
                     @endif
                 </div>
