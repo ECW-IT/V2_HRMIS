@@ -92,19 +92,6 @@
                 <input type="date" wire:model="effectiveFrom" class="{{ $ctrl }} @error('effectiveFrom') border-red-400 @enderror" />
                 @error('effectiveFrom')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
             </x-profile-field>
-            @can('attendance.device.manage')
-                <x-profile-field label="Device group">
-                    <x-searchable-select
-                        model="deviceGroup"
-                        :value="$deviceGroup"
-                        :options="$deviceGroups"
-                        empty-label="Select"
-                        aria-label="Device group"
-                        search-placeholder="Search device group"
-                        :input-class="$ctrl"
-                    />
-                </x-profile-field>
-            @endcan
         </div>
     </section>
 

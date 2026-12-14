@@ -7,6 +7,7 @@ use Modules\CoreHr\Http\Controllers\PersonPhotoController;
 use Modules\CoreHr\Livewire\BankBranchesIndex;
 use Modules\CoreHr\Livewire\BanksIndex;
 use Modules\CoreHr\Livewire\DocumentTypesIndex;
+use Modules\CoreHr\Livewire\EmployeeEdit;
 use Modules\CoreHr\Livewire\EmployeeProfile;
 use Modules\CoreHr\Livewire\EmployeesIndex;
 use Modules\CoreHr\Livewire\HireWizard;
@@ -46,6 +47,11 @@ Route::middleware(['auth', 'password.changed', 'can:employee.view'])
     ->get('/employees/{employment}/personal-sheet.pdf', PersonalSheetPdfController::class)
     ->whereNumber('employment')
     ->name('employees.personal-sheet');
+
+Route::middleware(['auth', 'password.changed', 'can:employee.update'])
+    ->get('/employees/{employment}/edit', EmployeeEdit::class)
+    ->whereNumber('employment')
+    ->name('employees.edit');
 
 Route::middleware(['auth', 'password.changed', 'can:employee.view'])
     ->get('/employees/{employment}', EmployeeProfile::class)

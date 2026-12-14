@@ -73,6 +73,14 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+                @can('employee.update')
+                    @unless($employment->isResigned())
+                        <a href="{{ route('employees.edit', $employment) }}"
+                            class="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                            Edit
+                        </a>
+                    @endunless
+                @endcan
                 <a href="{{ route('employees.personal-sheet', $employment) }}"
                     class="inline-flex items-center gap-1.5 rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>

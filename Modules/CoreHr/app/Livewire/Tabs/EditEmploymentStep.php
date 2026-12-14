@@ -15,6 +15,7 @@ use Modules\CoreHr\Enums\EmploymentType;
 use Modules\CoreHr\Livewire\Concerns\LoadsAssignmentOptions;
 use Modules\CoreHr\Livewire\Concerns\RejectsResignedMutations;
 use Modules\CoreHr\Livewire\Concerns\SubmitsEmploymentRequests;
+use Modules\CoreHr\Livewire\HireWizard;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Support\AssignmentLookup;
 use Modules\Organisation\Models\EmployeeCategory;
@@ -187,6 +188,7 @@ class EditEmploymentStep extends Component
         $this->lateEffectiveFrom = $this->effectiveFrom;
         $this->breakEffectiveFrom = $this->effectiveFrom;
         $this->enrolFrom = $this->effectiveFrom;
+        $this->deviceGroup = HireWizard::DEFAULT_DEVICE_GROUP;
 
         $profile = $profiles->on($employment, $today);
         $this->shiftId = $profile?->shift_id;

@@ -9,7 +9,6 @@ use Illuminate\Database\Query\JoinClause;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
-use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -84,24 +83,6 @@ class EmployeesIndex extends Component
 
     public string $sortDir = 'asc';
 
-    public ?int $editingEmploymentId = null;
-
-    public int $editStep = 1;
-
-    public string $editSaveMessage = '';
-
-    public string $editSaveError = '';
-
-    public bool $showExitFromFlags = false;
-
-    public string $exitFromFlagsMessage = '';
-
-    public bool $showApprovalModal = false;
-
-    public string $approvalEffectiveDate = '';
-
-    public string $approvalReason = '';
-
     public string $listMessage = '';
 
     public string $listError = '';
@@ -144,137 +125,6 @@ class EmployeesIndex extends Component
     public function updatedDepartmentId(): void
     {
         $this->resetPage();
-    }
-
-    public function openEdit(int $employmentId): void
-    {
-        $this->authorize('employee.update');
-
-        $employment = Employment::query()->findOrFail($employmentId);
-        abort_if($employment->isResigned(), 403);
-
-        $this->editingEmploymentId = $employment->id;
-        $this->editStep = 1;
-        $this->editSaveMessage = '';
-        $this->editSaveError = '';
-        $this->showExitFromFlags = false;
-        $this->exitFromFlagsMessage = '';
-    }
-
-    public function closeEdit(): void
-    {
-        $this->editingEmploymentId = null;
-        $this->editStep = 1;
-        $this->editSaveMessage = '';
-        $this->editSaveError = '';
-        $this->showExitFromFlags = false;
-        $this->exitFromFlagsMessage = '';
-        $this->closeApprovalModal();
-    }
-
-    public function closeApprovalModal(): void
-    {
-        $this->showApprovalModal = false;
-        $this->approvalEffectiveDate = '';
-        $this->approvalReason = '';
-        $this->resetErrorBag(['approvalEffectiveDate', 'approvalReason']);
-    }
-
-    #[On('open-exit-action')]
-    public function openExitFromModuleFlags(): void
-    {
-        if ($this->editingEmploymentId === null) {
-            return;
-        }
-
-        $this->authorize('employee.exit');
-        $this->showExitFromFlags = true;
-        $this->exitFromFlagsMessage = 'Complete the exit form to deactivate HRMIS.';
-    }
-
-    #[On('close-action')]
-    public function closeExitFromFlags(): void
-    {
-        $this->showExitFromFlags = false;
-        $this->exitFromFlagsMessage = '';
-    }
-
-    public function setEditStep(int $step): void
-    {
-        if ($step < 1 || $step > 3) {
-            return;
-        }
-
-        $this->editStep = $step;
-    }
-
-    /** Open effective date / reason modal before sending changes for approval. */
-    public function saveEditForm(): void
-    {
-        $this->authorize('employee.update');
-        $this->editSaveMessage = '';
-        $this->editSaveError = '';
-        $this->approvalEffectiveDate = now(config('app.timezone'))->toDateString();
-        $this->approvalReason = '';
-        $this->resetErrorBag(['approvalEffectiveDate', 'approvalReason']);
-        $this->showApprovalModal = true;
-    }
-
-    /** Confirm modal and ask every mounted edit step to save for approval. */
-    public function confirmSaveForApproval(): void
-    {
-        $this->authorize('employee.update');
-
-        $this->validate([
-            'approvalEffectiveDate' => ['required', 'date_format:Y-m-d'],
-            'approvalReason' => ['required', 'string', 'max:255'],
-        ]);
-
-        $reason = trim($this->approvalReason);
-        $effectiveDate = $this->approvalEffectiveDate;
-        $this->closeApprovalModal();
-        $this->editSaveMessage = '';
-        $this->editSaveError = '';
-        $this->dispatch('save-edit-form', reason: $reason, effectiveDate: $effectiveDate);
-    }
-
-    #[On('edit-form-error')]
-    public function showEditError(string $message = ''): void
-    {
-        if ($message === '') {
-            return;
-        }
-
-        $this->editSaveError = $message;
-    }
-
-    #[On('employment-updated')]
-    public function refreshList(string $message = ''): void
-    {
-        if ($message === '') {
-            return;
-        }
-
-        if ($this->showExitFromFlags) {
-            $this->showExitFromFlags = false;
-            $this->exitFromFlagsMessage = '';
-        }
-
-        if (! str_starts_with($message, 'Sent for approval')) {
-            $this->editSaveMessage = $this->editSaveMessage === ''
-                ? $message
-                : $this->editSaveMessage.' '.$message;
-
-            return;
-        }
-
-        if ($this->editSaveMessage === '' || str_starts_with($this->editSaveMessage, 'Sent for approval')) {
-            $this->editSaveMessage = 'Sent for approval.';
-
-            return;
-        }
-
-        $this->editSaveMessage .= ' '.$message;
     }
 
     public function updated(string $name): void
@@ -645,21 +495,11 @@ class EmployeesIndex extends Component
     {
         $this->authorize('employee.view');
 
-        $editing = $this->editingEmploymentId === null
-            ? null
-            : Employment::query()->with(['person', 'employeeCategory', 'staffWorkCategory'])->find($this->editingEmploymentId);
-
-        // Skip the full list query while the edit modal is open; the table stays
-        // on-screen via wire:ignore and is refreshed when the modal closes.
-        $employees = $editing !== null
-            ? $this->placeholderEmployeesPage()
-            : $this->pagedEmployees();
-
         $companyId = CompanyContext::id();
         $departmentScope = $companyId ?? CompanyContext::permittedIds();
 
         return view('corehr::livewire.employees-index', [
-            'employees' => $employees,
+            'employees' => $this->pagedEmployees(),
             'perPageOptions' => self::PER_PAGE_OPTIONS,
             'departments' => once(fn () => OrgUnitOptions::departments($departmentScope)),
             'designations' => once(fn () => Designation::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])),
@@ -676,12 +516,6 @@ class EmployeesIndex extends Component
             'showFingerprintActions' => $this->showFingerprintActions(),
             'showModuleFlagActions' => $this->showModuleFlagActions(),
             'showPayrollActiveFilter' => ! $this->hrmisActiveFilter(),
-            'editing' => $editing,
-            'editSteps' => [
-                1 => 'Personal details',
-                2 => 'Employment details',
-                3 => 'Pay and bank',
-            ],
         ])->layout('components.layouts.module', [
             'moduleName' => 'Employees',
             'title' => $this->pageTitle(),
@@ -879,17 +713,5 @@ class EmployeesIndex extends Component
         }
 
         return $this->query()->paginate(max(1, (int) $this->perPage));
-    }
-
-    /** Empty page used while the edit modal is open so openEdit skips the list query. */
-    private function placeholderEmployeesPage(): LengthAwarePaginator
-    {
-        return new LengthAwarePaginator(
-            [],
-            0,
-            1,
-            1,
-            ['path' => request()->url(), 'pageName' => 'page'],
-        );
     }
 }

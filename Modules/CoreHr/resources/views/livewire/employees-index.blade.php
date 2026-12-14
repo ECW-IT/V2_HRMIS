@@ -285,7 +285,7 @@
         </div>
     @endif
 
-    <div @if($editing) wire:ignore @endif class="relative overflow-x-auto rounded bg-white shadow" wire:loading.class="opacity-60">
+    <div class="relative overflow-x-auto rounded bg-white shadow" wire:loading.class="opacity-60">
         <div wire:loading.delay.shortest class="absolute inset-x-0 top-0 z-10 h-0.5 bg-blue-500"></div>
         <table class="w-full table-compact text-sm">
             <thead class="erp-thead border-b">
@@ -407,7 +407,7 @@
                                     @unless($employee->isResigned())
                                         <x-action-icon-button
                                             variant="edit"
-                                            wire:click="openEdit({{ $employee->id }})"
+                                            href="{{ route('employees.edit', $employee) }}"
                                         />
                                     @endunless
                                 @endcan
@@ -423,7 +423,7 @@
         </table>
     </div>
 
-    <div @if($editing) wire:ignore @endif class="mt-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
             <label class="text-xs font-medium text-gray-600" for="perPage">Show rows</label>
             <select id="perPage" wire:model.live="perPage"
@@ -437,146 +437,4 @@
             {{ $employees->links() }}
         </div>
     </div>
-
-    @if($editing)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-3 sm:p-4">
-            <div
-                class="emp-edit-form popup my-2 flex w-full max-w-6xl flex-col overflow-hidden bg-[#eef2f6] shadow-xl"
-                x-data="{ panelsLoading: true }"
-                x-init="
-                    const sync = () => {
-                        panelsLoading = !! $refs.panelRoot?.querySelector('[data-edit-panel-loading]');
-                    };
-                    sync();
-                    const id = setInterval(sync, 120);
-                    document.addEventListener('livewire:navigated', sync);
-                    Livewire.hook('morphed', () => sync());
-                    $watch('panelsLoading', value => { if (! value) clearInterval(id); });
-                "
-            >
-                <div class="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-slate-300 bg-white px-4 py-3">
-                    <div class="min-w-0">
-                        <h2 class="text-xl font-semibold text-slate-800">Profile</h2>
-                        <p class="mt-0.5 text-sm text-slate-600">
-                            <span class="font-mono font-medium text-slate-800">{{ $editing->employee_no }}</span>
-                            <span class="text-slate-400">·</span>
-                            {{ $editing->person->calling_name ?: $editing->person->name_with_initials }}
-                        </p>
-                        <p x-show="panelsLoading" x-cloak class="mt-1 text-xs text-slate-500">Loading form…</p>
-                    </div>
-                    <div class="flex shrink-0 items-center gap-2">
-                        <button type="button" wire:click="saveEditForm" wire:loading.attr="disabled" wire:target="saveEditForm,confirmSaveForApproval"
-                            x-bind:disabled="panelsLoading"
-                            class="rounded bg-[var(--color-erp-accent)] px-5 py-2 text-sm font-medium text-white hover:bg-[var(--color-erp-cyan)] disabled:opacity-50">
-                            Update
-                        </button>
-                        <button type="button" wire:click="closeEdit" class="rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">Close</button>
-                    </div>
-                </div>
-
-                @if($editSaveError !== '')
-                    <div class="mx-4 mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $editSaveError }}</div>
-                @endif
-                @if($editSaveMessage !== '')
-                    <div class="mx-4 mt-3 rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">{{ $editSaveMessage }}</div>
-                @endif
-
-                <div x-ref="panelRoot" class="emp-edit-panel max-h-[78vh] space-y-3 overflow-y-auto p-4">
-                    <livewire:corehr.tabs.personal
-                        :employment="$editing"
-                        :defer-related-saves="true"
-                        :profile-sheet="true"
-                        :key="'edit-personal-'.$editing->id"
-                        lazy="on-load"
-                    />
-
-                    <livewire:corehr.tabs.edit-employment-step
-                        :employment="$editing"
-                        :unified-approval-save="true"
-                        :profile-sheet="true"
-                        :key="'edit-employment-'.$editing->id"
-                        lazy="on-load"
-                    />
-
-                    @can('compensation.view')
-                        <livewire:payroll.employee-compensation-panel
-                            :employment="$editing"
-                            :profile-sheet="true"
-                            :key="'edit-pay-'.$editing->id"
-                            lazy="on-load"
-                        />
-                    @else
-                        <section class="profile-section">
-                            <h3 class="profile-section-title">Salary details</h3>
-                            <p class="bg-white px-3 py-2 text-sm text-amber-900">No permission to view compensation.</p>
-                        </section>
-                    @endcan
-
-                    @can('employee.bank.view')
-                        <section class="profile-section">
-                            <h3 class="profile-section-title">Bank details</h3>
-                            <div class="bg-white p-3">
-                                <livewire:corehr.tabs.bank :employment="$editing" :key="'edit-bank-'.$editing->id" lazy="on-load" />
-                            </div>
-                        </section>
-                    @endcan
-                </div>
-
-                <div class="flex justify-end gap-2 border-t border-slate-300 bg-white px-4 py-3">
-                    <button type="button" wire:click="closeEdit" class="rounded border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">Close</button>
-                    <button type="button" wire:click="saveEditForm" wire:loading.attr="disabled" wire:target="saveEditForm,confirmSaveForApproval"
-                        x-bind:disabled="panelsLoading"
-                        class="rounded bg-[var(--color-erp-accent)] px-6 py-2 text-sm font-medium text-white hover:bg-[var(--color-erp-cyan)] disabled:opacity-50">
-                        Update
-                    </button>
-                </div>
-            </div>
-        </div>
-    @endif
-
-    @if($editing && $showApprovalModal)
-        <div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" wire:click.self="closeApprovalModal">
-            <div class="w-full max-w-md rounded-lg bg-white p-4 shadow-xl">
-                <h3 class="text-base font-semibold text-slate-800">Send for approval</h3>
-                <p class="mt-1 text-xs text-slate-500">Enter effective date and reason for this change.</p>
-
-                <div class="mt-3 space-y-3">
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-slate-600">Effective date <span class="text-red-500">*</span></label>
-                        <input type="date" wire:model="approvalEffectiveDate"
-                            class="w-full rounded border px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 @error('approvalEffectiveDate') border-red-400 @enderror">
-                        @error('approvalEffectiveDate') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-slate-600">Reason <span class="text-red-500">*</span></label>
-                        <textarea wire:model="approvalReason" rows="3" maxlength="255"
-                            class="w-full rounded border px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 @error('approvalReason') border-red-400 @enderror"
-                            placeholder="Why is this change needed?"></textarea>
-                        @error('approvalReason') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
-                </div>
-
-                <div class="mt-4 flex justify-end gap-2">
-                    <button type="button" wire:click="closeApprovalModal" class="rounded border px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
-                        Cancel
-                    </button>
-                    <button type="button" wire:click="confirmSaveForApproval" wire:loading.attr="disabled" wire:target="confirmSaveForApproval"
-                        class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-                        Save for approval
-                    </button>
-                </div>
-            </div>
-        </div>
-    @endif
-
-    @if($editing && $showExitFromFlags)
-        <div class="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/40 p-6" wire:key="exit-from-flags-dialog">
-            <div class="popup mt-10 w-full max-w-2xl bg-white p-5 shadow-xl">
-                @if($exitFromFlagsMessage !== '')
-                    <p class="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{{ $exitFromFlagsMessage }}</p>
-                @endif
-                <livewire:corehr.actions.exit-employment :employment="$editing" :key="'list-exit-'.$editing->id" />
-            </div>
-        </div>
-    @endif
 </div>

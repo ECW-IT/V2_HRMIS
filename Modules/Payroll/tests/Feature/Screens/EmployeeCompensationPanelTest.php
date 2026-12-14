@@ -5,7 +5,7 @@ namespace Modules\Payroll\Tests\Feature\Screens;
 use App\Support\Company\CompanyContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
-use Modules\CoreHr\Livewire\EmployeesIndex;
+use Modules\CoreHr\Livewire\EmployeeEdit;
 use Modules\Payroll\Database\Seeders\PayComponentSeeder;
 use Modules\Payroll\Livewire\EmployeeCompensationPanel;
 use Modules\Payroll\Models\EmployeeCompensation;
@@ -86,15 +86,14 @@ class EmployeeCompensationPanelTest extends TestCase
             ->assertDontSee('HOSTEL');
     }
 
-    public function test_edit_modal_pay_step_can_open_add_component(): void
+    public function test_edit_page_pay_section_can_open_add_component(): void
     {
         $company = $this->company();
         $employment = $this->paid('2026-01-01', $company);
 
         $this->loginAs('hr-manager', $company);
 
-        Livewire::test(EmployeesIndex::class)
-            ->call('openEdit', $employment->id)
+        Livewire::test(EmployeeEdit::class, ['employment' => $employment])
             ->assertSee('Salary details')
             ->assertSee('Basic salary')
             ->assertSee('Allowance / deduction');

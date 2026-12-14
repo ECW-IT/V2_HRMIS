@@ -8,10 +8,12 @@ use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\Attendance\Exceptions\AttendanceNotActive;
 use Modules\Attendance\Models\BiometricEnrolment;
+use Modules\Attendance\Models\DeviceGroup;
 use Modules\Attendance\Services\EnrolmentService;
 use Modules\Attendance\Services\ManualTimecardService;
 use Modules\CoreHr\Database\Seeders\RegionSeeder;
 use Modules\CoreHr\Database\Seeders\RelationshipSeeder;
+use Modules\CoreHr\Livewire\EmployeeEdit;
 use Modules\CoreHr\Livewire\EmployeeProfile;
 use Modules\CoreHr\Livewire\EmployeesIndex;
 use Modules\CoreHr\Livewire\HireWizard;
@@ -39,47 +41,18 @@ class ModuleActiveFlagsTest extends TestCase
         $this->seed(ApprovalDefinitionSeeder::class);
     }
 
-    public function test_hire_with_attendance_active_requires_fingerprint(): void
+    public function test_hire_with_attendance_active_without_fingerprint_skips_enrolment(): void
     {
-        $this->seed(RegionSeeder::class);
-        $this->seed(RelationshipSeeder::class);
         $c = $this->company();
-        $a = $this->asg($c);
-        $categoryId = EmployeeCategory::factory()->create()->id;
+        DeviceGroup::factory()->create(['code' => 'D01', 'name' => 'main']);
         $this->loginAs('hr-manager', $c);
-        $this->travelTo('2026-12-01');
 
-        $component = Livewire::test(HireWizard::class)
-            ->set('companyId', $c->id)->set('nic', '853400937V')->call('next');
+        $component = $this->walkHire($c, ['attendanceActive' => true]);
+        $component->call('hire')->assertHasNoErrors()->assertRedirect();
 
-        foreach ([
-            'fullName' => 'Nimal Perera',
-            'callingName' => 'Nimal',
-            'maritalStatus' => 'MARRIED',
-            'nationality' => 'Sri Lankan',
-            'region' => 'Buddhism',
-            'arriveWorkFrom' => 'HOME',
-            'province' => 'Western',
-            'electorateDistrict' => 'Gampaha',
-            'gnDivision' => 'Nittambuwa North',
-            'mobile' => '0771234567',
-            'addressLine1' => '12 Main St',
-            'city' => 'Nittambuwa',
-            'emergencyContacts' => [
-                ['name' => 'Kamala Perera', 'relationship' => 'Wife', 'phone' => '0771111111'],
-            ],
-        ] as $property => $value) {
-            $component->set($property, $value);
-        }
-
-        $component->call('next')
-            ->set('type', 'PERMANENT')->set('hireDate', '2026-12-01')->set('attendanceActive', true)
-            ->set('employeeCategoryId', $categoryId)
-            ->set('departmentId', $a['org_unit_id'])->set('orgUnitId', $a['org_unit_id'])->set('designationId', $a['designation_id'])
-            ->set('shiftId', $this->shift()->id)->call('next')
-            ->set('basicSalary', '55000.00')->set('otRateMode', OtRateMode::CALCULATED->value)
-            ->set('isCash', true)->call('next')
-            ->assertHasErrors(['deviceGroup', 'deviceUserId']);
+        $e = Employment::sole();
+        $this->assertTrue($e->attendance_active);
+        $this->assertSame(0, BiometricEnrolment::query()->count());
     }
 
     public function test_hire_with_attendance_inactive_skips_enrolment(): void
@@ -282,15 +255,13 @@ class ModuleActiveFlagsTest extends TestCase
             ->assertSee('Exit employee');
     }
 
-    public function test_turning_hrmis_off_from_list_edit_opens_the_exit_dialog(): void
+    public function test_turning_hrmis_off_from_edit_page_opens_the_exit_dialog(): void
     {
         $c = $this->company();
         $e = $this->hired(c: $c);
         $this->loginAs('hr-manager', $c);
 
-        Livewire::test(EmployeesIndex::class)
-            ->call('openEdit', $e->id)
-            ->set('editStep', 2)
+        Livewire::test(EmployeeEdit::class, ['employment' => $e])
             ->assertSet('showExitFromFlags', false)
             ->call('openExitFromModuleFlags')
             ->assertSet('showExitFromFlags', true)
@@ -405,15 +376,13 @@ class ModuleActiveFlagsTest extends TestCase
             ->assertDontSee($payrollOn->employee_no);
     }
 
-    public function test_open_edit_is_forbidden_for_resigned_employees(): void
+    public function test_edit_page_is_forbidden_for_resigned_employees(): void
     {
         $c = $this->company();
         $e = $this->hired(c: $c, emp: ['hrmis_active' => false]);
         $this->loginAs('hr-manager', $c);
 
-        Livewire::test(EmployeesIndex::class)
-            ->call('openEdit', $e->id)
-            ->assertForbidden();
+        $this->get(route('employees.edit', $e))->assertForbidden();
     }
 
     /** @param  array<string, mixed>  $employment */
@@ -438,11 +407,12 @@ class ModuleActiveFlagsTest extends TestCase
             'province' => 'Western',
             'electorateDistrict' => 'Gampaha',
             'gnDivision' => 'Nittambuwa North',
+            'distanceKm' => '12.5',
             'mobile' => '0771234567',
             'addressLine1' => '12 Main St',
             'city' => 'Nittambuwa',
             'emergencyContacts' => [
-                ['name' => 'Kamala Perera', 'relationship' => 'Wife', 'phone' => '0771111111'],
+                ['name' => 'Kamala Perera', 'relationship' => 'Wife', 'phone' => '0771111111', 'address' => ''],
             ],
         ] as $property => $value) {
             $component->set($property, $value);

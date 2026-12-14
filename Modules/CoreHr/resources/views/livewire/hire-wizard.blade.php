@@ -311,7 +311,7 @@
                                 <td class="px-3 py-2 text-gray-700">{{ $contact['name'] }}</td>
                                 <td class="px-3 py-2 text-gray-700">{{ $contact['relationship'] }}</td>
                                 <td class="px-3 py-2 text-gray-700">{{ $contact['phone'] }}</td>
-                                <td class="px-3 py-2 text-gray-700">{{ $contact['address'] !== '' ? $contact['address'] : '—' }}</td>
+                                <td class="px-3 py-2 text-gray-700">{{ ($contact['address'] ?? '') !== '' ? $contact['address'] : '—' }}</td>
                                 <td class="px-3 py-2 text-right">
                                     <x-action-icon-button variant="remove" label="Remove emergency contact" wire:click="removeEmergencyContact({{ $index }})" />
                                 </td>
