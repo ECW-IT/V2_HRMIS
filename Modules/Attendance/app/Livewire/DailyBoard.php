@@ -33,7 +33,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DailyBoard extends Component
 {
-    public string $date = '';
+    public string $from = '';
+
+    public string $to = '';
 
     public string $orgUnitId = '';
 
@@ -44,7 +46,9 @@ class DailyBoard extends Component
     public function mount(): void
     {
         $this->authorize('timecard.view');
-        $this->date = now()->toDateString();
+        $today = now()->toDateString();
+        $this->from = $today;
+        $this->to = $today;
     }
 
     public function export(): BinaryFileResponse
@@ -57,15 +61,15 @@ class DailyBoard extends Component
     public function downloadReport(DailyAttendanceReportService $reports): StreamedResponse
     {
         $this->authorize('timecard.view');
-        $date = $this->safeDate();
-        $report = $reports->build($date, $this->orgUnitId, $this->shiftId, $this->status);
+        [$from, $to] = $this->safeRange();
+        $report = $this->absentReport($reports, $from, $to);
         $pdf = Pdf::loadView('attendance::pdf.daily-attendance-report', [
             'report' => $report,
         ])->setPaper('a4', 'portrait');
 
         return response()->streamDownload(
             fn () => print ($pdf->output()),
-            'employee-absent-report-'.$date.'.pdf',
+            $this->reportFilename('employee-absent-report', $from, $to),
             ['Content-Type' => 'application/pdf'],
         );
     }
@@ -73,15 +77,15 @@ class DailyBoard extends Component
     public function downloadAttendanceReport(DailyAttendanceReportService $reports): StreamedResponse
     {
         $this->authorize('timecard.view');
-        $date = $this->safeDate();
-        $report = $reports->buildPresent($date, $this->orgUnitId, $this->shiftId, $this->status);
+        [$from, $to] = $this->safeRange();
+        $report = $this->presentReport($reports, $from, $to);
         $pdf = Pdf::loadView('attendance::pdf.daily-present-report', [
             'report' => $report,
         ])->setPaper('a4', 'portrait');
 
         return response()->streamDownload(
             fn () => print ($pdf->output()),
-            'employee-attendance-report-'.$date.'.pdf',
+            $this->reportFilename('employee-attendance-report', $from, $to),
             ['Content-Type' => 'application/pdf'],
         );
     }
@@ -89,15 +93,15 @@ class DailyBoard extends Component
     public function downloadIncompleteReport(DailyAttendanceReportService $reports): StreamedResponse
     {
         $this->authorize('timecard.view');
-        $date = $this->safeDate();
-        $report = $reports->buildIncomplete($date, $this->orgUnitId, $this->shiftId, $this->status);
+        [$from, $to] = $this->safeRange();
+        $report = $this->incompleteReport($reports, $from, $to);
         $pdf = Pdf::loadView('attendance::pdf.daily-incomplete-report', [
             'report' => $report,
         ])->setPaper('a4', 'portrait');
 
         return response()->streamDownload(
             fn () => print ($pdf->output()),
-            'incomplete-attendance-report-'.$date.'.pdf',
+            $this->reportFilename('incomplete-attendance-report', $from, $to),
             ['Content-Type' => 'application/pdf'],
         );
     }
@@ -125,7 +129,36 @@ class DailyBoard extends Component
      */
     private function build(): array
     {
-        $date = $this->safeDate();
+        [$from, $to] = $this->safeRange();
+        $emptyCards = [
+            'Present' => 0,
+            'Absent' => 0,
+            'On leave' => 0,
+            'Missing punch' => 0,
+            'Late' => 0,
+            'No time profile' => 0,
+        ];
+        $rows = [];
+        $cards = $emptyCards;
+
+        foreach ($this->datesInRange($from, $to) as $date) {
+            $day = $this->buildForDate($date);
+            foreach ($day['cards'] as $label => $count) {
+                $cards[$label] = ($cards[$label] ?? 0) + $count;
+            }
+            foreach ($day['rows'] as $row) {
+                $rows[] = $row;
+            }
+        }
+
+        return ['rows' => $rows, 'cards' => $cards];
+    }
+
+    /**
+     * @return array{rows: list<array<string, string>>, cards: array<string, int>}
+     */
+    private function buildForDate(string $date): array
+    {
         $employments = $this->employments($date);
         $emptyCards = [
             'Present' => 0,
@@ -141,14 +174,14 @@ class DailyBoard extends Component
         }
 
         $ids = $employments->pluck('id')->all();
-        [$from, $to] = WorkDate::window($date);
+        [$windowFrom, $windowTo] = WorkDate::window($date);
         $isToday = $date === Carbon::now(config('app.timezone'))->toDateString();
 
         $punchCounts = Punch::query()
             ->whereIn('employment_id', $ids)
             ->where('resolution', PunchResolution::RESOLVED)
-            ->where('punched_at', '>=', $from)
-            ->where('punched_at', '<', $to)
+            ->where('punched_at', '>=', $windowFrom)
+            ->where('punched_at', '<', $windowTo)
             ->groupBy('employment_id')
             ->selectRaw('employment_id, COUNT(*) as punch_count, MIN(punched_at) as first_at, MAX(punched_at) as last_at')
             ->get()
@@ -233,6 +266,7 @@ class DailyBoard extends Component
 
             $rows[] = [
                 'id' => (string) $employment->id,
+                'date' => $date,
                 'employee_no' => (string) $employment->employee_no,
                 'name' => (string) ($employment->person?->displayCallingName() ?? ''),
                 'org_unit' => (string) ($assignment?->orgUnit?->name ?? ''),
@@ -251,8 +285,6 @@ class DailyBoard extends Component
     }
 
     /**
-     * Compute cards only when missing or punch data no longer matches the card.
-     *
      * @param  Collection<int, Employment>  $employments
      * @param  Collection<int|string, mixed>  $punchCounts
      * @param  Collection<int|string, Timecard>  $timecards
@@ -420,15 +452,153 @@ class DailyBoard extends Component
         }
     }
 
-    private function safeDate(): string
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function safeRange(): array
     {
-        try {
-            return Carbon::parse($this->date)->toDateString();
-        } catch (\Throwable) {
-            $this->date = now()->toDateString();
+        $today = now()->toDateString();
+        $from = $this->parseDate($this->from) ?? $today;
+        $to = $this->parseDate($this->to) ?? $today;
+        $this->from = $from;
+        $this->to = $to;
 
-            return $this->date;
+        if ($to < $from) {
+            [$from, $to] = [$to, $from];
+            $this->from = $from;
+            $this->to = $to;
         }
+
+        return [$from, $to];
+    }
+
+    private function parseDate(string $value): ?string
+    {
+        if ($value === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function datesInRange(string $from, string $to): array
+    {
+        $start = Carbon::parse($from)->startOfDay();
+        $end = Carbon::parse($to)->startOfDay();
+        $dates = [];
+        $cursor = $start->copy();
+        while ($cursor->lte($end)) {
+            $dates[] = $cursor->toDateString();
+            $cursor->addDay();
+        }
+
+        return $dates;
+    }
+
+    /** @return array<string, mixed> */
+    private function absentReport(DailyAttendanceReportService $reports, string $from, string $to): array
+    {
+        if ($from === $to) {
+            return $reports->build($from, $this->orgUnitId, $this->shiftId, $this->status);
+        }
+
+        return $this->mergeDayReports(
+            fn (string $date) => $reports->build($date, $this->orgUnitId, $this->shiftId, $this->status),
+            $from,
+            $to,
+            'absent_count',
+            'absent_rate',
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function presentReport(DailyAttendanceReportService $reports, string $from, string $to): array
+    {
+        if ($from === $to) {
+            return $reports->buildPresent($from, $this->orgUnitId, $this->shiftId, $this->status);
+        }
+
+        return $this->mergeDayReports(
+            fn (string $date) => $reports->buildPresent($date, $this->orgUnitId, $this->shiftId, $this->status),
+            $from,
+            $to,
+            'present_count',
+            'present_rate',
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function incompleteReport(DailyAttendanceReportService $reports, string $from, string $to): array
+    {
+        if ($from === $to) {
+            return $reports->buildIncomplete($from, $this->orgUnitId, $this->shiftId, $this->status);
+        }
+
+        return $this->mergeDayReports(
+            fn (string $date) => $reports->buildIncomplete($date, $this->orgUnitId, $this->shiftId, $this->status),
+            $from,
+            $to,
+            'incomplete_count',
+            'incomplete_rate',
+        );
+    }
+
+    /**
+     * @param  callable(string): array<string, mixed>  $builder
+     * @return array<string, mixed>
+     */
+    private function mergeDayReports(
+        callable $builder,
+        string $from,
+        string $to,
+        string $countKey,
+        string $rateKey,
+    ): array {
+        $groups = [];
+        $totalFull = 0;
+        $totalPart = 0;
+        $scopeLabel = 'Department (All)';
+
+        foreach ($this->datesInRange($from, $to) as $date) {
+            $day = $builder($date);
+            $scopeLabel = (string) ($day['scope_label'] ?? $scopeLabel);
+            $totalFull += (int) ($day['totals']['full_count'] ?? 0);
+            $totalPart += (int) ($day['totals'][$countKey] ?? 0);
+
+            foreach ($day['groups'] as $group) {
+                $groups[] = [
+                    ...$group,
+                    'name' => $group['name'].' — '.$date,
+                ];
+            }
+        }
+
+        $rate = $totalFull === 0 ? '0.0' : number_format(($totalPart / $totalFull) * 100, 1, '.', '');
+
+        return [
+            'date' => $from.' to '.$to,
+            'scope_label' => $scopeLabel,
+            'groups' => $groups,
+            'totals' => [
+                'full_count' => $totalFull,
+                $countKey => $totalPart,
+                $rateKey => $rate,
+            ],
+        ];
+    }
+
+    private function reportFilename(string $prefix, string $from, string $to): string
+    {
+        return $from === $to
+            ? $prefix.'-'.$from.'.pdf'
+            : $prefix.'-'.$from.'-to-'.$to.'.pdf';
     }
 
     private function clock(mixed $value): string

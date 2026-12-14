@@ -58,8 +58,11 @@
     </div>
 
     <div class="flex flex-wrap gap-3">
-        <label class="text-xs text-gray-600">Date
-            <input type="date" wire:model.live="date" class="mt-1 block rounded border px-3 py-1 text-sm" />
+        <label class="text-xs text-gray-600">Date from
+            <input type="date" wire:model.live="from" class="mt-1 block rounded border px-3 py-1 text-sm" />
+        </label>
+        <label class="text-xs text-gray-600">Date to
+            <input type="date" wire:model.live="to" class="mt-1 block rounded border px-3 py-1 text-sm" />
         </label>
         <label class="text-xs text-gray-600">Org unit
             <select wire:model.live="orgUnitId" class="mt-1 block rounded border px-3 py-1 text-sm">
@@ -116,6 +119,7 @@
         <table class="w-full table-compact text-sm">
             <thead class="erp-thead border-b">
                 <tr>
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Date</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Employee no.</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Calling name</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Org unit</th>
@@ -130,7 +134,7 @@
             <tbody class="divide-y">
                 @forelse($rows as $row)
                     <tr
-                        wire:key="board-{{ $row['id'] }}"
+                        wire:key="board-{{ $row['id'] }}-{{ $row['date'] }}"
                         onclick="window.location='{{ route('attendance.timecards.show', $row['id']) }}?month={{ $row['month'] }}'"
                         @class([
                             'cursor-pointer',
@@ -140,6 +144,7 @@
                             'hover:bg-gray-50' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Too little presence'], true),
                         ])
                     >
+                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['date'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['employee_no'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['name'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['org_unit'] }}</td>
@@ -160,7 +165,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9" class="px-3 py-6 text-center text-sm text-gray-500">No employees for this date.</td>
+                        <td colspan="10" class="px-3 py-6 text-center text-sm text-gray-500">No employees for this date range.</td>
                     </tr>
                 @endforelse
             </tbody>

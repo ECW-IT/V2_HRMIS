@@ -81,7 +81,7 @@ class DailyBoardTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(DailyBoard::class)
-            ->set('date', '2026-12-01')
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
             ->assertSee('Missing punch');
     }
 
@@ -96,7 +96,7 @@ class DailyBoardTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(DailyBoard::class)
-            ->set('date', '2026-12-01')
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
             ->assertSee('Too little presence')
             ->assertSeeHtml('bg-amber-50')
             ->assertSeeHtml('bg-amber-100');
@@ -352,7 +352,7 @@ class DailyBoardTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(DailyBoard::class)
-            ->set('date', '2026-12-01')
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
             ->assertSee('Morning late')
             ->assertSee('Evening late')
             ->assertSeeHtml('>31</td>')
@@ -382,7 +382,7 @@ class DailyBoardTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(DailyBoard::class)
-            ->set('date', '2026-12-01')
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
             ->assertSeeHtml('>30</td>');
 
         $this->assertDatabaseHas('timecards', [
@@ -409,7 +409,7 @@ class DailyBoardTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(DailyBoard::class)
-            ->set('date', '2026-12-01')
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
             ->assertSeeHtml('>31</td>');
 
         $this->assertDatabaseHas('timecards', [
@@ -438,7 +438,7 @@ class DailyBoardTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(DailyBoard::class)
-            ->set('date', '2026-12-01')
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
             ->assertSeeHtml('>31</td>')
             ->assertSeeHtml('>30</td>');
 
@@ -491,7 +491,7 @@ class DailyBoardTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(DailyBoard::class)
-            ->set('date', '2026-12-01')
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
             ->assertSeeHtml('>30</td>');
 
         $this->assertDatabaseHas('timecards', [
