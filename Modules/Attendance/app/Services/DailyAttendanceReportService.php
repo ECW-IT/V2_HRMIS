@@ -20,8 +20,10 @@ use Modules\Organisation\Services\OrgUnitService;
 
 final class DailyAttendanceReportService
 {
+    /** @var Collection<int|string, OrgUnit>|null */
+    private ?Collection $orgUnitsById = null;
+
     public function __construct(
-        private readonly TimeProfileService $profiles,
         private readonly OrgUnitService $orgUnits,
     ) {}
 
@@ -49,9 +51,9 @@ final class DailyAttendanceReportService
     {
         $date = $this->safeDate($date);
         $scopeLabel = $this->scopeLabel($orgUnitId);
-        $employments = $this->employments($date, $orgUnitId, $shiftId);
+        $ctx = $this->dayContext($date, $orgUnitId, $shiftId);
 
-        if ($employments->isEmpty()) {
+        if ($ctx['employments']->isEmpty()) {
             return [
                 'date' => $date,
                 'scope_label' => $scopeLabel,
@@ -64,63 +66,27 @@ final class DailyAttendanceReportService
             ];
         }
 
-        $ids = $employments->pluck('id')->all();
-        [$from, $to] = WorkDate::window($date);
-        $isToday = $date === Carbon::now(config('app.timezone'))->toDateString();
-
-        $punchCounts = Punch::query()
-            ->whereIn('employment_id', $ids)
-            ->where('resolution', PunchResolution::RESOLVED)
-            ->where('punched_at', '>=', $from)
-            ->where('punched_at', '<', $to)
-            ->groupBy('employment_id')
-            ->selectRaw('employment_id, COUNT(*) as punch_count, MIN(punched_at) as first_at, MAX(punched_at) as last_at')
-            ->get()
-            ->keyBy('employment_id');
-
-        $timecards = Timecard::query()
-            ->whereIn('employment_id', $ids)
-            ->whereDate('work_date', $date)
-            ->get()
-            ->keyBy('employment_id');
-
-        $leaveService = app(LeaveService::class);
-        $seen = [];
-        foreach (
-            LeaveRequest::query()
-                ->whereIn('employment_id', $ids)
-                ->whereDate('date', $date)
-                ->whereIn('status', [LeaveStatus::PENDING, LeaveStatus::APPROVED])
-                ->get(['employment_id']) as $candidate
-        ) {
-            $employmentId = (int) $candidate->employment_id;
-            if (isset($seen[$employmentId])) {
-                continue;
-            }
-            $seen[$employmentId] = true;
-            $leaveService->voidIfAttended($employmentId, $date);
-        }
+        $this->voidLeaveForPunched($ctx['punchCounts'], $date);
 
         $leaveReasons = LeaveRequest::query()
-            ->whereIn('employment_id', $ids)
+            ->whereIn('employment_id', $ctx['ids'])
             ->whereDate('date', $date)
             ->where('status', LeaveStatus::APPROVED)
             ->get(['employment_id', 'reason'])
             ->keyBy(fn (LeaveRequest $leave) => (int) $leave->employment_id);
 
-        /** @var array<string, array{name: string, employees: list<array{employment_id: int, employee_no: string, name: string, base_status: string, remark: string}>}> $buckets */
+        /** @var array<string, array{name: string, full_count: int, employees: list<array{employment_id: int, employee_no: string, name: string, base_status: string, remark: string}>}> $buckets */
         $buckets = [];
 
-        foreach ($employments as $employment) {
+        foreach ($ctx['employments'] as $employment) {
             $employmentId = (int) $employment->id;
-            $profile = $this->profiles->on($employment, $date);
-            $card = $timecards->get($employment->id);
-            $punchCount = (int) ($punchCounts->get($employment->id)?->punch_count ?? 0);
+            $card = $ctx['timecards']->get($employment->id);
+            $punchCount = (int) ($ctx['punchCounts']->get($employment->id)?->punch_count ?? 0);
             $leave = $leaveReasons->get($employmentId);
 
             if ($leave !== null && $punchCount === 0) {
                 $base = 'On leave';
-            } elseif ($isToday) {
+            } elseif ($ctx['isToday']) {
                 $base = $punchCount >= 2 ? 'Present' : ($punchCount === 1 ? 'In' : 'Absent');
             } else {
                 $base = $this->pastStatus($card);
@@ -130,10 +96,7 @@ final class DailyAttendanceReportService
                 continue;
             }
 
-            $assignment = $employment->assignmentOn($date);
-            $section = $this->resolveSectionUnit($assignment?->orgUnit);
-            $groupKey = ($section?->id ?? 0).'|'.($section?->name ?? 'Unassigned');
-            $groupName = $section?->name ?? 'Unassigned';
+            [$groupKey, $groupName] = $this->groupFor($employment, $date);
 
             if (! isset($buckets[$groupKey])) {
                 $buckets[$groupKey] = [
@@ -241,9 +204,9 @@ final class DailyAttendanceReportService
     {
         $date = $this->safeDate($date);
         $scopeLabel = $this->scopeLabel($orgUnitId);
-        $employments = $this->employments($date, $orgUnitId, $shiftId);
+        $ctx = $this->dayContext($date, $orgUnitId, $shiftId);
 
-        if ($employments->isEmpty()) {
+        if ($ctx['employments']->isEmpty()) {
             return [
                 'date' => $date,
                 'scope_label' => $scopeLabel,
@@ -256,45 +219,10 @@ final class DailyAttendanceReportService
             ];
         }
 
-        $ids = $employments->pluck('id')->all();
-        [$from, $to] = WorkDate::window($date);
-        $isToday = $date === Carbon::now(config('app.timezone'))->toDateString();
-
-        $punchCounts = Punch::query()
-            ->whereIn('employment_id', $ids)
-            ->where('resolution', PunchResolution::RESOLVED)
-            ->where('punched_at', '>=', $from)
-            ->where('punched_at', '<', $to)
-            ->groupBy('employment_id')
-            ->selectRaw('employment_id, COUNT(*) as punch_count, MIN(punched_at) as first_at, MAX(punched_at) as last_at')
-            ->get()
-            ->keyBy('employment_id');
-
-        $timecards = Timecard::query()
-            ->whereIn('employment_id', $ids)
-            ->whereDate('work_date', $date)
-            ->get()
-            ->keyBy('employment_id');
-
-        $leaveService = app(LeaveService::class);
-        $seen = [];
-        foreach (
-            LeaveRequest::query()
-                ->whereIn('employment_id', $ids)
-                ->whereDate('date', $date)
-                ->whereIn('status', [LeaveStatus::PENDING, LeaveStatus::APPROVED])
-                ->get(['employment_id']) as $candidate
-        ) {
-            $employmentId = (int) $candidate->employment_id;
-            if (isset($seen[$employmentId])) {
-                continue;
-            }
-            $seen[$employmentId] = true;
-            $leaveService->voidIfAttended($employmentId, $date);
-        }
+        $this->voidLeaveForPunched($ctx['punchCounts'], $date);
 
         $onLeaveIds = LeaveRequest::query()
-            ->whereIn('employment_id', $ids)
+            ->whereIn('employment_id', $ctx['ids'])
             ->whereDate('date', $date)
             ->where('status', LeaveStatus::APPROVED)
             ->pluck('employment_id')
@@ -304,28 +232,18 @@ final class DailyAttendanceReportService
         /** @var array<string, array{name: string, full_count: int, employees: list<array{employee_no: string, name: string, status: string, first_in: string, last_out: string}>}> $buckets */
         $buckets = [];
 
-        foreach ($employments as $employment) {
+        foreach ($ctx['employments'] as $employment) {
             $employmentId = (int) $employment->id;
-            $card = $timecards->get($employment->id);
-            $counts = $punchCounts->get($employment->id);
+            $card = $ctx['timecards']->get($employment->id);
+            $counts = $ctx['punchCounts']->get($employment->id);
             $punchCount = (int) ($counts->punch_count ?? 0);
-
-            if (in_array($employmentId, $onLeaveIds, true) && $punchCount === 0) {
-                $base = 'On leave';
-            } elseif ($isToday) {
-                $base = $punchCount >= 2 ? 'Present' : ($punchCount === 1 ? 'In' : 'Absent');
-            } else {
-                $base = $this->pastStatus($card);
-            }
+            $base = $this->resolveBase($employmentId, $punchCount, $card, $onLeaveIds, $ctx['isToday']);
 
             if ($status !== '' && $status !== $base) {
                 continue;
             }
 
-            $assignment = $employment->assignmentOn($date);
-            $section = $this->resolveSectionUnit($assignment?->orgUnit);
-            $groupKey = ($section?->id ?? 0).'|'.($section?->name ?? 'Unassigned');
-            $groupName = $section?->name ?? 'Unassigned';
+            [$groupKey, $groupName] = $this->groupFor($employment, $date);
 
             if (! isset($buckets[$groupKey])) {
                 $buckets[$groupKey] = [
@@ -341,23 +259,11 @@ final class DailyAttendanceReportService
                 continue;
             }
 
-            $displayName = (string) ($employment->person?->displayCallingName() ?? '');
-
-            if ($isToday) {
-                $firstIn = $this->clock($counts->first_at ?? null);
-                $lastOut = $punchCount >= 2 ? $this->clock($counts->last_at ?? null) : '';
-            } else {
-                $firstIn = $card?->first_in !== null
-                    ? $card->first_in->timezone(config('app.timezone'))->format('H:i')
-                    : $this->clock($counts->first_at ?? null);
-                $lastOut = $card?->last_out !== null
-                    ? $card->last_out->timezone(config('app.timezone'))->format('H:i')
-                    : ($punchCount >= 2 ? $this->clock($counts->last_at ?? null) : '');
-            }
+            [$firstIn, $lastOut] = $this->inOutTimes($counts, $card, $punchCount, $ctx['isToday']);
 
             $buckets[$groupKey]['employees'][] = [
                 'employee_no' => (string) $employment->employee_no,
-                'name' => $displayName,
+                'name' => (string) ($employment->person?->displayCallingName() ?? ''),
                 'status' => $base,
                 'first_in' => $firstIn,
                 'last_out' => $lastOut,
@@ -443,9 +349,9 @@ final class DailyAttendanceReportService
     {
         $date = $this->safeDate($date);
         $scopeLabel = $this->scopeLabel($orgUnitId);
-        $employments = $this->employments($date, $orgUnitId, $shiftId);
+        $ctx = $this->dayContext($date, $orgUnitId, $shiftId);
 
-        if ($employments->isEmpty()) {
+        if ($ctx['employments']->isEmpty()) {
             return [
                 'date' => $date,
                 'scope_label' => $scopeLabel,
@@ -458,45 +364,10 @@ final class DailyAttendanceReportService
             ];
         }
 
-        $ids = $employments->pluck('id')->all();
-        [$from, $to] = WorkDate::window($date);
-        $isToday = $date === Carbon::now(config('app.timezone'))->toDateString();
-
-        $punchCounts = Punch::query()
-            ->whereIn('employment_id', $ids)
-            ->where('resolution', PunchResolution::RESOLVED)
-            ->where('punched_at', '>=', $from)
-            ->where('punched_at', '<', $to)
-            ->groupBy('employment_id')
-            ->selectRaw('employment_id, COUNT(*) as punch_count, MIN(punched_at) as first_at, MAX(punched_at) as last_at')
-            ->get()
-            ->keyBy('employment_id');
-
-        $timecards = Timecard::query()
-            ->whereIn('employment_id', $ids)
-            ->whereDate('work_date', $date)
-            ->get()
-            ->keyBy('employment_id');
-
-        $leaveService = app(LeaveService::class);
-        $seen = [];
-        foreach (
-            LeaveRequest::query()
-                ->whereIn('employment_id', $ids)
-                ->whereDate('date', $date)
-                ->whereIn('status', [LeaveStatus::PENDING, LeaveStatus::APPROVED])
-                ->get(['employment_id']) as $candidate
-        ) {
-            $employmentId = (int) $candidate->employment_id;
-            if (isset($seen[$employmentId])) {
-                continue;
-            }
-            $seen[$employmentId] = true;
-            $leaveService->voidIfAttended($employmentId, $date);
-        }
+        $this->voidLeaveForPunched($ctx['punchCounts'], $date);
 
         $onLeaveIds = LeaveRequest::query()
-            ->whereIn('employment_id', $ids)
+            ->whereIn('employment_id', $ctx['ids'])
             ->whereDate('date', $date)
             ->where('status', LeaveStatus::APPROVED)
             ->pluck('employment_id')
@@ -506,28 +377,18 @@ final class DailyAttendanceReportService
         /** @var array<string, array{name: string, full_count: int, employees: list<array{employee_no: string, name: string, status: string, first_in: string, last_out: string}>}> $buckets */
         $buckets = [];
 
-        foreach ($employments as $employment) {
+        foreach ($ctx['employments'] as $employment) {
             $employmentId = (int) $employment->id;
-            $card = $timecards->get($employment->id);
-            $counts = $punchCounts->get($employment->id);
+            $card = $ctx['timecards']->get($employment->id);
+            $counts = $ctx['punchCounts']->get($employment->id);
             $punchCount = (int) ($counts->punch_count ?? 0);
-
-            if (in_array($employmentId, $onLeaveIds, true) && $punchCount === 0) {
-                $base = 'On leave';
-            } elseif ($isToday) {
-                $base = $punchCount >= 2 ? 'Present' : ($punchCount === 1 ? 'In' : 'Absent');
-            } else {
-                $base = $this->pastStatus($card);
-            }
+            $base = $this->resolveBase($employmentId, $punchCount, $card, $onLeaveIds, $ctx['isToday']);
 
             if ($status !== '' && $status !== $base) {
                 continue;
             }
 
-            $assignment = $employment->assignmentOn($date);
-            $section = $this->resolveSectionUnit($assignment?->orgUnit);
-            $groupKey = ($section?->id ?? 0).'|'.($section?->name ?? 'Unassigned');
-            $groupName = $section?->name ?? 'Unassigned';
+            [$groupKey, $groupName] = $this->groupFor($employment, $date);
 
             if (! isset($buckets[$groupKey])) {
                 $buckets[$groupKey] = [
@@ -543,28 +404,16 @@ final class DailyAttendanceReportService
                 continue;
             }
 
-            if ($isToday) {
-                $firstIn = $this->clock($counts->first_at ?? null);
-                $lastOut = $punchCount >= 2 ? $this->clock($counts->last_at ?? null) : '';
-            } else {
-                $firstIn = $card?->first_in !== null
-                    ? $card->first_in->timezone(config('app.timezone'))->format('H:i')
-                    : $this->clock($counts->first_at ?? null);
-                $lastOut = $card?->last_out !== null
-                    ? $card->last_out->timezone(config('app.timezone'))->format('H:i')
-                    : ($punchCount >= 2 ? $this->clock($counts->last_at ?? null) : '');
-            }
+            [$firstIn, $lastOut] = $this->inOutTimes($counts, $card, $punchCount, $ctx['isToday']);
 
             $missingTime = $firstIn === '' || $lastOut === '';
             if (! $missingTime && $base !== 'Too little presence') {
                 continue;
             }
 
-            $displayName = (string) ($employment->person?->displayCallingName() ?? '');
-
             $buckets[$groupKey]['employees'][] = [
                 'employee_no' => (string) $employment->employee_no,
-                'name' => $displayName,
+                'name' => (string) ($employment->person?->displayCallingName() ?? ''),
                 'status' => $base,
                 'first_in' => $firstIn,
                 'last_out' => $lastOut,
@@ -731,6 +580,137 @@ final class DailyAttendanceReportService
     }
 
     /**
+     * @return array{
+     *     employments: Collection<int, Employment>,
+     *     ids: list<int|string>,
+     *     punchCounts: Collection<int|string, mixed>,
+     *     timecards: Collection<int|string, Timecard>,
+     *     isToday: bool
+     * }
+     */
+    private function dayContext(string $date, string $orgUnitId, string $shiftId): array
+    {
+        $this->orgUnitsById = null;
+        $employments = $this->employments($date, $orgUnitId, $shiftId);
+
+        if ($employments->isEmpty()) {
+            return [
+                'employments' => $employments,
+                'ids' => [],
+                'punchCounts' => collect(),
+                'timecards' => collect(),
+                'isToday' => $date === Carbon::now(config('app.timezone'))->toDateString(),
+            ];
+        }
+
+        $ids = $employments->pluck('id')->all();
+        [$from, $to] = WorkDate::window($date);
+
+        $punchCounts = Punch::query()
+            ->whereIn('employment_id', $ids)
+            ->where('resolution', PunchResolution::RESOLVED)
+            ->where('punched_at', '>=', $from)
+            ->where('punched_at', '<', $to)
+            ->groupBy('employment_id')
+            ->selectRaw('employment_id, COUNT(*) as punch_count, MIN(punched_at) as first_at, MAX(punched_at) as last_at')
+            ->get()
+            ->keyBy('employment_id');
+
+        $timecards = Timecard::query()
+            ->whereIn('employment_id', $ids)
+            ->whereDate('work_date', $date)
+            ->get()
+            ->keyBy('employment_id');
+
+        return [
+            'employments' => $employments,
+            'ids' => $ids,
+            'punchCounts' => $punchCounts,
+            'timecards' => $timecards,
+            'isToday' => $date === Carbon::now(config('app.timezone'))->toDateString(),
+        ];
+    }
+
+    /** @param  Collection<int|string, mixed>  $punchCounts */
+    private function voidLeaveForPunched(Collection $punchCounts, string $date): void
+    {
+        $punchedIds = $punchCounts
+            ->filter(fn ($row) => (int) ($row->punch_count ?? 0) > 0)
+            ->keys()
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if ($punchedIds === []) {
+            return;
+        }
+
+        $leaveService = app(LeaveService::class);
+        $seen = [];
+        foreach (
+            LeaveRequest::query()
+                ->whereIn('employment_id', $punchedIds)
+                ->whereDate('date', $date)
+                ->whereIn('status', [LeaveStatus::PENDING, LeaveStatus::APPROVED])
+                ->get(['employment_id']) as $candidate
+        ) {
+            $employmentId = (int) $candidate->employment_id;
+            if (isset($seen[$employmentId])) {
+                continue;
+            }
+            $seen[$employmentId] = true;
+            $leaveService->voidIfAttended($employmentId, $date);
+        }
+    }
+
+    /** @return array{0: string, 1: string} */
+    private function groupFor(Employment $employment, string $date): array
+    {
+        $assignment = $employment->assignments->first()
+            ?? $employment->assignmentOn($date);
+        $section = $this->resolveSectionUnit($assignment?->orgUnit);
+        $groupName = $section?->name ?? 'Unassigned';
+        $groupKey = ($section?->id ?? 0).'|'.$groupName;
+
+        return [$groupKey, $groupName];
+    }
+
+    /**
+     * @param  list<int>  $onLeaveIds
+     */
+    private function resolveBase(int $employmentId, int $punchCount, ?Timecard $card, array $onLeaveIds, bool $isToday): string
+    {
+        if (in_array($employmentId, $onLeaveIds, true) && $punchCount === 0) {
+            return 'On leave';
+        }
+
+        if ($isToday) {
+            return $punchCount >= 2 ? 'Present' : ($punchCount === 1 ? 'In' : 'Absent');
+        }
+
+        return $this->pastStatus($card);
+    }
+
+    /** @return array{0: string, 1: string} */
+    private function inOutTimes(mixed $counts, ?Timecard $card, int $punchCount, bool $isToday): array
+    {
+        if ($isToday) {
+            return [
+                $this->clock($counts->first_at ?? null),
+                $punchCount >= 2 ? $this->clock($counts->last_at ?? null) : '',
+            ];
+        }
+
+        $firstIn = $card?->first_in !== null
+            ? $card->first_in->timezone(config('app.timezone'))->format('H:i')
+            : $this->clock($counts->first_at ?? null);
+        $lastOut = $card?->last_out !== null
+            ? $card->last_out->timezone(config('app.timezone'))->format('H:i')
+            : ($punchCount >= 2 ? $this->clock($counts->last_at ?? null) : '');
+
+        return [$firstIn, $lastOut];
+    }
+
+    /**
      * @return list<string>
      */
     private function datesInRange(string $from, string $to): array
@@ -824,7 +804,10 @@ final class DailyAttendanceReportService
         }
 
         return Employment::query()
-            ->with(['person'])
+            ->with([
+                'person',
+                'assignments' => fn ($query) => $query->effectiveOn($date)->with('orgUnit'),
+            ])
             ->whereDate('hire_date', '<=', $date)
             ->where(function ($query) use ($date) {
                 $query->whereNull('exit_date')->orWhereDate('exit_date', '>=', $date);
@@ -853,17 +836,32 @@ final class DailyAttendanceReportService
 
     private function resolveSectionUnit(?OrgUnit $unit): ?OrgUnit
     {
-        $current = $unit;
+        if ($unit === null) {
+            return null;
+        }
+
+        $index = $this->orgUnitsById();
+        $current = $index->get($unit->id) ?? $unit;
+        $fallback = $current;
+
         while ($current !== null) {
             if ($current->type === OrgUnitType::SECTION || $current->type === OrgUnitType::DEPARTMENT) {
                 return $current;
             }
             $current = $current->parent_id
-                ? OrgUnit::withoutGlobalScopes()->find($current->parent_id)
+                ? $index->get($current->parent_id)
                 : null;
         }
 
-        return $unit;
+        return $fallback;
+    }
+
+    /** @return Collection<int|string, OrgUnit> */
+    private function orgUnitsById(): Collection
+    {
+        return $this->orgUnitsById ??= OrgUnit::withoutGlobalScopes()
+            ->get(['id', 'parent_id', 'name', 'type'])
+            ->keyBy('id');
     }
 
     private function safeDate(string $date): string

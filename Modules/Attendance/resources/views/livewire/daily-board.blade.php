@@ -1,4 +1,20 @@
-<div class="w-full space-y-4 px-4 py-4">
+<div class="relative w-full space-y-4 px-4 py-4">
+    <div
+        wire:loading.flex
+        wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport"
+        class="fixed inset-0 z-50 items-center justify-center bg-slate-900/40"
+        role="status"
+        aria-live="polite"
+    >
+        <div class="mx-4 flex items-center gap-3 rounded-lg bg-white px-5 py-4 shadow-lg">
+            <span class="inline-block h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" aria-hidden="true"></span>
+            <div>
+                <div class="text-sm font-medium text-slate-800">Processing report…</div>
+                <div class="text-xs text-slate-500">Preparing your download. Please wait.</div>
+            </div>
+        </div>
+    </div>
+
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-gray-800">Daily board</h1>
@@ -17,21 +33,26 @@
                 </span>
             </div>
         </div>
-        <div class="flex flex-wrap gap-2">
-            <button type="button" wire:click="export" title="Export" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">
+        <div class="flex flex-wrap items-center gap-2">
+            <span
+                wire:loading.inline-flex
+                wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport"
+                class="items-center gap-1.5 text-xs text-blue-700"
+            >
+                <span class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" aria-hidden="true"></span>
+                Processing…
+            </span>
+            <button type="button" wire:click="export" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport" title="Export" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
-                
             </button>
-            <button type="button" wire:click="downloadReport" title="Absent report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">
+            <button type="button" wire:click="downloadReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport" title="Absent report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-person-x" aria-hidden="true"></i>
             </button>
-            <button type="button" wire:click="downloadAttendanceReport" title="Attendance report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">
+            <button type="button" wire:click="downloadAttendanceReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport" title="Attendance report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-person-check" aria-hidden="true"></i>
-        
             </button>
-            <button type="button" wire:click="downloadIncompleteReport" title="Incomplete report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">
+            <button type="button" wire:click="downloadIncompleteReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport" title="Incomplete report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-                
             </button>
         </div>
     </div>
