@@ -475,7 +475,7 @@
         aria-modal="true"
         aria-label="Employee photo"
     >
-        <div class="relative" style="width: min(90vw, 90vh); height: min(90vw, 90vh);">
+        <div class="relative" style="width: min(70vw, 70vh); height: min(70vw, 70vh);">
             <button
                 type="button"
                 @click="closePhoto()"
@@ -486,7 +486,7 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
             </button>
-            <div class="h-full w-full overflow-hidden rounded-lg bg-black shadow-xl">
+            <div class="h-full w-full overflow-hidden rounded-lg border-4 border-black bg-black shadow-xl">
                 <img
                     x-show="photoSrc !== ''"
                     :src="photoSrc"
