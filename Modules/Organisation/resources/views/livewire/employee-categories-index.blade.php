@@ -27,10 +27,10 @@
                     <th class="px-3 py-2">Level</th>
                     {{-- <th class="px-3 py-2">Code</th> --}}
                     <th class="px-3 py-2">Name</th>
-                    <th class="px-3 py-2">Early OT</th>
-                    <th class="px-3 py-2">Evening OT</th>
-                    <th class="px-3 py-2">Morning late</th>
-                    <th class="px-3 py-2">Evening late</th>
+                    <th class="px-3 py-2">Pre shift OT</th>
+                    <th class="px-3 py-2">After shift OT</th>
+                    <th class="px-3 py-2">Late</th>
+                    <th class="px-3 py-2">Early</th>
                     <th class="px-3 py-2">Breaks</th>
                     {{-- <th class="px-3 py-2">Active</th> --}}
                     <th class="px-3 py-2">Employees</th>
@@ -98,16 +98,16 @@
                         @error('name') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <label class="flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" wire:model="earlyOt" class="rounded border"> Early OT
+                        <input type="checkbox" wire:model="earlyOt" class="rounded border"> Pre shift OT
                     </label>
                     <label class="flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" wire:model="eveningOt" class="rounded border"> Evening OT
+                        <input type="checkbox" wire:model="eveningOt" class="rounded border"> After shift OT
                     </label>
                     <label class="flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" wire:model="lateDeduction" class="rounded border"> Morning late
+                        <input type="checkbox" wire:model="lateDeduction" class="rounded border"> Late
                     </label>
                     <label class="flex items-center gap-2 text-sm text-slate-700">
-                        <input type="checkbox" wire:model="eveningLate" class="rounded border"> Evening late
+                        <input type="checkbox" wire:model="eveningLate" class="rounded border"> Early
                     </label>
                     <div>
                         <div class="mb-2 flex items-center justify-between">
