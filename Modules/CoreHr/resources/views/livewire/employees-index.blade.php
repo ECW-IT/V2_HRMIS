@@ -332,7 +332,12 @@
 
                         <td class="px-3 py-1.5 text-center text-xs text-gray-600">{{ $loop->iteration }}</td>
                         <td class="px-3 py-1.5 text-center" onclick="event.stopPropagation()">
-                            <a href="{{ route('employees.show', $employee) }}" class="inline-flex" title="View profile">
+                            <button
+                                type="button"
+                                class="inline-flex"
+                                title="View profile"
+                                wire:click="openPhotoPreview({{ (int) $employee->person_id }}, @js((string) ($employee->photo_path ?? '')), @js((string) ($employee->name_with_initials ?? '')))"
+                            >
                                 @if($employee->photo_path)
                                     <img wire:key="list-photo-{{ $employee->id }}-{{ $employee->photo_path }}"
                                         src="{{ route('persons.photo', $employee->person_id) }}?v={{ urlencode((string) $employee->photo_path) }}"
@@ -344,7 +349,7 @@
                                         {{ mb_strtoupper(mb_substr((string) $employee->first_name, 0, 1).mb_substr((string) $employee->last_name, 0, 1)) }}
                                     </span>
                                 @endif
-                            </a>
+                            </button>
                         </td>
                         <td class="px-3 py-1.5 font-mono text-xs">
                             <a href="{{ route('employees.show', $employee) }}" class="text-blue-600 hover:underline">{{ $employee->employee_no }}</a>
@@ -437,4 +442,39 @@
             {{ $employees->links() }}
         </div>
     </div>
+
+    @if ($photoPreviewPersonId !== null)
+        <div
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3"
+            wire:click.self="closePhotoPreview"
+            wire:keydown.escape.window="closePhotoPreview"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Employee photo"
+        >
+            <div class="relative overflow-hidden rounded-lg bg-black shadow-xl" style="width: min(90vw, 90vh); height: min(90vw, 90vh);">
+                <button
+                    type="button"
+                    wire:click="closePhotoPreview"
+                    class="absolute right-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded bg-red-600 text-white shadow hover:bg-red-700"
+                    aria-label="Close"
+                >
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+                @if ($photoPreviewPath !== '')
+                    <img
+                        src="{{ route('persons.photo', $photoPreviewPersonId) }}?v={{ urlencode($photoPreviewPath) }}"
+                        alt="{{ $photoPreviewName !== '' ? $photoPreviewName : 'Employee photo' }}"
+                        class="block h-full w-full object-cover object-center"
+                    />
+                @else
+                    <div class="flex h-full w-full items-center justify-center bg-[var(--color-erp-accent-soft)] text-5xl font-semibold text-[var(--color-erp-accent)]">
+                        {{ $photoPreviewName !== '' ? mb_strtoupper(mb_substr($photoPreviewName, 0, 1)) : '?' }}
+                    </div>
+                @endif
+            </div>
+        </div>
+    @endif
 </div>
