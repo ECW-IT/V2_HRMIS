@@ -54,9 +54,28 @@ final class PersonalSheetPdfService
             fn (PersonAddress $a) => $a->type === AddressType::CURRENT
         );
 
-        $comp = $this->compensation->on($employment, $today->toDateString());
+        $on = $today->toDateString();
+        $comp = null;
+        $performanceAllowance = '—';
+        $travelAllowance = '—';
+        try {
+            $comp = $this->compensation->on($employment, $on);
+            $openComponents = $this->compensation->componentsOn($employment, $on);
+            $performanceAllowance = $this->componentAmount($openComponents, 'PERF');
+            $travelAllowance = $this->componentAmount($openComponents, 'TRAVEL');
+        } catch (\Throwable) {
+            // Keep sheet printable when payroll data is unavailable.
+        }
+
         $canViewBank = Auth::user()?->can('employee.bank.view') ?? false;
-        $bank = $canViewBank ? $this->banks->on($employment, $today->toDateString()) : null;
+        $bank = null;
+        if ($canViewBank) {
+            try {
+                $bank = $this->banks->on($employment, $on);
+            } catch (\Throwable) {
+                $bank = null;
+            }
+        }
 
         $heldTypeIds = $person->documents->pluck('document_type_id')->unique()->all();
         $documentTypes = DocumentType::query()->orderBy('name')->get(['id', 'code', 'name']);
@@ -108,12 +127,28 @@ final class PersonalSheetPdfService
             'basicSalary' => $comp !== null
                 ? number_format((float) $comp->basic_salary, 2, '.', ',')
                 : '—',
+            'performanceAllowance' => $performanceAllowance,
+            'travelAllowance' => $travelAllowance,
             'bankAccount' => $this->formatBank($bank, $canViewBank),
             'documents' => $documentTypes->map(fn (DocumentType $type) => [
                 'name' => $type->name,
                 'held' => in_array($type->id, $heldTypeIds, true),
             ])->all(),
         ];
+    }
+
+    /** @param  Collection<int, mixed>  $components */
+    private function componentAmount(Collection $components, string $code): string
+    {
+        $row = $components->first(
+            fn ($component) => ($component->payComponent?->code ?? null) === $code
+        );
+
+        if ($row === null) {
+            return '—';
+        }
+
+        return number_format((float) $row->amount, 2, '.', ',');
     }
 
     private function formatAddress(?PersonAddress $address): string
