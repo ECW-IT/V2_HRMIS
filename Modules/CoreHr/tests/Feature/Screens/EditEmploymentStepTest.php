@@ -311,8 +311,8 @@ class EditEmploymentStepTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
-            ->assertSee('Morning late')
-            ->assertSee('Evening late')
+            ->assertSee('Late')
+            ->assertSee('Early')
             ->set('lateDeduction', 'YES')
             ->set('lateEffectiveFrom', '2026-06-01')
             ->call('save')

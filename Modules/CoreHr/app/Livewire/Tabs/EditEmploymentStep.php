@@ -18,7 +18,10 @@ use Modules\CoreHr\Livewire\Concerns\SubmitsEmploymentRequests;
 use Modules\CoreHr\Livewire\HireWizard;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Support\AssignmentLookup;
+use Modules\CoreHr\Support\OrgUnitOptions;
+use Modules\Organisation\Enums\OrgUnitType;
 use Modules\Organisation\Models\EmployeeCategory;
+use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Models\StaffWorkCategory;
 
 class EditEmploymentStep extends Component
@@ -77,6 +80,12 @@ class EditEmploymentStep extends Component
     public string $effectiveFrom = '';
 
     public string|int|null $orgUnitId = null;
+
+    public string|int|null $departmentId = null;
+
+    public string|int|null $sectionId = null;
+
+    public string|int|null $subsectionId = null;
 
     public string|int|null $designationId = null;
 
@@ -289,6 +298,113 @@ class EditEmploymentStep extends Component
         $this->orgUnitId = $assignment?->org_unit_id;
         $this->designationId = $assignment?->designation_id;
         $this->locationId = $assignment?->location_id;
+        $this->hydrateOrgTreeFromOrgUnit();
+    }
+
+    public function updatedDepartmentId(): void
+    {
+        $this->sectionId = null;
+        $this->subsectionId = null;
+        $this->syncOrgUnitFromSectionTree();
+    }
+
+    public function updatedSectionId(): void
+    {
+        $this->subsectionId = null;
+        $this->syncOrgUnitFromSectionTree();
+    }
+
+    public function updatedSubsectionId(): void
+    {
+        $this->syncOrgUnitFromSectionTree();
+    }
+
+    private function hydrateOrgTreeFromOrgUnit(): void
+    {
+        $orgUnitId = $this->orgUnitId === null || $this->orgUnitId === '' ? null : (int) $this->orgUnitId;
+        if ($orgUnitId === null) {
+            $this->departmentId = null;
+            $this->sectionId = null;
+            $this->subsectionId = null;
+
+            return;
+        }
+
+        $unit = OrgUnit::query()->with('parent.parent')->find($orgUnitId);
+        if ($unit === null) {
+            $this->departmentId = null;
+            $this->sectionId = null;
+            $this->subsectionId = null;
+
+            return;
+        }
+
+        if ($unit->type === OrgUnitType::DEPARTMENT) {
+            $this->departmentId = $unit->id;
+            $this->sectionId = null;
+            $this->subsectionId = null;
+
+            return;
+        }
+
+        if ($unit->type === OrgUnitType::SECTION) {
+            $this->departmentId = $unit->parent_id;
+            $this->sectionId = $unit->id;
+            $this->subsectionId = null;
+
+            return;
+        }
+
+        if ($unit->type === OrgUnitType::SUBSECTION) {
+            $this->departmentId = $unit->parent?->parent_id;
+            $this->sectionId = $unit->parent_id;
+            $this->subsectionId = $unit->id;
+
+            return;
+        }
+
+        $this->departmentId = null;
+        $this->sectionId = null;
+        $this->subsectionId = null;
+    }
+
+    private function syncOrgUnitFromSectionTree(): void
+    {
+        $companyId = (int) $this->employment->company_id;
+        $departmentId = $this->departmentId === null || $this->departmentId === '' ? null : (int) $this->departmentId;
+        $sectionId = $this->sectionId === null || $this->sectionId === '' ? null : (int) $this->sectionId;
+        $subsectionId = $this->subsectionId === null || $this->subsectionId === '' ? null : (int) $this->subsectionId;
+
+        if ($departmentId === null) {
+            $this->orgUnitId = null;
+
+            return;
+        }
+
+        $sections = OrgUnitOptions::sections($departmentId, $companyId);
+        if ($sections === []) {
+            $this->sectionId = null;
+            $this->subsectionId = null;
+            $this->orgUnitId = $departmentId;
+
+            return;
+        }
+
+        if ($sectionId === null) {
+            $this->orgUnitId = null;
+
+            return;
+        }
+
+        $subsections = OrgUnitOptions::subsections($sectionId, $companyId);
+        if ($subsections === []) {
+            $this->subsectionId = null;
+            $this->orgUnitId = $sectionId;
+
+            return;
+        }
+
+        $this->orgUnitId = $subsectionId;
     }
 
     public function saveAppointmentDate(): void
@@ -449,7 +565,11 @@ class EditEmploymentStep extends Component
         $this->assignmentError = '';
 
         $isIntern = $this->type === EmploymentType::INTERN->value;
-        $this->validate([
+        if ($this->profileSheet) {
+            $this->syncOrgUnitFromSectionTree();
+        }
+
+        $rules = [
             'effectiveFrom' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->employment->hire_date->toDateString()],
             'orgUnitId' => ['required', 'integer'],
             'designationId' => $isIntern
@@ -457,9 +577,17 @@ class EditEmploymentStep extends Component
                 : ['required', 'integer'],
             'locationId' => ['required', 'integer'],
             'reason' => ['required', 'string', 'max:255'],
-        ], [
+        ];
+        $messages = [
             'effectiveFrom.after_or_equal' => 'The date cannot be before the hire date.',
-        ]);
+            'orgUnitId.required' => 'Select the section or subsection.',
+        ];
+        if ($this->profileSheet) {
+            $rules['departmentId'] = ['required', 'integer'];
+            $messages['departmentId.required'] = 'Select the department.';
+        }
+
+        $this->validate($rules, $messages);
 
         $current = $this->employment->assignmentOn($this->effectiveFrom);
         $designationId = $this->designationId === null || $this->designationId === ''
@@ -1343,6 +1471,21 @@ class EditEmploymentStep extends Component
                         ->all();
                 }),
                 ...once(fn () => $this->assignmentOptions($companyId)),
+                'departments' => once(fn () => OrgUnitOptions::departments($companyId)),
+                'sectionOptions' => once(function () use ($companyId) {
+                    if ($this->departmentId === null || $this->departmentId === '') {
+                        return [];
+                    }
+
+                    return OrgUnitOptions::sections((int) $this->departmentId, $companyId);
+                }),
+                'subsectionOptions' => once(function () use ($companyId) {
+                    if ($this->sectionId === null || $this->sectionId === '') {
+                        return [];
+                    }
+
+                    return OrgUnitOptions::subsections((int) $this->sectionId, $companyId);
+                }),
             ]);
     }
 

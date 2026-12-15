@@ -33,7 +33,7 @@
                     class="{{ $ctrl }}" @disabled(! $canManage || $ot_rate_mode !== 'FIXED') />
             </x-profile-field>
 
-            <x-profile-field label="Attendance">
+            <x-profile-field label="Attendance Allowance">
                 <select wire:model.live="attendance_tier_code" class="{{ $ctrl }}" @disabled(! $canManage)>
                     <option value="">None</option>
                     @foreach ($tiers as $tier)
@@ -41,6 +41,15 @@
                     @endforeach
                 </select>
             </x-profile-field>
+            <x-profile-field label="Performance allowance">
+                <input type="text" wire:model.live.debounce.300ms="performanceAmount" inputmode="decimal"
+                    class="{{ $ctrl }}" @disabled(! $canManage) />
+            </x-profile-field>
+            <x-profile-field label="Travel allowance">
+                <input type="text" wire:model.live.debounce.300ms="travelAmount" inputmode="decimal"
+                    class="{{ $ctrl }}" @disabled(! $canManage) />
+            </x-profile-field>
+
             <x-profile-field label="Allowance / deduction">
                 @if ($editingOpenComponentId)
                     <input type="text" value="{{ $editingOpenComponentName }}" readonly class="{{ $ctrl }} bg-slate-100" />
@@ -93,6 +102,10 @@
 
                     @foreach ($earningComponents->concat($deductionComponents) as $row)
                         @php
+                            $code = $row->payComponent?->code;
+                            if (in_array($code, ['PERF', 'TRAVEL'], true)) {
+                                continue;
+                            }
                             $pendingChange = collect($draftComponentChanges)->firstWhere('employee_component_id', $row->id);
                             $displayAmount = $pendingChange['amount'] ?? $row->amount;
                         @endphp
@@ -114,6 +127,9 @@
                     @endforeach
 
                     @foreach ($draftComponents as $index => $draft)
+                        @if (in_array($draft['code'] ?? '', ['PERF', 'TRAVEL'], true))
+                            @continue
+                        @endif
                         <div class="flex justify-between gap-3 text-[var(--color-erp-accent)]">
                             <dt>
                                 {{ $draft['name'] }}

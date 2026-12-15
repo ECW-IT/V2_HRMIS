@@ -115,9 +115,23 @@ class Summary extends Component
                 'address' => $row->address ?: '—',
                 'phone' => $row->phone ?: '—',
             ])->values()->all(),
-            'dependents' => $this->dependentsSummary($person),
-            'qualifications' => $this->qualificationsSummary($person),
-            'experience' => $this->experienceSummary($person),
+            'dependentRows' => $person->dependents->map(fn ($row) => [
+                'name' => $row->name ?: '—',
+                'relationship' => $row->relationship ?: '—',
+                'date_of_birth' => $row->date_of_birth?->format('Y-m-d') ?? '—',
+            ])->values()->all(),
+            'qualificationRows' => $person->qualifications->map(fn ($row) => [
+                'type' => $row->type ?: '—',
+                'institute' => $row->institute ?: '—',
+                'title' => $row->title ?: '—',
+                'year' => $row->year !== null ? (string) $row->year : '—',
+            ])->values()->all(),
+            'experienceRows' => $person->experience->map(fn ($row) => [
+                'employer' => $row->employer ?: '—',
+                'job_title' => $row->job_title ?: '—',
+                'from_date' => $row->from_date?->format('Y-m-d') ?? '—',
+                'to_date' => $row->to_date?->format('Y-m-d') ?? 'Present',
+            ])->values()->all(),
             'canViewCompensation' => $canViewCompensation,
             'compensation' => $pay,
             'earningFields' => $this->componentFields($components, 'EARNING'),
@@ -198,51 +212,6 @@ class Summary extends Component
                 $row->name,
                 $row->relationship,
                 $row->phone,
-            ])));
-        })->filter()->values()->all();
-
-        return $rows === [] ? '—' : implode('; ', $rows);
-    }
-
-    private function dependentsSummary(Person $person): string
-    {
-        $rows = $person->dependents->map(function ($row) {
-            $dob = $row->date_of_birth?->format('Y-m-d');
-
-            return trim(implode(' · ', array_filter([
-                $row->name,
-                $row->relationship,
-                $dob,
-            ])));
-        })->filter()->values()->all();
-
-        return $rows === [] ? '—' : implode('; ', $rows);
-    }
-
-    private function qualificationsSummary(Person $person): string
-    {
-        $rows = $person->qualifications->map(function ($row) {
-            return trim(implode(' · ', array_filter([
-                $row->title,
-                $row->institute,
-                $row->type,
-                $row->year !== null ? (string) $row->year : null,
-            ])));
-        })->filter()->values()->all();
-
-        return $rows === [] ? '—' : implode('; ', $rows);
-    }
-
-    private function experienceSummary(Person $person): string
-    {
-        $rows = $person->experience->map(function ($row) {
-            $from = $row->from_date?->format('Y-m-d');
-            $to = $row->to_date?->format('Y-m-d') ?? 'Present';
-
-            return trim(implode(' · ', array_filter([
-                $row->employer,
-                $row->job_title,
-                $from !== null ? $from.'–'.$to : null,
             ])));
         })->filter()->values()->all();
 

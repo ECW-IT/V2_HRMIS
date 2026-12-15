@@ -626,13 +626,13 @@ class EmployeesIndex extends Component
 
         $parts = [];
         if ((int) $years > 0) {
-            $parts[] = (int) $years.' '.((int) $years === 1 ? 'year' : 'years');
+            $parts[] = (int) $years.' y';
         }
         if ((int) $months > 0) {
-            $parts[] = (int) $months.' '.((int) $months === 1 ? 'month' : 'months');
+            $parts[] = (int) $months.' M';
         }
         if ($parts === []) {
-            $parts[] = (int) $days.' '.((int) $days === 1 ? 'day' : 'days');
+            $parts[] = (int) $days.' d';
         }
 
         return implode(' ', $parts);

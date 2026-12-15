@@ -350,9 +350,9 @@
         <table class="w-full table-compact text-sm">
             <thead class="erp-thead border-b">
                 <tr>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Title</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Type</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Institute</th>
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Title</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Year</th>
                     @if($canEdit)<th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th>@endif
                 </tr>
@@ -361,13 +361,13 @@
                 @forelse($displayQualifications as $qualification)
                     <tr class="border-t">
                         <td class="px-3 py-2 text-gray-700">
-                            {{ $qualification->title }}
+                            {{ $qualification->type }}
                             @if(! empty($qualification->pending))
                                 <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Pending save</span>
                             @endif
                         </td>
-                        <td class="px-3 py-2 text-gray-700">{{ $qualification->type }}</td>
                         <td class="px-3 py-2 text-gray-700">{{ $qualification->institute }}</td>
+                        <td class="px-3 py-2 text-gray-700">{{ $qualification->title }}</td>
                         <td class="px-3 py-2 text-gray-700">{{ $qualification->year ?? '—' }}</td>
                         @if($canEdit)
                             <td class="whitespace-nowrap px-3 py-2 text-right">
@@ -395,8 +395,8 @@
         <table class="w-full table-compact text-sm">
             <thead class="erp-thead border-b">
                 <tr>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Job title</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Employer</th>
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Job title</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">From</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">To</th>
                     @if($canEdit)<th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th>@endif
@@ -406,14 +406,14 @@
                 @forelse($displayExperiences as $experience)
                     <tr class="border-t">
                         <td class="px-3 py-2 text-gray-700">
-                            {{ $experience->job_title }}
+                            {{ $experience->employer }}
                             @if(! empty($experience->pending))
                                 <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Pending save</span>
                             @endif
                         </td>
-                        <td class="px-3 py-2 text-gray-700">{{ $experience->employer }}</td>
+                        <td class="px-3 py-2 text-gray-700">{{ $experience->job_title }}</td>
                         <td class="px-3 py-2 text-gray-700">{{ $experience->from_date->format('Y-m-d') }}</td>
-                        <td class="px-3 py-2 text-gray-700">{{ $experience->to_date?->format('Y-m-d') ?? 'present' }}</td>
+                        <td class="px-3 py-2 text-gray-700">{{ $experience->to_date?->format('Y-m-d') ?? 'Present' }}</td>
                         @if($canEdit)
                             <td class="whitespace-nowrap px-3 py-2 text-right">
                                 <div class="inline-flex items-center gap-1.5">

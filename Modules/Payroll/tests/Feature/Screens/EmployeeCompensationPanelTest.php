@@ -122,11 +122,11 @@ class EmployeeCompensationPanelTest extends TestCase
             ->assertSee('Basic salary')
             ->set('basic_salary', '5000.00')
             ->assertSee('5,000.00')
-            ->set('component_code', 'TRAVEL')
+            ->set('component_code', 'FUEL')
             ->set('component_amount', '10000.00')
             ->call('addDraftComponent')
             ->assertHasNoErrors()
-            ->assertSee('Travel allowance')
+            ->assertSee('Fuel allowance')
             ->assertSee('10,000.00')
             ->assertSee('(pending)');
     }
@@ -165,19 +165,19 @@ class EmployeeCompensationPanelTest extends TestCase
         $this->loginAs('hr-manager', $company);
         CompanyContext::set($company->id);
 
-        Livewire::test(EmployeeCompensationPanel::class, [
+        $component = Livewire::test(EmployeeCompensationPanel::class, [
             'employment' => $employment,
             'profileSheet' => true,
         ])
             ->assertSee('Performance allowance')
-            ->assertSee('20,000.00')
-            ->assertSee('Edit')
-            ->call('startEditOpenComponent', $perf->id)
-            ->assertSet('editingOpenComponentId', $perf->id)
-            ->set('component_amount', '25000.00')
-            ->call('addDraftComponent')
-            ->assertSee('25,000.00')
-            ->assertSee('(pending)');
+            ->assertSet('performanceAmount', (string) $perf->amount)
+            ->set('performanceAmount', '25000.00')
+            ->assertHasNoErrors();
+
+        $this->assertTrue(
+            collect($component->get('draftComponentChanges'))
+                ->contains(fn ($row) => ($row['code'] ?? null) === 'PERF' && ($row['amount'] ?? null) === '25000.00')
+        );
     }
 
     public function test_current_and_form_show_attendance_tier_with_amount(): void

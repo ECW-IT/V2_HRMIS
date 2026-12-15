@@ -1,39 +1,15 @@
 <div class="space-y-3">
     @include('corehr::partials.action-feedback')
 
-    <div class="rounded bg-white p-3 shadow">
-        <div class="mb-2 flex items-center justify-between border-b pb-1.5">
-            <h3 class="text-sm font-semibold text-gray-700">Current account</h3>
-            @can('employee.bank.manage')
-                @if(! $showForm)
-                    <button type="button" wire:click="openForm" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">
-                        Change bank account
-                    </button>
-                @endif
-            @endcan
-        </div>
-
-        @if($current)
-            @if($current->is_cash)
-                <p class="text-sm text-gray-700">Paid in cash since {{ $current->effective_from->format('Y-m-d') }}.</p>
-            @else
-                <dl class="grid grid-cols-3 gap-y-2 text-sm">
-                    <dt class="text-xs text-gray-500">Bank</dt>
-                    <dd class="col-span-2 text-gray-700">{{ $current->bank?->name }}</dd>
-                    <dt class="text-xs text-gray-500">Branch</dt>
-                    <dd class="col-span-2 text-gray-700">{{ $current->branch?->name }}</dd>
-                    <dt class="text-xs text-gray-500">Account no.</dt>
-                    <dd class="col-span-2 font-mono text-xs text-gray-700">{{ $current->account_no }}</dd>
-                    <dt class="text-xs text-gray-500">Account name</dt>
-                    <dd class="col-span-2 text-gray-700">{{ $current->account_name }}</dd>
-                    <dt class="text-xs text-gray-500">Since</dt>
-                    <dd class="col-span-2 text-gray-700">{{ $current->effective_from->format('Y-m-d') }}</dd>
-                </dl>
-            @endif
-        @else
-            <p class="text-sm text-gray-500">No payment details are recorded for today.</p>
+    @can('employee.bank.manage')
+        @if(! $showForm)
+            <div class="flex justify-end">
+                <button type="button" wire:click="openForm" class="rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50">
+                    Change bank account
+                </button>
+            </div>
         @endif
-    </div>
+    @endcan
 
     @if($showForm)
         <div class="rounded bg-white p-3 shadow">

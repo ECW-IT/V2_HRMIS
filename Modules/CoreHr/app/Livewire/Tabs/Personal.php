@@ -219,7 +219,7 @@ class Personal extends Component
             'province' => ['nullable', 'string', 'max:50', Rule::in(SriLankaGeo::provinces())],
             'electorateDistrict' => ['nullable', 'string', 'max:50', Rule::in(SriLankaGeo::districts())],
             'gnDivision' => ['nullable', 'string', 'max:100'],
-            'distanceKm' => ['nullable', 'numeric', 'min:0'],
+            'distanceKm' => ['required', 'numeric', 'min:0'],
             'addresses.*.line1' => ['nullable', 'string', 'max:150'],
             'addresses.*.line2' => ['nullable', 'string', 'max:150'],
             'addresses.*.city' => ['nullable', 'string', 'max:80'],
@@ -1318,16 +1318,21 @@ class Personal extends Component
     {
         $this->authorize('employee.view');
 
-        $with = $this->profileSheet
-            ? ['contacts', 'emergencyContacts']
-            : ['contacts', 'emergencyContacts', 'dependents', 'qualifications', 'experience'];
-
-        $person = $this->employment->person()->with($with)->firstOrFail();
+        $person = $this->employment->person()->with([
+            'contacts',
+            'emergencyContacts',
+            'dependents',
+            'qualifications',
+            'experience',
+        ])->firstOrFail();
 
         $data = [
             'person' => $person,
             'displayContacts' => $this->displayContacts($person),
             'displayEmergencies' => $this->displayChildren($person, 'emergency'),
+            'displayDependents' => $this->displayChildren($person, 'dependent'),
+            'displayQualifications' => $this->displayChildren($person, 'qualification'),
+            'displayExperiences' => $this->displayChildren($person, 'experience'),
             'maritalStatuses' => MaritalStatus::cases(),
             'genders' => Gender::cases(),
             'contactTypes' => ContactType::cases(),
@@ -1342,16 +1347,6 @@ class Personal extends Component
             'arriveWorkFromOptions' => ArriveWorkFrom::cases(),
             'canEdit' => auth()->user()->can('employee.update'),
         ];
-
-        if (! $this->profileSheet) {
-            $data['displayDependents'] = $this->displayChildren($person, 'dependent');
-            $data['displayQualifications'] = $this->displayChildren($person, 'qualification');
-            $data['displayExperiences'] = $this->displayChildren($person, 'experience');
-        } else {
-            $data['displayDependents'] = [];
-            $data['displayQualifications'] = [];
-            $data['displayExperiences'] = [];
-        }
 
         return view($this->profileSheet
             ? 'corehr::livewire.tabs.personal-profile-sheet'

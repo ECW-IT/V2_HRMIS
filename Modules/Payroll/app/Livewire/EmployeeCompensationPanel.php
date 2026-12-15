@@ -5,6 +5,7 @@ namespace Modules\Payroll\Livewire;
 use App\Exceptions\Domain\DomainException;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -93,6 +94,10 @@ class EmployeeCompensationPanel extends Component
 
     public string $dinnerAmount = '';
 
+    public string $performanceAmount = '';
+
+    public string $travelAmount = '';
+
     public function mount(Employment $employment, bool $profileSheet = false): void
     {
         $this->authorize('compensation.view');
@@ -129,6 +134,81 @@ class EmployeeCompensationPanel extends Component
         $this->foodLunch = (bool) $this->employment->food_lunch;
         $this->foodDinner = (bool) $this->employment->food_dinner;
         $this->refreshFacilityPayRateAmounts();
+        $this->fillMainComponentAmounts($compensation, $today);
+    }
+
+    private function fillMainComponentAmounts(CompensationService $compensation, string $today): void
+    {
+        $open = $compensation->componentsOn($this->employment, $today);
+        $this->performanceAmount = $this->openComponentAmount($open, 'PERF');
+        $this->travelAmount = $this->openComponentAmount($open, 'TRAVEL');
+    }
+
+    /** @param  Collection<int, EmployeeComponent>  $open */
+    private function openComponentAmount($open, string $code): string
+    {
+        $row = $open->first(fn (EmployeeComponent $component) => $component->payComponent?->code === $code);
+
+        return $row !== null ? (string) $row->amount : '';
+    }
+
+    public function updatedPerformanceAmount(): void
+    {
+        $this->syncMainComponentDraft('PERF', 'Performance allowance', $this->performanceAmount);
+    }
+
+    public function updatedTravelAmount(): void
+    {
+        $this->syncMainComponentDraft('TRAVEL', 'Travel allowance', $this->travelAmount);
+    }
+
+    private function syncMainComponentDraft(string $code, string $name, string $amount): void
+    {
+        if (! $this->profileSheet) {
+            return;
+        }
+
+        $this->authorize('compensation.manage');
+        $amount = trim($amount);
+
+        $this->draftComponents = array_values(array_filter(
+            $this->draftComponents,
+            fn (array $draft) => $draft['code'] !== $code,
+        ));
+        $this->draftComponentChanges = array_values(array_filter(
+            $this->draftComponentChanges,
+            fn (array $change) => ($change['code'] ?? '') !== $code,
+        ));
+
+        if ($amount === '') {
+            return;
+        }
+
+        $today = now(config('app.timezone'))->toDateString();
+        $open = app(CompensationService::class)->componentsOn($this->employment, $today);
+        $row = $open->first(fn (EmployeeComponent $component) => $component->payComponent?->code === $code);
+
+        if ($row !== null) {
+            if ((string) $row->amount === $amount) {
+                return;
+            }
+
+            $this->draftComponentChanges[] = [
+                'employee_component_id' => $row->id,
+                'code' => $code,
+                'name' => $name,
+                'amount' => $amount,
+            ];
+
+            return;
+        }
+
+        $this->draftComponents[] = [
+            'code' => $code,
+            'name' => $name,
+            'kind' => ComponentKind::EARNING->value,
+            'amount' => $amount,
+        ];
     }
 
     public function updatedHostelAvailable(): void
@@ -600,7 +680,11 @@ class EmployeeCompensationPanel extends Component
             ->values()
             ->all();
 
-        $attachable = $this->attachablePayComponents($openCodes);
+        $excludeCodes = $openCodes;
+        if ($this->profileSheet) {
+            $excludeCodes = array_values(array_unique(array_merge($excludeCodes, ['PERF', 'TRAVEL'])));
+        }
+        $attachable = $this->attachablePayComponents($excludeCodes);
         $toOptions = fn ($rows) => $rows
             ->map(fn (PayComponent $component) => [
                 'id' => $component->code,

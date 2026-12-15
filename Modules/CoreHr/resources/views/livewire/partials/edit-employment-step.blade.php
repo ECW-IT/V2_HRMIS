@@ -162,7 +162,7 @@
                 @error('otMode')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">Morning late <span class="text-red-500">*</span></label>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Late <span class="text-red-500">*</span></label>
                 <select wire:model="lateDeduction" class="{{ $input }} @error('lateDeduction') border-red-400 @enderror">
                     <option value="DEFAULT">Default</option>
                     <option value="YES">Yes</option>
@@ -171,7 +171,7 @@
                 @error('lateDeduction')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">Evening late <span class="text-red-500">*</span></label>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Early <span class="text-red-500">*</span></label>
                 <select wire:model="eveningLate" class="{{ $input }} @error('eveningLate') border-red-400 @enderror">
                     <option value="DEFAULT">Default</option>
                     <option value="YES">Yes</option>

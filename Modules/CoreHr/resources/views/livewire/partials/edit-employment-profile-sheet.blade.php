@@ -30,13 +30,21 @@
                 @endcan
             </x-profile-field>
 
-            <x-profile-field label="Type">
+            <x-profile-field label="Employment type">
                 <select wire:model.live="type" class="{{ $ctrl }} @error('type') border-red-400 @enderror">
                     @foreach ($types as $employmentType)
                         <option value="{{ $employmentType->value }}">{{ ucfirst(strtolower($employmentType->value)) }}</option>
                     @endforeach
                 </select>
                 @error('type')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
+            </x-profile-field>
+            <x-profile-field label="Employee category">
+                <select wire:model.live="employeeCategoryId" class="{{ $ctrl }}">
+                    <option value="">None</option>
+                    @foreach ($employeeCategories as $category)
+                        <option value="{{ $category->id }}">{{ $category->name }}</option>
+                    @endforeach
+                </select>
             </x-profile-field>
             <x-profile-field label="Designation">
                 <x-searchable-select
@@ -50,23 +58,63 @@
                 />
                 @error('designationId')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
             </x-profile-field>
-            <x-profile-field label="Department / section" :required="true">
-                <select wire:model="orgUnitId" class="{{ $ctrl }} @error('orgUnitId') border-red-400 @enderror">
-                    <option value="">— Select —</option>
-                    <x-org-unit-options :units="$orgUnits" />
-                </select>
-                @error('orgUnitId')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
+
+            <x-profile-field label="Department" :required="true">
+                <x-searchable-select
+                    model="departmentId"
+                    :value="$departmentId"
+                    :options="$departments"
+                    empty-label="— Select —"
+                    aria-label="Department"
+                    search-placeholder="Search department"
+                    :input-class="$ctrl.($errors->has('departmentId') ? ' border-red-400' : '')"
+                />
+                @error('departmentId')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
+            </x-profile-field>
+            <x-profile-field label="Section" :required="count($sectionOptions) > 0">
+                @if ($departmentId === null || $departmentId === '')
+                    <select disabled class="{{ $ctrl }} bg-slate-100">
+                        <option value="">Select a department first</option>
+                    </select>
+                @elseif (count($sectionOptions) === 0)
+                    <input type="text" readonly value="No sections — using department" class="{{ $ctrl }} bg-slate-100" />
+                    @error('orgUnitId')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
+                @else
+                    <x-searchable-select
+                        model="sectionId"
+                        :value="$sectionId"
+                        :options="collect($sectionOptions)->map(fn ($unit) => ['id' => $unit['id'], 'label' => $unit['label']])->values()"
+                        empty-label="— Select —"
+                        aria-label="Section"
+                        search-placeholder="Search section"
+                        :input-class="$ctrl.($errors->has('sectionId') || $errors->has('orgUnitId') ? ' border-red-400' : '')"
+                    />
+                    @error('sectionId')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
+                    @error('orgUnitId')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
+                @endif
+            </x-profile-field>
+            <x-profile-field label="Subsection" :required="count($subsectionOptions) > 0">
+                @if ($sectionId === null || $sectionId === '')
+                    <select disabled class="{{ $ctrl }} bg-slate-100">
+                        <option value="">Select a section first</option>
+                    </select>
+                @elseif (count($subsectionOptions) === 0)
+                    <input type="text" readonly value="No subsections — using section" class="{{ $ctrl }} bg-slate-100" />
+                @else
+                    <x-searchable-select
+                        model="subsectionId"
+                        :value="$subsectionId"
+                        :options="collect($subsectionOptions)->map(fn ($unit) => ['id' => $unit['id'], 'label' => $unit['label']])->values()"
+                        empty-label="— Select —"
+                        aria-label="Subsection"
+                        search-placeholder="Search subsection"
+                        :input-class="$ctrl.($errors->has('subsectionId') ? ' border-red-400' : '')"
+                    />
+                    @error('subsectionId')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
+                @endif
             </x-profile-field>
 
-            <x-profile-field label="Employee category">
-                <select wire:model.live="employeeCategoryId" class="{{ $ctrl }}">
-                    <option value="">None</option>
-                    @foreach ($employeeCategories as $category)
-                        <option value="{{ $category->id }}">{{ $category->name }}</option>
-                    @endforeach
-                </select>
-            </x-profile-field>
-            <x-profile-field label="Office / shop category">
+            <x-profile-field label="Employment Regulations">
                 <select wire:model="staffWorkCategoryId" class="{{ $ctrl }}">
                     <option value="">None</option>
                     @foreach ($staffWorkCategories as $category)
@@ -74,24 +122,10 @@
                     @endforeach
                 </select>
             </x-profile-field>
-            <x-profile-field label="Date of appointment">
-                <input type="date" wire:model="appointmentDate" class="{{ $ctrl }} @error('appointmentDate') border-red-400 @enderror" />
-                @error('appointmentDate')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
-            </x-profile-field>
-
-            <x-profile-field label="Location" :required="true">
-                <select wire:model="locationId" class="{{ $ctrl }} @error('locationId') border-red-400 @enderror">
-                    <option value="">— Select —</option>
-                    @foreach ($locations as $location)
-                        <option value="{{ $location->id }}">{{ $location->name }}</option>
-                    @endforeach
-                </select>
-                @error('locationId')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
-            </x-profile-field>
-            <x-profile-field label="Effective from" :required="true">
+            {{-- <x-profile-field label="Effective from" :required="true">
                 <input type="date" wire:model="effectiveFrom" class="{{ $ctrl }} @error('effectiveFrom') border-red-400 @enderror" />
                 @error('effectiveFrom')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
-            </x-profile-field>
+            </x-profile-field> --}}
         </div>
     </section>
 
@@ -115,7 +149,7 @@
                     @endforeach
                 </select>
             </x-profile-field>
-            <x-profile-field label="Morning late" :required="true">
+            <x-profile-field label="Late" :required="true">
                 <select wire:model="lateDeduction" class="{{ $ctrl }}">
                     <option value="DEFAULT">Default</option>
                     <option value="YES">Yes</option>
@@ -123,17 +157,17 @@
                 </select>
             </x-profile-field>
 
-            <x-profile-field label="Evening late" :required="true">
+            <x-profile-field label="Early" :required="true">
                 <select wire:model="eveningLate" class="{{ $ctrl }}">
                     <option value="DEFAULT">Default</option>
                     <option value="YES">Yes</option>
                     <option value="NO">No</option>
                 </select>
             </x-profile-field>
-            <x-profile-field label="Shift effective from" :required="true">
+            {{-- <x-profile-field label="Shift effective from" :required="true">
                 <input type="date" wire:model.live="shiftEffectiveFrom" class="{{ $ctrl }} @error('shiftEffectiveFrom') border-red-400 @enderror" />
                 @error('shiftEffectiveFrom')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
-            </x-profile-field>
+            </x-profile-field> --}}
         </div>
     </section>
 

@@ -76,6 +76,8 @@
         'Calling name' => $dash($person->calling_name),
         'Name with initials' => $dash($person->name_with_initials),
         'Gender' => $person->gender ? ucfirst(strtolower($person->gender->value)) : '—',
+        'NIC' => $person->nic_as_entered ?: $person->nic ?: '—',
+        'Passport number' => $dash($person->passport_no),
         'Date of birth' => $person->date_of_birth?->format('Y-m-d') ?? '—',
         'Date of joining' => $employment->hire_date->format('Y-m-d'),
         'Date of appointment' => ($employment->appointment_date ?? $employment->hire_date)->format('Y-m-d'),
@@ -84,35 +86,34 @@
         'Nationality' => $dash($person->nationality),
         'Arrive work from' => $person->arrive_work_from?->label() ?? '—',
         'Driving licence no.' => $dash($person->driving_licence_no),
-    ]);
-
-    $identificationRows = $sheetRows([
-        'NIC' => $person->nic_as_entered ?: $person->nic ?: '—',
-        'Passport number' => $dash($person->passport_no),
+        
         'Mobile' => $mobile,
         'Landline no.' => $dash($person->landline_no),
-        'Home no.' => $homeNo,
+        // 'Home no.' => $homeNo,
         'Office no.' => $dash($person->office_no),
         'Email' => $email,
         'Province' => $dash($person->province),
-        'Electorate district' => $dash($person->electorate_district),
+        'District' => $dash($person->electorate_district),
         'GN division' => $dash($person->gn_division),
         'Distance (km)' => $person->distance_km !== null ? (string) $person->distance_km : '—',
         'Permanent address' => $permanentAddress,
         'Temporary address' => $temporaryAddress,
     ]);
 
+    
+
     $employmentRows = $sheetRows(array_filter([
-        'Employee no.' => $employment->employee_no,
-        'EPF' => $employment->epf_no ?: '—',
-        'Device user ID' => $enrolment?->device_user_id ?: '—',
-        'Type' => ucfirst(strtolower($employment->type->value)),
+        // 'Employee no.' => $employment->employee_no,
+        // 'EPF' => $employment->epf_no ?: '—',
+        // 'Device user ID' => $enrolment?->device_user_id ?: '—',
+        'Employment type' => ucfirst(strtolower($employment->type->value)),
+        'Employee category' => $employment->employeeCategory?->name ?? '—',
         'Designation' => $assignment?->designation?->name ?? '—',
         'Department' => $departmentName,
         'Section' => $sectionName,
         'Subsection' => $subSectionName,
-        'Employee category' => $employment->employeeCategory?->name ?? '—',
-        'Office / shop category' => $employment->staffWorkCategory
+       
+        'Employment Regulations' => $employment->staffWorkCategory
             ? $employment->staffWorkCategory->name.' ('.$employment->staffWorkCategory->code.')'
             : '—',
         // 'Location' => $assignment?->location?->name ?? '—',
@@ -125,8 +126,8 @@
     $timeRows = $sheetRows([
         'Shift' => $profile?->shift ? ($profile->shift->code.' — '.$profile->shift->name) : '—',
         'OT mode' => $resolvedOtMode?->value ?? '—',
-        'Morning late' => $yesNo($resolvedLateDeduction, '—'),
-        'Evening late' => $yesNo($resolvedEveningLate, '—'),
+        'Late' => $yesNo($resolvedLateDeduction, '—'),
+        'Early' => $yesNo($resolvedEveningLate, '—'),
         // 'Break available' => $yesNo($resolvedBreakAvailable, '—'),
         'Hostel available' => $employment->hostel_available ? 'Yes' : 'No',
         'Breakfast' => $employment->food_breakfast ? 'Yes' : 'No',
@@ -151,12 +152,6 @@
     //         ? $employment->attendance_inactive_from->format('Y-m-d')
     //         : '—',
     // ]);
-
-    $familyRows = $sheetRows([
-        'Dependents' => $dependents,
-        'Qualifications' => $qualifications,
-        'Experience' => $experience,
-    ]);
 
     $salaryFields = [];
     if ($canViewCompensation) {
@@ -186,13 +181,13 @@
             $salaryFields['Bank account'] = '—';
         } elseif ($bank->is_cash) {
             $salaryFields['Bank account'] = 'Cash';
-            $salaryFields['Effective from'] = $bank->effective_from->format('Y-m-d');
+            // $salaryFields['Effective from'] = $bank->effective_from->format('Y-m-d');
         } else {
             $salaryFields['Bank'] = $bank->bank?->name ?? '—';
             $salaryFields['Branch'] = $bank->branch?->name ?? '—';
             $salaryFields['Account no.'] = $bank->account_no ?: '—';
             $salaryFields['Account name'] = $bank->account_name ?: '—';
-            $salaryFields['Effective from'] = $bank->effective_from->format('Y-m-d');
+            // $salaryFields['Effective from'] = $bank->effective_from->format('Y-m-d');
         }
     }
     $salaryRows = $salaryFields === [] ? [] : $sheetRows($salaryFields);
@@ -201,7 +196,7 @@
 <div class="emp-sheet">
     @foreach ([
         'Personal details' => $personalRows,
-        'Identification details' => $identificationRows,
+        // 'Identification details' => $identificationRows,
         'Employment details' => $employmentRows,
         'General Details' => $timeRows,
         // 'EPF, hostel and meals' => $epfRows,
@@ -251,16 +246,84 @@
     </div>
 
     <div class="sheet-section">
-        <h3 class="sheet-title">Family, qualifications and experience</h3>
-        <table class="sheet-grid">
-            @foreach ($familyRows as $row)
+        <h3 class="sheet-title">Dependents</h3>
+        <table class="sheet-list">
+            <thead>
                 <tr>
-                    @foreach ($row as $cell)
-                        <td class="sheet-label">{{ $cell['label'] }}</td>
-                        <td class="sheet-value">@include('corehr::partials.sheet-value', ['value' => $cell['value']])</td>
-                    @endforeach
+                    <th>Name</th>
+                    <th>Relation</th>
+                    <th>Date of birth</th>
                 </tr>
-            @endforeach
+            </thead>
+            <tbody>
+                @forelse($dependentRows as $row)
+                    <tr>
+                        <td>{{ $row['name'] }}</td>
+                        <td>{{ $row['relationship'] }}</td>
+                        <td>{{ $row['date_of_birth'] }}</td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="3">—</td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+
+    <div class="sheet-section">
+        <h3 class="sheet-title">Qualifications</h3>
+        <table class="sheet-list">
+            <thead>
+                <tr>
+                    <th>Type</th>
+                    <th>Institute</th>
+                    <th>Title</th>
+                    <th>Year</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($qualificationRows as $row)
+                    <tr>
+                        <td>{{ $row['type'] }}</td>
+                        <td>{{ $row['institute'] }}</td>
+                        <td>{{ $row['title'] }}</td>
+                        <td>{{ $row['year'] }}</td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="4">—</td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+
+    <div class="sheet-section">
+        <h3 class="sheet-title">Experience</h3>
+        <table class="sheet-list">
+            <thead>
+                <tr>
+                    <th>Employer</th>
+                    <th>Job title</th>
+                    <th>From</th>
+                    <th>To</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($experienceRows as $row)
+                    <tr>
+                        <td>{{ $row['employer'] }}</td>
+                        <td>{{ $row['job_title'] }}</td>
+                        <td>{{ $row['from_date'] }}</td>
+                        <td>{{ $row['to_date'] }}</td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="4">—</td>
+                    </tr>
+                @endforelse
+            </tbody>
         </table>
     </div>
 
