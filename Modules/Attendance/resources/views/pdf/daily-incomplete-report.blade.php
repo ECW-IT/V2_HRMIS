@@ -46,7 +46,7 @@
 <body>
     <x-pdf-page-footer />
     <h1>Incomplete attendance report</h1>
-    <p class="meta">Date: {{ $report['date'] }} · Missing first in or last out, or too little presence (excludes Present, Absent, On leave)</p>
+    <p class="meta">Date: {{ $report['date'] }} · Missing first in or last out, or Incomplete (excludes Present, Absent, On leave)</p>
 
     @forelse ($report['groups'] as $group)
         <div class="group">
@@ -80,8 +80,8 @@
                             <td>{{ $employee['name'] }}</td>
                             <td @class([
                                 'in' => $employee['status'] === 'In',
-                                'short' => $employee['status'] === 'Too little presence',
-                                'missing' => ! in_array($employee['status'], ['In', 'Too little presence'], true),
+                                'short' => $employee['status'] === 'Incomplete',
+                                'missing' => ! in_array($employee['status'], ['In', 'Incomplete'], true),
                             ])>{{ $employee['status'] }}</td>
                             <td @class(['missing' => $employee['first_in'] === ''])>
                                 {{ $employee['first_in'] !== '' ? $employee['first_in'] : '—' }}
@@ -90,8 +90,8 @@
                                 {{ $employee['last_out'] !== '' ? $employee['last_out'] : '—' }}
                             </td>
                             <td>
-                                @if ($employee['status'] === 'Too little presence')
-                                    Too little presence
+                                @if ($employee['status'] === 'Incomplete')
+                                    Incomplete
                                 @elseif ($employee['first_in'] === '' && $employee['last_out'] === '')
                                     Missing first in and last out
                                 @elseif ($employee['first_in'] === '')

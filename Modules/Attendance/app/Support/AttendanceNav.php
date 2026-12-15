@@ -7,7 +7,7 @@ use Modules\AccessControl\Support\NavPermissionCatalog;
 final class AttendanceNav
 {
     /**
-     * Top bar: Time, Devices, and Shifts.
+     * Top bar: Time screens as links; Devices and Shifts as dropdowns.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -15,24 +15,26 @@ final class AttendanceNav
     {
         $items = [];
 
-        $time = array_values(array_filter([
+        // Time screens sit as top-bar links (not a dropdown).
+        foreach ([
             NavPermissionCatalog::allows('nav.attendance.board')
                 ? self::child('Daily board', 'attendance.board', 'board', $active) : null,
-            NavPermissionCatalog::allows('nav.attendance.exceptions')
-                ? self::child('Exceptions', 'attendance.exceptions', 'exceptions', $active) : null,
+            // NavPermissionCatalog::allows('nav.attendance.exceptions')
+            //     ? self::child('Exceptions', 'attendance.exceptions', 'exceptions', $active) : null,
             NavPermissionCatalog::allows('nav.attendance.ot')
                 ? self::child('OT approval', 'attendance.ot', 'ot', $active) : null,
-            NavPermissionCatalog::allows('nav.attendance.late')
-                ? self::child('Late review', 'attendance.late', 'late', $active) : null,
+            // NavPermissionCatalog::allows('nav.attendance.late')
+            //     ? self::child('Late review', 'attendance.late', 'late', $active) : null,
             NavPermissionCatalog::allows('nav.attendance.month-punches')
-                ? self::child('Month entry', 'attendance.punches.month', 'month-punches', $active) : null,
+                ? self::child('Attendance Edit', 'attendance.punches.month', 'month-punches', $active) : null,
             NavPermissionCatalog::allows('nav.attendance.period-close')
                 ? self::child('Period close', 'attendance.period-close', 'period-close', $active) : null,
             NavPermissionCatalog::allows('nav.attendance.period-summary')
                 ? self::child('Period summary', 'attendance.period-summary', 'period-summary', $active) : null,
-        ]));
-        if ($time !== []) {
-            $items[] = self::group('⏱️', 'Time', $time);
+        ] as $child) {
+            if ($child !== null) {
+                $items[] = $child;
+            }
         }
 
         $devices = array_values(array_filter([

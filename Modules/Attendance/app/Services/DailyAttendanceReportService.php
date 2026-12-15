@@ -323,7 +323,7 @@ final class DailyAttendanceReportService
     }
 
     /**
-     * Incomplete attendance: missing first in or last out, or Too little presence; excludes Present / Absent / On leave.
+     * Incomplete attendance: missing first in or last out, or Incomplete (short presence); excludes Present / Absent / On leave.
      *
      * @return array{
      *     date: string,
@@ -407,7 +407,7 @@ final class DailyAttendanceReportService
             [$firstIn, $lastOut] = $this->inOutTimes($counts, $card, $punchCount, $ctx['isToday']);
 
             $missingTime = $firstIn === '' || $lastOut === '';
-            if (! $missingTime && $base !== 'Too little presence') {
+            if (! $missingTime && $base !== 'Incomplete') {
                 continue;
             }
 
@@ -741,7 +741,7 @@ final class DailyAttendanceReportService
 
     private function isAttendedStatus(string $base): bool
     {
-        return in_array($base, ['In', 'Present', 'Half', 'Short', 'Missing punch', 'Too little presence'], true);
+        return in_array($base, ['In', 'Present', 'Half', 'Short', 'Incomplete'], true);
     }
 
     private function clock(mixed $value): string
@@ -780,9 +780,9 @@ final class DailyAttendanceReportService
         }
 
         return match ($card->exception) {
-            TimecardException::MISSING_PUNCH => 'Missing punch',
+            TimecardException::MISSING_PUNCH => 'Incomplete',
             TimecardException::NO_PROFILE => 'No time profile',
-            TimecardException::SHORT_PRESENCE => 'Too little presence',
+            TimecardException::SHORT_PRESENCE => 'Incomplete',
             default => match ($card->day_type) {
                 DayType::FULL => 'Present',
                 DayType::HALF => 'Half',

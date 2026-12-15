@@ -125,7 +125,7 @@ class AttendanceReportsTest extends TestCase
             ->set('dateMode', 'daily')
             ->set('date', '2026-12-01')
             ->call('runReport')
-            ->assertSee('Too little presence')
+            ->assertSee('Incomplete')
             ->assertSee($short->employee_no);
     }
 

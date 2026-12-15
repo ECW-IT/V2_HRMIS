@@ -116,7 +116,7 @@ class DailyBoard extends Component
             'cards' => $built['cards'],
             'units' => OrgUnitOptions::forCompany(null),
             'shifts' => Shift::query()->where('is_active', true)->orderBy('code')->get(),
-            'statuses' => ['In', 'Present', 'Absent', 'On leave', 'Missing punch', 'Too little presence', 'No time profile', 'Half', 'Short'],
+            'statuses' => ['In', 'Present', 'Absent', 'On leave', 'Incomplete', 'No time profile', 'Half', 'Short'],
         ])->layout('components.layouts.module', [
             'moduleName' => 'Time',
             'title' => 'Daily board',
@@ -134,7 +134,7 @@ class DailyBoard extends Component
             'Present' => 0,
             'Absent' => 0,
             'On leave' => 0,
-            'Missing punch' => 0,
+            'Incomplete' => 0,
             'Late' => 0,
             'No time profile' => 0,
         ];
@@ -164,7 +164,7 @@ class DailyBoard extends Component
             'Present' => 0,
             'Absent' => 0,
             'On leave' => 0,
-            'Missing punch' => 0,
+            'Incomplete' => 0,
             'Late' => 0,
             'No time profile' => 0,
         ];
@@ -223,6 +223,8 @@ class DailyBoard extends Component
             $noProfile = $profile === null;
             $lateIn = $card !== null ? (int) $card->late_in_minutes : 0;
             $earlyOut = $card !== null ? (int) $card->early_out_minutes : 0;
+            $otMorning = $card !== null ? (int) $card->ot_morning_minutes : 0;
+            $otEvening = $card !== null ? (int) $card->ot_evening_minutes : 0;
             $late = ($lateIn + $earlyOut) > 0;
 
             if (in_array((int) $employment->id, $onLeave, true) && $punchCount === 0) {
@@ -277,6 +279,8 @@ class DailyBoard extends Component
                 'last_out' => $last,
                 'late_in' => $lateIn > 0 ? (string) $lateIn : '',
                 'early_out' => $earlyOut > 0 ? (string) $earlyOut : '',
+                'ot_morning' => $otMorning > 0 ? (string) $otMorning : '',
+                'ot_evening' => $otEvening > 0 ? (string) $otEvening : '',
                 'month' => substr($date, 0, 7),
             ];
         }
@@ -372,9 +376,9 @@ class DailyBoard extends Component
         }
 
         return match ($card->exception) {
-            TimecardException::MISSING_PUNCH => 'Missing punch',
+            TimecardException::MISSING_PUNCH => 'Incomplete',
             TimecardException::NO_PROFILE => 'No time profile',
-            TimecardException::SHORT_PRESENCE => 'Too little presence',
+            TimecardException::SHORT_PRESENCE => 'Incomplete',
             default => match ($card->day_type) {
                 DayType::FULL => 'Present',
                 DayType::HALF => 'Half',

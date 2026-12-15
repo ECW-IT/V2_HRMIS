@@ -17,8 +17,8 @@
 
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
-            <h1 class="text-lg font-semibold text-gray-800">Time Card</h1>
-            <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-600">
+            <h1 class="text-lg font-semibold text-gray-800">Attendance Records</h1>
+            {{-- <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-600">
                 <span class="inline-flex items-center gap-1.5">
                     <span class="inline-block h-3 w-3 rounded border border-red-200 bg-red-100"></span>
                     Absent
@@ -29,9 +29,9 @@
                 </span>
                 <span class="inline-flex items-center gap-1.5">
                     <span class="inline-block h-3 w-3 rounded border border-amber-200 bg-amber-100"></span>
-                    Too little presence
+                    Incomplete
                 </span>
-            </div>
+            </div> --}}
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <span
@@ -64,7 +64,7 @@
         <label class="text-xs text-gray-600">Date to
             <input type="date" wire:model.live="to" class="mt-1 block rounded border px-3 py-1 text-sm" />
         </label>
-        <label class="text-xs text-gray-600">Org unit
+        <label class="text-xs text-gray-600">Department
             <select wire:model.live="orgUnitId" class="mt-1 block rounded border px-3 py-1 text-sm">
                 <option value="">All</option>
                 <x-org-unit-options :units="$units" />
@@ -94,22 +94,22 @@
                 'rounded px-4 py-3 shadow',
                 'border border-red-200 bg-red-50' => $label === 'Absent',
                 'border border-blue-200 bg-blue-50' => $label === 'On leave',
-                'border border-amber-200 bg-amber-50' => $label === 'Too little presence',
-                'bg-white' => ! in_array($label, ['Absent', 'On leave', 'Too little presence'], true),
+                'border border-amber-200 bg-amber-50' => $label === 'Incomplete',
+                'bg-white' => ! in_array($label, ['Absent', 'On leave', 'Incomplete'], true),
             ])>
                 <div @class([
                     'text-xs',
                     'text-red-700' => $label === 'Absent',
                     'text-blue-700' => $label === 'On leave',
-                    'text-amber-700' => $label === 'Too little presence',
-                    'text-gray-500' => ! in_array($label, ['Absent', 'On leave', 'Too little presence'], true),
+                    'text-amber-700' => $label === 'Incomplete',
+                    'text-gray-500' => ! in_array($label, ['Absent', 'On leave', 'Incomplete'], true),
                 ])>{{ $label }}</div>
                 <div @class([
                     'text-xl font-semibold',
                     'text-red-800' => $label === 'Absent',
                     'text-blue-800' => $label === 'On leave',
-                    'text-amber-800' => $label === 'Too little presence',
-                    'text-gray-800' => ! in_array($label, ['Absent', 'On leave', 'Too little presence'], true),
+                    'text-amber-800' => $label === 'Incomplete',
+                    'text-gray-800' => ! in_array($label, ['Absent', 'On leave', 'Incomplete'], true),
                 ])>{{ $count }}</div>
             </div>
         @endforeach
@@ -129,6 +129,8 @@
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Last out</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Morning late</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Evening late</th>
+                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Morning OT</th>
+                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Evening OT</th>
                 </tr>
             </thead>
             <tbody class="divide-y">
@@ -140,8 +142,8 @@
                             'cursor-pointer',
                             'bg-red-50 hover:bg-red-100' => ($row['base_status'] ?? '') === 'Absent',
                             'bg-blue-50 hover:bg-blue-100' => ($row['base_status'] ?? '') === 'On leave',
-                            'bg-amber-50 hover:bg-amber-100' => ($row['base_status'] ?? '') === 'Too little presence',
-                            'hover:bg-gray-50' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Too little presence'], true),
+                            'bg-amber-50 hover:bg-amber-100' => ($row['base_status'] ?? '') === 'Incomplete',
+                            'hover:bg-gray-50' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Incomplete'], true),
                         ])
                     >
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['date'] }}</td>
@@ -154,18 +156,20 @@
                                 'inline-flex rounded px-2 py-0.5 font-medium',
                                 'bg-red-100 text-red-800' => ($row['base_status'] ?? '') === 'Absent',
                                 'bg-blue-100 text-blue-800' => ($row['base_status'] ?? '') === 'On leave',
-                                'bg-amber-100 text-amber-800' => ($row['base_status'] ?? '') === 'Too little presence',
-                                'text-gray-700' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Too little presence'], true),
+                                'bg-amber-100 text-amber-800' => ($row['base_status'] ?? '') === 'Incomplete',
+                                'text-gray-700' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Incomplete'], true),
                             ])>{{ $row['status'] }}</span>
                         </td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['first_in'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['last_out'] }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['late_in'] }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['early_out'] }}</td>
+                        <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['ot_morning'] ?? '' }}</td>
+                        <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['ot_evening'] ?? '' }}</td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="10" class="px-3 py-6 text-center text-sm text-gray-500">No employees for this date range.</td>
+                        <td colspan="12" class="px-3 py-6 text-center text-sm text-gray-500">No employees for this date range.</td>
                     </tr>
                 @endforelse
             </tbody>

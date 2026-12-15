@@ -10,6 +10,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Modules\Attendance\Enums\DayType;
+use Modules\Attendance\Enums\OtMode;
 use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Livewire\DailyBoard;
 use Modules\Attendance\Models\Punch;
@@ -82,7 +83,7 @@ class DailyBoardTest extends TestCase
 
         Livewire::test(DailyBoard::class)
             ->set('from', '2026-12-01')->set('to', '2026-12-01')
-            ->assertSee('Missing punch');
+            ->assertSee('Incomplete');
     }
 
     public function test_too_little_presence_is_highlighted_on_the_board(): void
@@ -97,7 +98,7 @@ class DailyBoardTest extends TestCase
 
         Livewire::test(DailyBoard::class)
             ->set('from', '2026-12-01')->set('to', '2026-12-01')
-            ->assertSee('Too little presence')
+            ->assertSee('Incomplete')
             ->assertSeeHtml('bg-amber-50')
             ->assertSeeHtml('bg-amber-100');
     }
@@ -359,6 +360,34 @@ class DailyBoardTest extends TestCase
             ->assertSeeHtml('>30</td>');
     }
 
+    public function test_board_shows_morning_and_evening_ot_separately(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::BOTH]);
+        $this->punch($employment, '2026-12-01 07:00:00');
+        $this->punch($employment, '2026-12-01 19:00:00');
+        app(TimecardService::class)->compute($employment, '2026-12-01');
+
+        $card = Timecard::query()
+            ->where('employment_id', $employment->id)
+            ->whereDate('work_date', '2026-12-01')
+            ->firstOrFail();
+
+        $this->assertGreaterThan(0, (int) $card->ot_morning_minutes);
+        $this->assertGreaterThan(0, (int) $card->ot_evening_minutes);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->assertSee('Morning OT')
+            ->assertSee('Evening OT')
+            ->assertSeeHtml('>'.(int) $card->ot_morning_minutes.'</td>')
+            ->assertSeeHtml('>'.(int) $card->ot_evening_minutes.'</td>');
+    }
+
     public function test_board_shows_evening_late_when_late_deduction_is_off(): void
     {
         Carbon::setTestNow('2026-12-10 09:00:00');
@@ -534,7 +563,7 @@ class DailyBoardTest extends TestCase
 
         $this->assertSame(2, $report['totals']['full_count']);
         $this->assertSame(1, $report['totals']['incomplete_count']);
-        $this->assertSame('Too little presence', $byNo[$short->employee_no]['status']);
+        $this->assertSame('Incomplete', $byNo[$short->employee_no]['status']);
         $this->assertSame('08:00', $byNo[$short->employee_no]['first_in']);
         $this->assertSame('10:00', $byNo[$short->employee_no]['last_out']);
         $this->assertArrayNotHasKey($present->employee_no, $byNo->all());

@@ -104,7 +104,7 @@
                     @forelse ($rows as $row)
                         <tr @class([
                             'border-t hover:bg-[var(--color-erp-row-hover)]',
-                            'bg-amber-50' => isset($row[5]) && $row[5] === 'Too little presence',
+                            'bg-amber-50' => isset($row[5]) && $row[5] === 'Incomplete',
                         ])>
                             @foreach ($row as $cell)
                                 <td class="px-3 py-2">{{ $cell ?? '—' }}</td>
