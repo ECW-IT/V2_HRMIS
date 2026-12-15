@@ -345,11 +345,9 @@
             </thead>
             <tbody class="divide-y">
                 @forelse($employees as $employee)
-                    <tr class="cursor-pointer hover:bg-[var(--color-erp-row-hover)]"
-                        onclick="window.location='{{ route('employees.show', $employee) }}'">
-
+                    <tr class="hover:bg-[var(--color-erp-row-hover)]">
                         <td class="px-3 py-1.5 text-center text-xs text-gray-600">{{ $loop->iteration }}</td>
-                        <td class="px-3 py-1.5 text-center" onclick="event.stopPropagation()">
+                        <td class="px-3 py-1.5 text-center">
                             @php
                                 $listPhotoUrl = $employee->photo_path
                                     ? route('persons.photo', $employee->person_id).'?v='.urlencode((string) $employee->photo_path)
@@ -388,7 +386,7 @@
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->designation_name ?: '—' }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-600">{{ $employee->category_name ?: '—' }}</td>
                         @if($showModuleFlagActions)
-                            <td class="px-3 py-1.5" onclick="event.stopPropagation()">
+                            <td class="px-3 py-1.5">
                                 @can('employee.update')
                                     <x-status-toggle
                                         :on="$employee->hrmis_active"
@@ -400,7 +398,7 @@
                                     <x-status-toggle :on="$employee->hrmis_active" label="HRMIS status" disabled />
                                 @endcan
                             </td>
-                            <td class="px-3 py-1.5" onclick="event.stopPropagation()">
+                            <td class="px-3 py-1.5">
                                 @can('employee.update')
                                     <x-status-toggle
                                         :on="$employee->attendance_active"
@@ -412,7 +410,7 @@
                                     <x-status-toggle :on="$employee->attendance_active" label="Attendance status" disabled />
                                 @endcan
                             </td>
-                            <td class="px-3 py-1.5" onclick="event.stopPropagation()">
+                            <td class="px-3 py-1.5">
                                 @can('employee.update')
                                     <x-status-toggle
                                         :on="$employee->payroll_active"
@@ -425,7 +423,7 @@
                                 @endcan
                             </td>
                         @endif
-                        <td class="px-3 py-1.5 text-right whitespace-nowrap" onclick="event.stopPropagation()">
+                        <td class="px-3 py-1.5 text-right whitespace-nowrap">
                             <div class="inline-flex items-center gap-1.5">
                                 <x-action-icon-button
                                     variant="view"
