@@ -39,14 +39,14 @@
             @endif
 
             <div class="min-w-0 flex-1">
-                <p class="mt-1 text-sm text-slate-600">
-                    {{ $employment->person->calling_name ?: '—' }}
-                </p>
                 <div class="flex flex-wrap items-center gap-2">
-                    <h1 class="text-xl font-semibold text-slate-800">{{ $employment->person->name_with_initials }}</h1>
+                    <h1 class="text-xl font-semibold text-slate-800">{{ $employment->person->calling_name ?: '—' }}</h1>
                     @include('corehr::partials.type-badge', ['type' => $employment->type])
                     @include('corehr::partials.status-badge', ['status' => $employment->status])
                 </div>
+                <p class="mt-1 text-sm text-slate-600">
+                    {{ $employment->person->name_with_initials }}
+                </p>
                 {{-- <p class="mt-1.5 text-sm text-slate-600">
                     {{ $assignment?->designation?->name ?? '—' }}
                     <span class="text-slate-300">|</span>
@@ -54,15 +54,11 @@
                 </p> --}}
                 
                 <p class="mt-1 text-sm text-slate-600">
-                    EMP No. <span class="font-mono text-xs font-medium text-slate-800">{{ $employment->employee_no }}</span>
+                    EMP No. <span class="font-mono text-sm font-medium text-slate-800">{{ $employment->employee_no }}</span>
                     <span class="text-slate-300">|</span>
-                    {{-- Join date {{ $employment->hire_date->format('Y-m-d') }} --}}
                     @if($employment->epf_liable && $employment->epf_no)
-                       
-                        EPF NO <span class="font-mono text-xs">{{ $employment->epf_no }}</span>
+                        EPF No. <span class="font-mono text-sm font-medium text-slate-800">{{ $employment->epf_no }}</span>
                     @endif
-                    {{-- <span class="text-slate-300">|</span>
-                    {{ $employment->company->name }} --}}
                 </p>
                 {{-- <p class="mt-1 text-xs text-slate-500">
                     Hired {{ $employment->hire_date->format('Y-m-d') }} · Service Period {{ $service }}
@@ -73,18 +69,18 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                @can('employee.update')
+                {{-- @can('employee.update')
                     @unless($employment->isResigned())
                         <a href="{{ route('employees.edit', $employment) }}"
                             class="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
                             Edit
                         </a>
                     @endunless
-                @endcan
+                @endcan --}}
                 <a href="{{ route('employees.personal-sheet', $employment) }}"
                     class="inline-flex items-center gap-1.5 rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                    Download personal sheet
+                    Personal Sheet
                 </a>
             </div>
         </div>
