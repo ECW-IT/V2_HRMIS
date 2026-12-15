@@ -57,21 +57,21 @@
         </div>
     </div>
 
-    <div class="flex flex-wrap gap-3">
+    <div class="flex flex-wrap items-end gap-3">
         <label class="text-xs text-gray-600">Date from
-            <input type="date" wire:model.live="from" class="mt-1 block rounded border px-3 py-1 text-sm" />
+            <input type="date" wire:model="from" class="mt-1 block rounded border px-3 py-1 text-sm" />
         </label>
         <label class="text-xs text-gray-600">Date to
-            <input type="date" wire:model.live="to" class="mt-1 block rounded border px-3 py-1 text-sm" />
+            <input type="date" wire:model="to" class="mt-1 block rounded border px-3 py-1 text-sm" />
         </label>
         <label class="text-xs text-gray-600">Department
-            <select wire:model.live="orgUnitId" class="mt-1 block rounded border px-3 py-1 text-sm">
+            <select wire:model="orgUnitId" class="mt-1 block rounded border px-3 py-1 text-sm">
                 <option value="">All</option>
                 <x-org-unit-options :units="$units" />
             </select>
         </label>
         <label class="text-xs text-gray-600">Shift
-            <select wire:model.live="shiftId" class="mt-1 block rounded border px-3 py-1 text-sm">
+            <select wire:model="shiftId" class="mt-1 block rounded border px-3 py-1 text-sm">
                 <option value="">All</option>
                 @foreach($shifts as $shift)
                     <option value="{{ $shift->id }}">{{ $shift->code }}</option>
@@ -79,13 +79,26 @@
             </select>
         </label>
         <label class="text-xs text-gray-600">Status
-            <select wire:model.live="status" class="mt-1 block rounded border px-3 py-1 text-sm">
+            <select wire:model="status" class="mt-1 block rounded border px-3 py-1 text-sm">
                 <option value="">All</option>
                 @foreach($statuses as $item)
                     <option value="{{ $item }}">{{ $item }}</option>
                 @endforeach
             </select>
         </label>
+        <button
+            type="button"
+            wire:click="applyFilters"
+            wire:loading.attr="disabled"
+            wire:target="applyFilters"
+            class="inline-flex items-center gap-1.5 rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60"
+        >
+            <span wire:loading.remove wire:target="applyFilters">Filter</span>
+            <span wire:loading wire:target="applyFilters" class="inline-flex items-center gap-1.5">
+                <span class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true"></span>
+                Filtering…
+            </span>
+        </button>
     </div>
 
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">

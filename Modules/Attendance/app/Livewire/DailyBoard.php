@@ -51,6 +51,12 @@ class DailyBoard extends Component
         $this->to = $today;
     }
 
+    public function applyFilters(): void
+    {
+        $this->authorize('timecard.view');
+        $this->safeRange();
+    }
+
     public function export(): BinaryFileResponse
     {
         $this->authorize('timecard.view');
@@ -252,6 +258,10 @@ class DailyBoard extends Component
                 ? ($punchCount >= 2 ? $this->clock($counts->last_at ?? null) : '')
                 : ($card?->last_out?->timezone(config('app.timezone'))->format('H:i') ?? '');
 
+            if ($this->status !== '' && $this->status !== $base) {
+                continue;
+            }
+
             if (isset($cards[$base]) && $base !== 'No time profile') {
                 $cards[$base]++;
             }
@@ -260,10 +270,6 @@ class DailyBoard extends Component
             }
             if ($noProfile || $base === 'No time profile') {
                 $cards['No time profile']++;
-            }
-
-            if ($this->status !== '' && $this->status !== $base) {
-                continue;
             }
 
             $rows[] = [
