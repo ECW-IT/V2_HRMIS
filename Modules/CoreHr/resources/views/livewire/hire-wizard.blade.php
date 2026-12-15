@@ -31,7 +31,7 @@
         }
     </style>
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-lg font-semibold text-slate-800">{{ $step === 5 ? 'Review employee' : 'Add employee' }}</h2>
+        <h2 class="text-lg font-semibold text-slate-800">{{ $step === 5 ? 'Review employee' : 'Add Employee' }}</h2>
         <p class="text-xs text-slate-500">
             {{ $step === 5 ? 'Check the details, then submit.' : 'Fill all details, then open the review page.' }}
         </p>
@@ -384,7 +384,7 @@
                     {{-- <p class="mt-1 text-xs text-gray-500">Issued when you save.</p> --}}
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Type <span class="text-red-500">*</span></label>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Employment type <span class="text-red-500">*</span></label>
                     <select wire:model.live="type" class="{{ $input }} @error('type') border-red-400 @enderror">
                         <option value="">Select</option>
                         @foreach($types as $option)
@@ -394,9 +394,14 @@
                     @error('type')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Hire date <span class="text-red-500">*</span></label>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Join date <span class="text-red-500">*</span></label>
                     <input wire:model.live="hireDate" type="date" class="{{ $input }} @error('hireDate') border-red-400 @enderror" />
                     @error('hireDate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Date of appointment <span class="text-red-500">*</span></label>
+                    <input wire:model="appointmentDate" type="date" class="{{ $input }} @error('appointmentDate') border-red-400 @enderror" />
+                    @error('appointmentDate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
                 @if($type === 'PROBATION')
                     <div>
@@ -428,7 +433,7 @@
                     @endif
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Office / shop category</label>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Employment Regulations</label>
                     <select wire:model="staffWorkCategoryId" class="{{ $input }} @error('staffWorkCategoryId') border-red-400 @enderror">
                         <option value="">Select</option>
                         @foreach($staffWorkCategories as $category)
@@ -534,7 +539,7 @@
                     @endif
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Morning late</label>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Late</label>
                     <select wire:model="lateDeduction" class="{{ $input }} @error('lateDeduction') border-red-400 @enderror">
                         <option value="DEFAULT">Default</option>
                         <option value="YES">Yes</option>
@@ -543,7 +548,7 @@
                     @error('lateDeduction')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Evening late</label>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Early</label>
                     <select wire:model="eveningLate" class="{{ $input }} @error('eveningLate') border-red-400 @enderror">
                         <option value="DEFAULT">Default</option>
                         <option value="YES">Yes</option>
@@ -605,7 +610,7 @@
                     @error('otRate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
                 <div class="sheet-field">
-                    <label>Attendance</label>
+                    <label>Attendance Allowance</label>
                     <select wire:model.live="attendanceTierCode" class="{{ $input }} @error('attendanceTierCode') border-red-400 @enderror">
                         <option value="">None</option>
                         @foreach($attendanceTiers as $tier)
@@ -613,6 +618,18 @@
                         @endforeach
                     </select>
                     @error('attendanceTierCode')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                </div>
+                <div class="sheet-field">
+                    <label>Performance allowance</label>
+                    <input wire:model.live.debounce.400ms="performanceAmount" type="text" maxlength="25" inputmode="decimal"
+                        class="{{ $input }} @error('performanceAmount') border-red-400 @enderror" />
+                    @error('performanceAmount')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                </div>
+                <div class="sheet-field">
+                    <label>Travel allowance</label>
+                    <input wire:model.live.debounce.400ms="travelAmount" type="text" maxlength="25" inputmode="decimal"
+                        class="{{ $input }} @error('travelAmount') border-red-400 @enderror" />
+                    @error('travelAmount')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
                 <div class="sheet-field sheet-span-2">
                     <label>Allowance / deduction</label>

@@ -159,6 +159,8 @@ class HireWizard extends Component
 
     public string $hireDate = '';
 
+    public string $appointmentDate = '';
+
     public string $confirmationDueDate = '';
 
     public bool $epfLiable = true;
@@ -231,6 +233,11 @@ class HireWizard extends Component
 
     public string $payDraftAmount = '';
 
+    /** Main earning fields shown on the salary grid (synced into earningComponents). */
+    public string $performanceAmount = '';
+
+    public string $travelAmount = '';
+
     public bool $hostelAvailable = false;
 
     public bool $foodBreakfast = false;
@@ -257,6 +264,7 @@ class HireWizard extends Component
         CompanyContext::ensureSoleSelected();
         $this->companyId = CompanyContext::id();
         $this->hireDate = CarbonImmutable::now(config('app.timezone'))->toDateString();
+        $this->appointmentDate = $this->hireDate;
         $this->ensureDefaultDeviceGroup();
     }
 
@@ -430,6 +438,36 @@ class HireWizard extends Component
         $this->payDraftAmount = $this->formatMoneyLive($this->payDraftAmount);
     }
 
+    public function updatedPerformanceAmount(): void
+    {
+        $this->performanceAmount = $this->formatMoneyLive($this->performanceAmount);
+        $this->syncMainEarningAmount('PERF', $this->performanceAmount);
+    }
+
+    public function updatedTravelAmount(): void
+    {
+        $this->travelAmount = $this->formatMoneyLive($this->travelAmount);
+        $this->syncMainEarningAmount('TRAVEL', $this->travelAmount);
+    }
+
+    private function syncMainEarningAmount(string $code, string $amount): void
+    {
+        $plain = $this->plainMoney($amount);
+        $rows = array_values(array_filter(
+            $this->earningComponents,
+            fn (array $row) => trim((string) ($row['code'] ?? '')) !== $code,
+        ));
+
+        if ($plain !== '' && is_numeric($plain) && (float) $plain > 0) {
+            $rows[] = [
+                'code' => $code,
+                'amount' => $this->formatMoneyDisplay($plain),
+            ];
+        }
+
+        $this->earningComponents = $rows;
+    }
+
     public function updatedEarningComponents($value, ?string $key = null): void
     {
         if ($key === null || ! str_ends_with($key, '.amount')) {
@@ -482,6 +520,7 @@ class HireWizard extends Component
 
     public function updatedHireDate(): void
     {
+        $this->appointmentDate = $this->hireDate;
         $this->setConfirmationDueDate();
         $this->refreshFacilityPayRateAmounts();
     }
@@ -1169,6 +1208,7 @@ class HireWizard extends Component
             3 => [
                 'type' => ['required', Rule::enum(EmploymentType::class)],
                 'hireDate' => ['required', 'date_format:Y-m-d'],
+                'appointmentDate' => ['required', 'date_format:Y-m-d'],
                 'confirmationDueDate' => ['nullable', 'date_format:Y-m-d'],
                 'hrmisActive' => ['boolean'],
                 'attendanceActive' => ['boolean'],
@@ -1590,6 +1630,7 @@ class HireWizard extends Component
         return [
             'type' => $this->type,
             'hire_date' => $this->hireDate,
+            'appointment_date' => $this->appointmentDate !== '' ? $this->appointmentDate : $this->hireDate,
             'epf_liable' => ! $this->isInternForEpf(),
             'epf_no' => null,
             'hrmis_active' => $this->hrmisActive,
@@ -1976,7 +2017,7 @@ class HireWizard extends Component
             $rows[] = [
                 'label' => (string) ($names[$code] ?? $code),
                 'amount' => $amount !== '' && is_numeric($amount) ? $this->formatMoneyDisplay($amount) : '0.00',
-                'removable' => true,
+                'removable' => ! in_array($code, ['PERF', 'TRAVEL'], true),
                 'kind' => 'earning',
                 'index' => $index,
             ];
@@ -2176,6 +2217,7 @@ class HireWizard extends Component
                 'Employee no.' => $this->employeeNoPreview(),
                 'Type' => $this->type !== '' ? ucfirst(strtolower($this->type)) : '—',
                 'Hire date' => $dash($this->hireDate),
+                'Date of appointment' => $dash($this->appointmentDate),
                 'Confirmation due' => $dash($this->confirmationDueDate),
                 'EPF' => $this->employmentData()['epf_liable'] ? 'Liable · '.$this->epfNoPreview() : 'Not liable',
                 'HRMIS active' => $this->hrmisActive ? 'Yes' : 'No',
@@ -2426,8 +2468,12 @@ class HireWizard extends Component
                 ->orderBy('code')
                 ->get(['code', 'name', 'kind']);
 
+            $mainCodes = ['PERF', 'TRAVEL'];
+
             return [
-                $rows->where('kind', ComponentKind::EARNING)->values(),
+                $rows->where('kind', ComponentKind::EARNING)
+                    ->reject(fn (PayComponent $component) => in_array($component->code, $mainCodes, true))
+                    ->values(),
                 $rows->where('kind', ComponentKind::DEDUCTION)->values(),
             ];
         });
