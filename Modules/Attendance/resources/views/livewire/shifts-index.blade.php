@@ -2,7 +2,7 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Shifts</h1>
-            <p class="text-sm text-slate-500">Times that decide day value, lateness and overtime.</p>
+            {{-- <p class="text-sm text-slate-500">Times that decide day value, lateness and overtime.</p> --}}
         </div>
         @can('shift.manage')
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white">
@@ -26,9 +26,9 @@
                     <th class="px-3 py-2">Morning cut-off</th>
                     <th class="px-3 py-2">Half day from</th>
                     <th class="px-3 py-2">Early leave from</th>
-                    <th class="px-3 py-2">Breaks</th>
+                    {{-- <th class="px-3 py-2">Breaks</th> --}}
                     <th class="px-3 py-2">Employees now</th>
-                    <th class="px-3 py-2">Active</th>
+                    {{-- <th class="px-3 py-2">Active</th> --}}
                     <th class="px-3 py-2"></th>
                 </tr>
             </thead>
@@ -43,13 +43,13 @@
                         <td class="px-3 py-2">{{ substr((string) $shift->morning_cutoff, 0, 5) }}</td>
                         <td class="px-3 py-2">{{ substr((string) $shift->half_day_from, 0, 5) }}</td>
                         <td class="px-3 py-2">{{ substr((string) $shift->early_leave_from, 0, 5) }}</td>
-                        <td class="px-3 py-2">{{ $shift->breaks->pluck('name')->join(', ') ?: '—' }}</td>
+                        {{-- <td class="px-3 py-2">{{ $shift->breaks->pluck('name')->join(', ') ?: '—' }}</td> --}}
                         <td class="px-3 py-2">
                             <button type="button" wire:click="openRoster({{ $shift->id }})" class="text-[var(--color-erp-accent)] hover:underline">
                                 {{ $row['employees_now'] }}
                             </button>
                         </td>
-                        <td class="px-3 py-2">{{ $shift->is_active ? 'Yes' : 'No' }}</td>
+                        {{-- <td class="px-3 py-2">{{ $shift->is_active ? 'Yes' : 'No' }}</td> --}}
                         <td class="whitespace-nowrap px-3 py-2 text-right">
                             @can('shift.manage')
                                 <div class="inline-flex items-center gap-1.5">
