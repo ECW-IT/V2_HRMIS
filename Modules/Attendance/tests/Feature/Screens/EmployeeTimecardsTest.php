@@ -69,7 +69,7 @@ class EmployeeTimecardsTest extends TestCase
         $this->loginAs('hr-manager', $employment->company);
 
         Livewire::test(EmployeeTimecards::class, ['employment' => $employment, 'month' => '2026-12'])
-            ->assertSee('Missing punch')
+            ->assertSee('Incomplete')
             ->call('openAdd', '2026-12-01')
             ->set('lastOut', '17:00')
             ->set('reason', 'Forgot the out punch')

@@ -21,9 +21,9 @@
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">First in</th>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Last out</th>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Day</th>
-                        <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Day value</th>
-                        <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Morning late</th>
-                        <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Evening late</th>
+                        {{-- <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Day value</th> --}}
+                        <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Late</th>
+                        <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Early</th>
                         <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">OT minutes</th>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600"></th>
                     </tr>
@@ -40,7 +40,7 @@
                             <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['first_in'] }}</td>
                             <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['last_out'] }}</td>
                             <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['day'] }}</td>
-                            <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['day_value'] }}</td>
+                                {{-- <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['day_value'] }}</td> --}}
                             <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['late_in'] }}</td>
                             <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['early_out'] }}</td>
                             <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['ot'] }}</td>
