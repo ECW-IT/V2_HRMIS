@@ -4,7 +4,6 @@ namespace Modules\Payroll\Run;
 
 use Carbon\CarbonImmutable;
 use Modules\Attendance\Services\SummaryService;
-use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Readiness\ReadinessService;
@@ -40,7 +39,6 @@ final class PreRunChecker
         $employmentIds = $summaries->pluck('employment_id')->map(fn ($id) => (int) $id)->all();
 
         return [
-            $this->pr01($p),
             $this->pr02($p),
             $this->pr03($company, $end),
             $this->pr04($summaries, $end),
@@ -51,14 +49,6 @@ final class PreRunChecker
             $this->pr09($p),
             $this->pr10($company, $end),
         ];
-    }
-
-    private function pr01(PayPeriod $p): PreRunCheck
-    {
-        $ok = $p->status === PeriodStatus::CLOSED;
-        $count = $ok ? 0 : 1;
-
-        return $this->check('PR01', "The period's time data is not closed", true, $count);
     }
 
     private function pr02(PayPeriod $p): PreRunCheck

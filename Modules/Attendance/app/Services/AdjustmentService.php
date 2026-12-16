@@ -28,8 +28,13 @@ final class AdjustmentService
 {
     public function __construct(private readonly ApprovalService $approvals) {}
 
-    public function addPunch(Employment $e, \DateTimeInterface|string $punchedAt, string $reason, User $by): AttendanceAdjustment
-    {
+    public function addPunch(
+        Employment $e,
+        \DateTimeInterface|string $punchedAt,
+        string $reason,
+        User $by,
+        bool $requireApproval = false,
+    ): AttendanceAdjustment {
         $this->authorize($by, $e);
         $this->assertReason($reason);
 
@@ -47,10 +52,11 @@ final class AdjustmentService
             null,
             $reason,
             $by,
+            $requireApproval,
         );
     }
 
-    public function voidPunch(Punch $punch, string $reason, User $by): AttendanceAdjustment
+    public function voidPunch(Punch $punch, string $reason, User $by, bool $requireApproval = false): AttendanceAdjustment
     {
         if ($punch->resolution !== PunchResolution::RESOLVED || $punch->employment_id === null) {
             throw new InvalidAdjustment('Only a resolved punch can be voided.');
@@ -65,15 +71,7 @@ final class AdjustmentService
         $this->assertAttendanceActive($employment, $workDate);
         $this->assertWorkDateAllowed($employment, $workDate, $at);
 
-        $exists = AttendanceAdjustment::withoutGlobalScopes()
-            ->where('punch_id', $punch->id)
-            ->where('type', AdjustmentType::VOID_PUNCH)
-            ->whereIn('status', [AdjustmentStatus::PENDING, AdjustmentStatus::APPROVED])
-            ->exists();
-
-        if ($exists) {
-            throw new InvalidAdjustment('This punch already has a void adjustment.');
-        }
+        $this->assertPunchNotAlreadyReplaced((int) $punch->id);
 
         return $this->createAdjustment(
             $employment,
@@ -83,6 +81,92 @@ final class AdjustmentService
             (int) $punch->id,
             $reason,
             $by,
+            $requireApproval,
+        );
+    }
+
+    public function changePunch(
+        Punch $punch,
+        \DateTimeInterface|string $newPunchedAt,
+        string $reason,
+        User $by,
+        bool $requireApproval = false,
+    ): AttendanceAdjustment {
+        if ($punch->resolution !== PunchResolution::RESOLVED || $punch->employment_id === null) {
+            throw new InvalidAdjustment('Only a resolved punch can be changed.');
+        }
+
+        $employment = Employment::query()->findOrFail($punch->employment_id);
+        $this->authorize($by, $employment);
+        $this->assertReason($reason);
+
+        $oldAt = CarbonImmutable::parse($punch->punched_at, config('app.timezone'));
+        $newAt = CarbonImmutable::parse($newPunchedAt, config('app.timezone'));
+        $workDate = WorkDate::of($oldAt);
+
+        if ($oldAt->format('Y-m-d H:i:s') === $newAt->format('Y-m-d H:i:s')) {
+            throw new InvalidAdjustment('The new punch time is the same as the current time.');
+        }
+
+        $this->assertAttendanceActive($employment, $workDate);
+        $this->assertWorkDateAllowed($employment, $workDate, $newAt);
+        $this->assertPunchNotAlreadyReplaced((int) $punch->id);
+        $this->assertNoDuplicateAdd((int) $employment->id, $newAt);
+
+        return $this->createAdjustment(
+            $employment,
+            $workDate,
+            AdjustmentType::CHANGE_PUNCH,
+            $newAt->format('Y-m-d H:i:s'),
+            (int) $punch->id,
+            $reason,
+            $by,
+            $requireApproval,
+            $oldAt->format('Y-m-d H:i:s'),
+        );
+    }
+
+    public function changeApprovedAdd(
+        AttendanceAdjustment $oldAdd,
+        \DateTimeInterface|string $newPunchedAt,
+        string $reason,
+        User $by,
+        bool $requireApproval = false,
+    ): AttendanceAdjustment {
+        if (
+            $oldAdd->status !== AdjustmentStatus::APPROVED
+            || ! in_array($oldAdd->type, [AdjustmentType::ADD_PUNCH, AdjustmentType::CHANGE_PUNCH], true)
+        ) {
+            throw new InvalidAdjustment('Only an approved add or change punch can be changed.');
+        }
+
+        $employment = Employment::query()->findOrFail($oldAdd->employment_id);
+        $this->authorize($by, $employment);
+        $this->assertReason($reason);
+
+        $oldAt = CarbonImmutable::parse($oldAdd->punched_at, config('app.timezone'));
+        $newAt = CarbonImmutable::parse($newPunchedAt, config('app.timezone'));
+        $workDate = Carbon::parse($oldAdd->work_date)->toDateString();
+
+        if ($oldAt->format('Y-m-d H:i:s') === $newAt->format('Y-m-d H:i:s')) {
+            throw new InvalidAdjustment('The new punch time is the same as the current time.');
+        }
+
+        $this->assertAttendanceActive($employment, $workDate);
+        $this->assertWorkDateAllowed($employment, $workDate, $newAt);
+        $this->assertNoDuplicateAdd((int) $employment->id, $newAt);
+
+        return $this->createAdjustment(
+            $employment,
+            $workDate,
+            AdjustmentType::CHANGE_PUNCH,
+            $newAt->format('Y-m-d H:i:s'),
+            null,
+            $reason,
+            $by,
+            $requireApproval,
+            $oldAt->format('Y-m-d H:i:s'),
+            (int) $oldAdd->id,
         );
     }
 
@@ -184,10 +268,13 @@ final class AdjustmentService
         ?int $punchId,
         string $reason,
         User $by,
+        bool $requireApproval = false,
+        ?string $oldTime = null,
+        ?int $cancelAdjustmentId = null,
     ): AttendanceAdjustment {
-        $direct = $by->can('attendance.adjust.direct');
+        $direct = ! $requireApproval && $by->can('attendance.adjust.direct');
 
-        return DB::transaction(function () use ($e, $workDate, $type, $punchedAt, $punchId, $reason, $by, $direct) {
+        return DB::transaction(function () use ($e, $workDate, $type, $punchedAt, $punchId, $reason, $by, $direct, $oldTime, $cancelAdjustmentId) {
             $adjustment = AuditLogger::withReason($reason, function () use ($e, $workDate, $type, $punchedAt, $punchId, $reason, $by, $direct) {
                 return AttendanceAdjustment::query()->create([
                     'company_id' => $e->company_id,
@@ -206,6 +293,9 @@ final class AdjustmentService
             });
 
             if ($direct) {
+                if ($cancelAdjustmentId !== null) {
+                    $this->cancelApprovedAddQuietly($cancelAdjustmentId, $by);
+                }
                 app(TimecardService::class)->compute((int) $e->id, $workDate);
 
                 return $adjustment->fresh();
@@ -217,24 +307,72 @@ final class AdjustmentService
                 $time = $voided !== null ? Carbon::parse($voided->punched_at)->format('Y-m-d H:i:s') : null;
             }
 
+            $resolvedOld = $oldTime;
+            if ($resolvedOld === null && $type === AdjustmentType::VOID_PUNCH) {
+                $resolvedOld = $time;
+            }
+            if ($resolvedOld === null && $type === AdjustmentType::CHANGE_PUNCH && $punchId !== null) {
+                $voided = Punch::query()->find($punchId);
+                $resolvedOld = $voided !== null ? Carbon::parse($voided->punched_at)->format('Y-m-d H:i:s') : null;
+            }
+
+            $payload = [
+                'type' => $type->value,
+                'work_date' => $workDate,
+                'time' => $type === AdjustmentType::VOID_PUNCH ? null : $time,
+                'old_time' => $type === AdjustmentType::ADD_PUNCH ? null : $resolvedOld,
+                'reason' => $reason,
+            ];
+            if ($cancelAdjustmentId !== null) {
+                $payload['cancel_adjustment_id'] = $cancelAdjustmentId;
+            }
+
             $request = $this->approvals->submit(
                 'ATTENDANCE_ADJUSTMENT',
                 (int) $e->company_id,
                 AttendanceAdjustment::class,
                 $adjustment->id,
                 ApprovalActionType::CREATE,
-                [
-                    'type' => $type->value,
-                    'time' => $time,
-                    'reason' => $reason,
-                ],
+                $payload,
                 $by,
+                (int) $e->id,
             );
 
             $adjustment->update(['approval_request_id' => $request->id]);
 
             return $adjustment->fresh(['approvalRequest']);
         });
+    }
+
+    private function cancelApprovedAddQuietly(int $adjustmentId, User $by): void
+    {
+        $old = AttendanceAdjustment::withoutGlobalScopes()->find($adjustmentId);
+        if (
+            $old === null
+            || $old->status !== AdjustmentStatus::APPROVED
+            || ! in_array($old->type, [AdjustmentType::ADD_PUNCH, AdjustmentType::CHANGE_PUNCH], true)
+        ) {
+            return;
+        }
+
+        $old->update([
+            'status' => AdjustmentStatus::CANCELLED,
+            'decided_by' => $by->id,
+            'decided_at' => now(),
+        ]);
+    }
+
+    private function assertPunchNotAlreadyReplaced(int $punchId): void
+    {
+        $exists = AttendanceAdjustment::withoutGlobalScopes()
+            ->where('punch_id', $punchId)
+            ->whereIn('type', [AdjustmentType::VOID_PUNCH, AdjustmentType::CHANGE_PUNCH])
+            ->whereIn('status', [AdjustmentStatus::PENDING, AdjustmentStatus::APPROVED])
+            ->exists();
+
+        if ($exists) {
+            throw new InvalidAdjustment('This punch already has a void or change adjustment.');
+        }
     }
 
     private function authorize(User $by, Employment $e): void

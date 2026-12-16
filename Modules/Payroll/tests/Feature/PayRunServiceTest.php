@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Gate;
 use Modules\Attendance\Models\PeriodTimeSummary;
 use Modules\Attendance\Services\PeriodCloseService;
 use Modules\Attendance\Services\SummaryService;
+use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Exceptions\InvalidPeriodAction;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Services\PayPeriodService;
@@ -238,6 +239,27 @@ class PayRunServiceTest extends TestCase
         $this->assertSame($period->id, (int) $first->pay_period_id);
         $this->assertSame(1, PayRun::query()->count());
         $this->assertSame($first->id, $runs->forPeriod($period)->id);
+    }
+
+    public function test_calculate_on_open_period_snapshots_summaries_without_closing(): void
+    {
+        $company = $this->company();
+        $officer = $this->officer($company);
+        $full = $this->fullMonth($company, $officer);
+        $period = $this->december($company);
+
+        $this->assertSame(PeriodStatus::OPEN, $period->status);
+
+        $runs = app(PayRunService::class);
+        $run = $runs->calculate($runs->open($period, $officer), $officer)->fresh();
+
+        $this->assertSame(PayRunStatus::CALCULATED, $run->status);
+        $this->assertSame(PeriodStatus::OPEN, $period->fresh()->status);
+        $this->assertSame(1, $run->employee_count);
+        $this->assertTrue(
+            PeriodTimeSummary::query()->where('pay_period_id', $period->id)->exists(),
+        );
+        $this->assertSame('55200.00', (string) $this->row($run, $full)->net_pay);
     }
 
     public function test_calculate_stores_snapshot_lines_and_totals(): void

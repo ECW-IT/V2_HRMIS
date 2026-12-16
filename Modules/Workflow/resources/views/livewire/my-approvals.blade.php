@@ -25,6 +25,31 @@
         <p class="mb-3 rounded bg-slate-100 px-3 py-2 text-sm text-slate-700">{{ $notice }}</p>
     @endif
 
+    <div class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        @foreach ([
+            'attendance' => 'Attendance',
+            'hrm' => 'HRM',
+            'payroll' => 'Payroll',
+            'others' => 'Others',
+        ] as $key => $label)
+            <button
+                type="button"
+                wire:click="selectModule('{{ $key }}')"
+                @class([
+                    'rounded border bg-white px-3 py-3 text-left transition',
+                    'border-[var(--color-erp-accent)] ring-1 ring-[var(--color-erp-accent)]' => $moduleFilter === $key,
+                    'border-slate-200 hover:border-slate-300' => $moduleFilter !== $key,
+                ])
+            >
+                <p class="text-xs font-medium uppercase tracking-wide text-slate-500">{{ $label }}</p>
+                <p class="mt-1 text-2xl font-semibold text-slate-800">{{ $moduleCounts[$key] }}</p>
+                <p class="mt-0.5 text-xs text-slate-500">
+                    {{ $moduleCounts[$key] === 1 ? 'request' : 'requests' }}
+                </p>
+            </button>
+        @endforeach
+    </div>
+
     <div class="mb-3 flex flex-wrap items-end gap-3">
         <div class="max-w-xs">
             <label class="mb-1 block text-xs font-medium text-slate-600">Type</label>
@@ -35,6 +60,11 @@
                 @endforeach
             </select>
         </div>
+        @if ($moduleFilter !== '')
+            <button type="button" wire:click="clearModuleFilter" class="rounded border px-3 py-1.5 text-sm text-slate-600">
+                Show all modules
+            </button>
+        @endif
         @if ($tab === 'waiting')
             <button
                 type="button"

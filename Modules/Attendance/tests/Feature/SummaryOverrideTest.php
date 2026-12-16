@@ -110,15 +110,11 @@ class SummaryOverrideTest extends TestCase
         } catch (AuthorizationException) {
         }
 
+        $this->assertSame(0, SummaryOverride::count());
+
         $this->fullDays($e, '2026-12-01', 25);
         $closed = app(PeriodCloseService::class)->close($period->fresh(), $hr);
-
-        try {
-            $svc->setOverride($e, $closed, OverrideField::NOPAY_DAYS, 1, 'A long enough reason', $hr);
-            $this->fail();
-        } catch (InvalidOverride) {
-        }
-
-        $this->assertSame(0, SummaryOverride::count());
+        $svc->setOverride($e, $closed, OverrideField::NOPAY_DAYS, 1, 'A long enough reason', $hr);
+        $this->assertSame(1, SummaryOverride::count());
     }
 }

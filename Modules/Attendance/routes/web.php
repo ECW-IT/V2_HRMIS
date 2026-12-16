@@ -9,7 +9,6 @@ use Modules\Attendance\Livewire\Exceptions;
 use Modules\Attendance\Livewire\LateReview;
 use Modules\Attendance\Livewire\MonthPunches;
 use Modules\Attendance\Livewire\OtApproval;
-use Modules\Attendance\Livewire\PeriodClose;
 use Modules\Attendance\Livewire\PeriodShiftsIndex;
 use Modules\Attendance\Livewire\PeriodSummary;
 use Modules\Attendance\Livewire\PunchesIndex;
@@ -33,10 +32,6 @@ Route::middleware(['auth', 'password.changed', 'can:attendance.adjust'])->group(
 
 Route::middleware(['auth', 'password.changed', 'can:ot.approve'])->group(function () {
     Route::get('/attendance/ot', OtApproval::class)->name('attendance.ot');
-});
-
-Route::middleware(['auth', 'password.changed', 'can:period.manage'])->group(function () {
-    Route::get('/attendance/period-close', PeriodClose::class)->name('attendance.period-close');
 });
 
 Route::middleware(['auth', 'password.changed', 'can:org.view'])->group(function () {

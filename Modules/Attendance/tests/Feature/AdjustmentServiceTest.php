@@ -10,6 +10,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Attendance\Enums\AdjustmentStatus;
+use Modules\Attendance\Enums\AdjustmentType;
 use Modules\Attendance\Enums\DayType;
 use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Enums\TimecardException;
@@ -113,6 +114,11 @@ class AdjustmentServiceTest extends TestCase
         $a = $this->svc->addPunch($e, '2026-12-01 17:05:00', 'Forgot to punch out', $this->officer($e));
         $this->assertSame(AdjustmentStatus::PENDING, $a->status);
         $this->assertSame(TimecardException::MISSING_PUNCH, $this->tc($e, '2026-12-01')->exception);
+        $this->assertSame((int) $e->id, (int) $a->approvalRequest->employment_id);
+        $this->assertSame('ADD_PUNCH', $a->approvalRequest->payload['type'] ?? null);
+        $this->assertSame('2026-12-01 17:05:00', $a->approvalRequest->payload['time'] ?? null);
+        $this->assertArrayHasKey('old_time', $a->approvalRequest->payload);
+        $this->assertNull($a->approvalRequest->payload['old_time']);
 
         app(ApprovalService::class)->approve($a->approvalRequest, $this->manager($e));
         $this->assertSame(AdjustmentStatus::APPROVED, $a->fresh()->status);
@@ -142,6 +148,27 @@ class AdjustmentServiceTest extends TestCase
         $this->assertSame(['17:00:00', 2], [$t->last_out->format('H:i:s'), $t->punch_count]);
         $this->assertSame(3, Punch::count());
         $this->assertNotNull($wrong->fresh());
+    }
+
+    public function test_officer_change_punch_submits_one_pending_request(): void
+    {
+        $e = $this->profiled('2026-01-01');
+        $in = $this->punch($e, '2026-10-01 12:30:00');
+        app(TimecardService::class)->compute($e, '2026-10-01');
+
+        $a = $this->svc->changePunch($in, '2026-10-01 12:31:00', 'Corrected punch time', $this->officer($e), requireApproval: true);
+
+        $this->assertSame(AdjustmentStatus::PENDING, $a->status);
+        $this->assertSame(AdjustmentType::CHANGE_PUNCH, $a->type);
+        $this->assertSame('2026-10-01 12:30:00', $a->approvalRequest->payload['old_time'] ?? null);
+        $this->assertSame('2026-10-01 12:31:00', $a->approvalRequest->payload['time'] ?? null);
+        $this->assertSame(1, AttendanceAdjustment::query()->where('employment_id', $e->id)->count());
+
+        app(ApprovalService::class)->approve($a->approvalRequest, $this->manager($e));
+
+        $times = app(TimecardService::class)->effectivePunches((int) $e->id, '2026-10-01');
+        $this->assertCount(1, $times);
+        $this->assertSame('12:31:00', $times[0]->format('H:i:s'));
     }
 
     public function test_added_punch_after_midnight_belongs_to_the_previous_work_date(): void
@@ -215,14 +242,14 @@ class AdjustmentServiceTest extends TestCase
         }
     }
 
-    public function test_closed_period_cannot_be_adjusted(): void
+    public function test_closed_period_can_still_be_adjusted(): void
     {
         Carbon::setTestNow('2027-01-05 09:00:00');
         $e = $this->profiled('2026-01-01');
         $pp = app(PayPeriodService::class);
         $pp->markClosed($pp->ensure($e->company, 2026, 12), null);
-        $this->expectException(InvalidAdjustment::class);
-        $this->svc->addPunch($e, '2026-12-01 17:05:00', 'Forgot to punch out', $this->manager($e));
+        $punch = $this->svc->addPunch($e, '2026-12-01 17:05:00', 'Forgot to punch out', $this->manager($e));
+        $this->assertNotNull($punch->id);
     }
 
     public function test_user_without_permission_or_company_access_is_refused(): void

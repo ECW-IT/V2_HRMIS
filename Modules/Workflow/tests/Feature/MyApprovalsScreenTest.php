@@ -3,11 +3,13 @@
 namespace Modules\Workflow\Tests\Feature;
 
 use App\Models\User;
+use Carbon\Carbon;
 use Database\Seeders\ApprovalDefinitionSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Modules\Attendance\Enums\OtMode;
+use Modules\Attendance\Services\AdjustmentService;
 use Modules\CoreHr\Services\EmploymentRequestService;
 use Modules\Organisation\Models\Company;
 use Modules\Payroll\Enums\CalcMethod;
@@ -340,5 +342,50 @@ class MyApprovalsScreenTest extends TestCase
             ->assertSee('Shift')
             ->assertSee('D0800 — Day 08:00')
             ->assertSee('D0730 — Day 07:30');
+    }
+
+    public function test_attendance_adjustment_shows_employee_and_date_time(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(ApprovalDefinitionSeeder::class);
+
+        $employment = $this->profiled('2026-01-01');
+        $employment->person->update(['name_with_initials' => 'K. Punch']);
+
+        $officer = User::factory()
+            ->forCompanies([$employment->company])
+            ->withRole('hr-officer')
+            ->withPermissions('attendance.adjust', 'approval.act')
+            ->create(['must_change_password' => false]);
+
+        $manager = User::factory()
+            ->forCompanies([$employment->company])
+            ->withRole('hr-manager')
+            ->withPermissions('approval.act')
+            ->create(['must_change_password' => false]);
+
+        app(AdjustmentService::class)->addPunch(
+            $employment,
+            '2026-09-01 08:15:00',
+            'Forgot to punch in',
+            $officer,
+        );
+
+        Livewire::actingAs($manager)
+            ->test(MyApprovals::class)
+            ->assertSee($employment->employee_no)
+            ->assertSee('K. Punch')
+            ->assertSee('2026-09-01 08:15:00')
+            ->assertSee('Date and time')
+            ->assertViewHas('moduleCounts', fn (array $counts) => ($counts['attendance'] ?? 0) >= 1)
+            ->call('selectModule', 'attendance')
+            ->assertSet('moduleFilter', 'attendance')
+            ->assertViewHas('waiting', fn ($waiting) => $waiting->count() === 1)
+            ->call('selectModule', 'payroll')
+            ->assertSet('moduleFilter', 'payroll')
+            ->assertViewHas('waiting', fn ($waiting) => $waiting->isEmpty());
+
+        Carbon::setTestNow();
     }
 }

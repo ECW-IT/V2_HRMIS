@@ -221,14 +221,14 @@ class LeaveServiceTest extends TestCase
         $this->assertSame('PENDING', $withoutPolicy->status->value);
     }
 
-    public function test_request_in_a_closed_period_is_refused(): void
+    public function test_request_in_a_closed_period_is_allowed(): void
     {
         Carbon::setTestNow('2027-01-05 09:00:00');
         $e = $this->hired('2026-01-01');
         $pp = app(PayPeriodService::class);
         $pp->markClosed($pp->ensure($e->company, 2026, 12), null);
-        $this->expectException(InvalidLeaveRequest::class);
-        $this->svc->request($e, $this->ml, '2026-12-15', LeavePortion::FULL, $this->officer($e));
+        $request = $this->svc->request($e, $this->ml, '2026-12-15', LeavePortion::FULL, $this->officer($e));
+        $this->assertSame('PENDING', $request->status->value);
     }
 
     public function test_user_without_leave_request_or_company_access_is_refused(): void

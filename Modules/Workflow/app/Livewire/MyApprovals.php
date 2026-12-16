@@ -14,7 +14,22 @@ use Modules\Workflow\Support\ApprovalReviewPresenter;
 
 class MyApprovals extends Component
 {
+    /** @var array<string, list<string>> */
+    private const MODULE_CODES = [
+        'attendance' => ['ATTENDANCE_ADJUSTMENT', 'LEAVE_REQUEST'],
+        'hrm' => ['EMPLOYEE_CHANGE', 'EMPLOYEE_EXIT'],
+        'payroll' => [
+            'COMPENSATION_CHANGE',
+            'SALARY_ADVANCE',
+            'SALARY_ADVANCE_GROUP',
+            'LOAN',
+            'PAY_RUN_OVERRIDE',
+        ],
+    ];
+
     public string $tab = 'waiting';
+
+    public string $moduleFilter = '';
 
     public string $typeFilter = '';
 
@@ -33,8 +48,31 @@ class MyApprovals extends Component
         $this->notice = '';
     }
 
+    public function updatedModuleFilter(): void
+    {
+        $this->typeFilter = '';
+        $this->selectedIds = [];
+        $this->notice = '';
+    }
+
     public function updatedTypeFilter(): void
     {
+        $this->selectedIds = [];
+        $this->notice = '';
+    }
+
+    public function selectModule(string $module): void
+    {
+        $this->moduleFilter = $this->moduleFilter === $module ? '' : $module;
+        $this->typeFilter = '';
+        $this->selectedIds = [];
+        $this->notice = '';
+    }
+
+    public function clearModuleFilter(): void
+    {
+        $this->moduleFilter = '';
+        $this->typeFilter = '';
         $this->selectedIds = [];
         $this->notice = '';
     }
@@ -100,7 +138,7 @@ class MyApprovals extends Component
     public function toggleAll(ApprovalService $approvals): void
     {
         $this->authorize('approval.act');
-        $waitingIds = $this->filterByType($approvals->pendingFor(auth()->user()))
+        $waitingIds = $this->filterRequests($approvals->pendingFor(auth()->user()))
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->all();
@@ -157,8 +195,8 @@ class MyApprovals extends Component
             ->orderByDesc('requested_at')
             ->get();
 
-        $waiting = $this->filterByType($waitingAll);
-        $mine = $this->filterByType($mineAll);
+        $waiting = $this->filterRequests($waitingAll);
+        $mine = $this->filterRequests($mineAll);
 
         $selected = $this->selectedId
             ? ApprovalRequest::query()->with(['definition', 'company', 'requester'])->find($this->selectedId)
@@ -191,8 +229,21 @@ class MyApprovals extends Component
 
         $typeOptions = ApprovalDefinition::query()
             ->where('is_active', true)
+            ->when($this->moduleFilter !== '', function ($query): void {
+                $codes = self::MODULE_CODES[$this->moduleFilter] ?? null;
+                if ($codes === null) {
+                    $known = array_values(array_unique(array_merge(...array_values(self::MODULE_CODES))));
+                    $query->whereNotIn('code', $known);
+
+                    return;
+                }
+
+                $query->whereIn('code', $codes);
+            })
             ->orderBy('name')
             ->get(['code', 'name']);
+
+        $moduleCounts = $this->moduleCounts($this->tab === 'waiting' ? $waitingAll : $mineAll);
 
         return view('workflow::livewire.my-approvals', [
             'waiting' => $waiting,
@@ -200,6 +251,7 @@ class MyApprovals extends Component
             'waitingCount' => $waitingAll->count(),
             'mineCount' => $mineAll->count(),
             'typeOptions' => $typeOptions,
+            'moduleCounts' => $moduleCounts,
             'selected' => $selected,
             'reviewRows' => $reviewRows,
             'hideCompensationPayload' => $hideCompensationPayload,
@@ -210,7 +262,32 @@ class MyApprovals extends Component
         ]);
     }
 
-    /** @param  Collection<int, ApprovalRequest>  $requests
+    /**
+     * @param  Collection<int, ApprovalRequest>  $requests
+     * @return Collection<int, ApprovalRequest>
+     */
+    private function filterRequests(Collection $requests): Collection
+    {
+        return $this->filterByType($this->filterByModule($requests));
+    }
+
+    /**
+     * @param  Collection<int, ApprovalRequest>  $requests
+     * @return Collection<int, ApprovalRequest>
+     */
+    private function filterByModule(Collection $requests): Collection
+    {
+        if ($this->moduleFilter === '') {
+            return $requests;
+        }
+
+        return $requests
+            ->filter(fn (ApprovalRequest $request) => $this->moduleFor($request->definition?->code) === $this->moduleFilter)
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, ApprovalRequest>  $requests
      * @return Collection<int, ApprovalRequest>
      */
     private function filterByType(Collection $requests): Collection
@@ -222,5 +299,40 @@ class MyApprovals extends Component
         return $requests
             ->filter(fn (ApprovalRequest $request) => $request->definition?->code === $this->typeFilter)
             ->values();
+    }
+
+    /**
+     * @param  Collection<int, ApprovalRequest>  $requests
+     * @return array{attendance: int, hrm: int, payroll: int, others: int}
+     */
+    private function moduleCounts(Collection $requests): array
+    {
+        $counts = [
+            'attendance' => 0,
+            'hrm' => 0,
+            'payroll' => 0,
+            'others' => 0,
+        ];
+
+        foreach ($requests as $request) {
+            $counts[$this->moduleFor($request->definition?->code)]++;
+        }
+
+        return $counts;
+    }
+
+    private function moduleFor(?string $code): string
+    {
+        if ($code === null || $code === '') {
+            return 'others';
+        }
+
+        foreach (self::MODULE_CODES as $module => $codes) {
+            if (in_array($code, $codes, true)) {
+                return $module;
+            }
+        }
+
+        return 'others';
     }
 }

@@ -115,14 +115,14 @@ class TimeProfileServiceTest extends TestCase
         $this->svc->set($this->hired('2026-06-01'), ['effective_from' => '2026-05-31', 'shift_id' => $this->shift()->id]);
     }
 
-    public function test_profile_in_a_closed_period_is_refused(): void
+    public function test_profile_in_a_closed_period_is_allowed(): void
     {
         $this->travelTo('2027-01-05');
         $e = $this->hired('2026-01-01');
         $pp = app(PayPeriodService::class);
         $pp->markClosed($pp->ensure($e->company, 2026, 12), null);
-        $this->expectException(InvalidTimeProfile::class);
-        $this->svc->set($e, ['effective_from' => '2026-12-15', 'shift_id' => $this->shift()->id]);
+        $profile = $this->svc->set($e, ['effective_from' => '2026-12-15', 'shift_id' => $this->shift()->id]);
+        $this->assertSame('2026-12-15', $profile->effective_from->toDateString());
     }
 
     public function test_inactive_shift_is_refused(): void

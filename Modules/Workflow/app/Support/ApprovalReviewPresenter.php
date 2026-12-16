@@ -4,6 +4,8 @@ namespace Modules\Workflow\Support;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Attendance\Enums\AdjustmentType;
+use Modules\Attendance\Models\AttendanceAdjustment;
 use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Services\TimeProfileService;
 use Modules\CoreHr\Models\Bank;
@@ -161,6 +163,10 @@ final class ApprovalReviewPresenter
         $rows = [];
 
         $request->loadMissing('definition');
+        if ($request->definition?->code === 'ATTENDANCE_ADJUSTMENT') {
+            return self::attendanceAdjustmentRows($payload);
+        }
+
         if ($request->definition?->code === 'PAY_RUN_OVERRIDE') {
             return self::payRunOverrideRows($payload);
         }
@@ -549,13 +555,77 @@ final class ApprovalReviewPresenter
         $employment = null;
         if ($request->subject_type === Employment::class && $request->subject_id) {
             $employment = Employment::query()->with('person')->find($request->subject_id);
+        } elseif ($request->subject_type === AttendanceAdjustment::class && $request->subject_id) {
+            $adjustment = AttendanceAdjustment::withoutGlobalScopes()
+                ->with('employment.person')
+                ->find($request->subject_id);
+            $employment = $adjustment?->employment;
         } elseif ($request->employment_id) {
             $employment = Employment::query()->with('person')->find($request->employment_id);
         }
 
-        $name = $employment?->person?->name_with_initials;
+        if ($employment === null) {
+            return '—';
+        }
 
-        return is_string($name) && $name !== '' ? $name : '—';
+        $name = $employment->person?->name_with_initials
+            ?? $employment->person?->displayCallingName()
+            ?? '';
+        $name = is_string($name) ? trim($name) : '';
+        $no = trim((string) $employment->employee_no);
+
+        if ($no !== '' && $name !== '') {
+            return $no.' · '.$name;
+        }
+
+        if ($name !== '') {
+            return $name;
+        }
+
+        return $no !== '' ? $no : '—';
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return list<array{field: string, current: string, requested: string, changed: bool}>
+     */
+    private static function attendanceAdjustmentRows(array $payload): array
+    {
+        $typeRaw = is_string($payload['type'] ?? null) ? $payload['type'] : '';
+
+        $oldTime = self::displayDateTime($payload['old_time'] ?? null);
+        $newTime = self::displayDateTime($payload['time'] ?? null);
+
+        if ($typeRaw === AdjustmentType::VOID_PUNCH->value) {
+            $newTime = 'Removed';
+            if ($oldTime === '—' && isset($payload['time'])) {
+                $oldTime = self::displayDateTime($payload['time']);
+            }
+        }
+
+        $rows = [
+            self::row('Date and time', $oldTime, $newTime, true),
+        ];
+
+        $reason = $payload['reason'] ?? null;
+        if ($reason !== null && $reason !== '') {
+            $rows[] = self::row('Reason', '—', self::display($reason), true);
+        }
+
+        return $rows;
+    }
+
+    private static function displayDateTime(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return '—';
+        }
+
+        try {
+            return CarbonImmutable::parse($value, config('app.timezone'))->format('Y-m-d H:i:s');
+        } catch (\Throwable) {
+            return is_scalar($value) ? (string) $value : '—';
+        }
     }
 
     /**

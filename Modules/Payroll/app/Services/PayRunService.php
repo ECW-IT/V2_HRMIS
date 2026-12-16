@@ -6,7 +6,9 @@ use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Modules\Attendance\Models\PeriodTimeSummary;
+use Modules\Attendance\Services\PeriodCloseService;
 use Modules\Attendance\Services\SummaryService;
+use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Models\Company;
@@ -72,6 +74,9 @@ final class PayRunService
         $this->assertStatus($run, [PayRunStatus::DRAFT, PayRunStatus::CALCULATED]);
 
         $period = $run->payPeriod;
+        $this->ensureOpenPeriodSummaries($period);
+        $period = $period->fresh() ?? $period;
+
         $checks = $this->checker->run($period);
         $blocking = array_values(array_filter($checks, fn ($c) => $c->blocking && ! $c->ok));
         if ($blocking !== []) {
@@ -85,13 +90,17 @@ final class PayRunService
             return $run->fresh();
         }
 
-        return $this->performCalculation($run, $by);
+        return $this->performCalculation($run, $by, alreadySnapshotted: true);
     }
 
-    public function performCalculation(PayRun $run, User $by): PayRun
+    public function performCalculation(PayRun $run, User $by, bool $alreadySnapshotted = false): PayRun
     {
+        if (! $alreadySnapshotted) {
+            $this->ensureOpenPeriodSummaries($run->payPeriod);
+        }
+
         return DB::transaction(function () use ($run, $by) {
-            $period = $run->payPeriod;
+            $period = $run->payPeriod()->first() ?? $run->payPeriod;
             $company = Company::query()->findOrFail($run->company_id);
             $rules = $this->payRules->rulesFor($company, $period->end_date);
             $components = $this->componentSpecs();
@@ -504,5 +513,15 @@ final class PayRunService
     private function qty(mixed $value): string
     {
         return number_format((float) $value, 2, '.', '');
+    }
+
+    /** Fresh live time summaries for an open period so pay can run without Period Close. */
+    private function ensureOpenPeriodSummaries(PayPeriod $period): void
+    {
+        if ($period->status !== PeriodStatus::OPEN) {
+            return;
+        }
+
+        app(PeriodCloseService::class)->snapshotSummaries($period);
     }
 }

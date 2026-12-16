@@ -1,7 +1,7 @@
 <div class="relative w-full space-y-4 px-4 py-4">
     <div
         wire:loading.flex
-        wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport"
+        wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate"
         class="fixed inset-0 z-50 items-center justify-center bg-slate-900/40"
         role="status"
         aria-live="polite"
@@ -9,8 +9,8 @@
         <div class="mx-4 flex items-center gap-3 rounded-lg bg-white px-5 py-4 shadow-lg">
             <span class="inline-block h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" aria-hidden="true"></span>
             <div>
-                <div class="text-sm font-medium text-slate-800">Processing report…</div>
-                <div class="text-xs text-slate-500">Preparing your download. Please wait.</div>
+                <div class="text-sm font-medium text-slate-800">Processing…</div>
+                <div class="text-xs text-slate-500">Please wait.</div>
             </div>
         </div>
     </div>
@@ -18,44 +18,53 @@
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-gray-800">Attendance Records</h1>
-            {{-- <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-600">
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="inline-block h-3 w-3 rounded border border-red-200 bg-red-100"></span>
-                    Absent
-                </span>
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="inline-block h-3 w-3 rounded border border-blue-200 bg-blue-100"></span>
-                    On leave
-                </span>
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="inline-block h-3 w-3 rounded border border-amber-200 bg-amber-100"></span>
-                    Incomplete
-                </span>
-            </div> --}}
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <span
                 wire:loading.inline-flex
-                wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport"
+                wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate"
                 class="items-center gap-1.5 text-xs text-blue-700"
             >
                 <span class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" aria-hidden="true"></span>
                 Processing…
             </span>
-            <button type="button" wire:click="export" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport" title="Export" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
+            <button type="button" wire:click="export" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate" title="Export" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
             </button>
-            <button type="button" wire:click="downloadReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport" title="Absent report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
+            <button type="button" wire:click="downloadReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate" title="Absent report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-person-x" aria-hidden="true"></i>
             </button>
-            <button type="button" wire:click="downloadAttendanceReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport" title="Attendance report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
+            <button type="button" wire:click="downloadAttendanceReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate" title="Attendance report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-person-check" aria-hidden="true"></i>
             </button>
-            <button type="button" wire:click="downloadIncompleteReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport" title="Incomplete report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
+            <button type="button" wire:click="downloadIncompleteReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate" title="Incomplete report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
             </button>
+            @can('ot.approve')
+                <button
+                    type="button"
+                    wire:click="completeDate"
+                    wire:loading.attr="disabled"
+                    wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate"
+                    @disabled(! $canComplete)
+                    title="{{ $completeHint !== '' ? $completeHint : 'Approve all undecided OT for this date' }}"
+                    class="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    Complete date
+                </button>
+            @endcan
         </div>
     </div>
+
+    @if ($notice !== '')
+        <p class="rounded bg-green-100 px-4 py-2 text-sm text-green-700">{{ $notice }}</p>
+    @endif
+    @if ($error !== '')
+        <p class="rounded bg-red-100 px-4 py-2 text-sm text-red-700">{{ $error }}</p>
+    @endif
+    @if ($completeHint !== '' && $canComplete === false)
+        <p class="text-xs text-amber-700">{{ $completeHint }}</p>
+    @endif
 
     <div class="flex flex-wrap items-end gap-3">
         <label class="text-xs text-gray-600">Date from
@@ -144,19 +153,18 @@
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Evening late</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Morning OT</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Evening OT</th>
+                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th>
                 </tr>
             </thead>
             <tbody class="divide-y">
                 @forelse($rows as $row)
                     <tr
                         wire:key="board-{{ $row['id'] }}-{{ $row['date'] }}"
-                        onclick="window.location='{{ route('attendance.timecards.show', $row['id']) }}?month={{ $row['month'] }}'"
                         @class([
-                            'cursor-pointer',
                             'bg-red-50 hover:bg-red-100' => ($row['base_status'] ?? '') === 'Absent',
                             'bg-blue-50 hover:bg-blue-100' => ($row['base_status'] ?? '') === 'On leave',
-                            'bg-amber-50 hover:bg-amber-100' => ($row['base_status'] ?? '') === 'Incomplete',
-                            'hover:bg-gray-50' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Incomplete'], true),
+                            'bg-amber-50 hover:bg-amber-100' => ($row['base_status'] ?? '') === 'Incomplete' || ! empty($row['is_incomplete']),
+                            'hover:bg-gray-50' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Incomplete'], true) && empty($row['is_incomplete']),
                         ])
                     >
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['date'] }}</td>
@@ -169,8 +177,8 @@
                                 'inline-flex rounded px-2 py-0.5 font-medium',
                                 'bg-red-100 text-red-800' => ($row['base_status'] ?? '') === 'Absent',
                                 'bg-blue-100 text-blue-800' => ($row['base_status'] ?? '') === 'On leave',
-                                'bg-amber-100 text-amber-800' => ($row['base_status'] ?? '') === 'Incomplete',
-                                'text-gray-700' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Incomplete'], true),
+                                'bg-amber-100 text-amber-800' => ($row['base_status'] ?? '') === 'Incomplete' || ! empty($row['is_incomplete']),
+                                'text-gray-700' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Incomplete'], true) && empty($row['is_incomplete']),
                             ])>{{ $row['status'] }}</span>
                         </td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['first_in'] }}</td>
@@ -179,10 +187,24 @@
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['early_out'] }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['ot_morning'] ?? '' }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['ot_evening'] ?? '' }}</td>
+                        <td class="px-3 py-1.5 text-right text-xs">
+                            @if (! empty($row['is_incomplete']))
+                                <a
+                                    href="{{ route('attendance.timecards.show', $row['id']) }}?month={{ $row['month'] }}"
+                                    class="font-medium text-blue-700 hover:underline"
+                                    onclick="event.stopPropagation()"
+                                >Edit</a>
+                            @else
+                                <a
+                                    href="{{ route('attendance.timecards.show', $row['id']) }}?month={{ $row['month'] }}"
+                                    class="text-gray-500 hover:text-blue-700 hover:underline"
+                                >View</a>
+                            @endif
+                        </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="12" class="px-3 py-6 text-center text-sm text-gray-500">No employees for this date range.</td>
+                        <td colspan="13" class="px-3 py-6 text-center text-sm text-gray-500">No employees for this date range.</td>
                     </tr>
                 @endforelse
             </tbody>

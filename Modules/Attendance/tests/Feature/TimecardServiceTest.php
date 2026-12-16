@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\Log;
 use Modules\Attendance\Enums\DayType;
 use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Enums\TimecardException;
-use Modules\Attendance\Exceptions\TimecardLocked;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Services\DeviceService;
@@ -185,7 +184,7 @@ class TimecardServiceTest extends TestCase
         $this->assertNull($this->tc($e, '2026-12-01')->ot_decided_at);
     }
 
-    public function test_closed_period_is_locked(): void
+    public function test_closed_period_remains_writable(): void
     {
         Carbon::setTestNow('2027-01-05 09:00:00');
         $e = $this->profiled('2026-01-01');
@@ -194,15 +193,12 @@ class TimecardServiceTest extends TestCase
         $pp = app(PayPeriodService::class);
         $pp->markClosed($pp->forDate($e->company_id, '2026-12-01'), null);
 
-        $this->assertTrue($svc->isLocked($e->company_id, '2026-12-01'));
+        $this->assertFalse($svc->isLocked($e->company_id, '2026-12-01'));
         $this->punch($e, '2026-12-01 08:00:00');
         $this->punch($e, '2026-12-01 17:00:00');
-        try {
-            $svc->compute($e, '2026-12-01');
-            $this->fail();
-        } catch (TimecardLocked) {
-        }
-        $this->assertSame(0, $before->fresh()->punch_count);
+        $after = $svc->compute($e, '2026-12-01');
+        $this->assertSame(2, $after->punch_count);
+        $this->assertSame($before->id, $after->id);
     }
 
     public function test_compute_range_fills_every_day_for_every_punch_employee(): void

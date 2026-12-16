@@ -5,7 +5,6 @@ namespace Modules\Attendance\Services;
 use Carbon\CarbonImmutable;
 use Modules\Attendance\Exceptions\AttendanceNotActive;
 use Modules\Attendance\Exceptions\InvalidTimecard;
-use Modules\Attendance\Exceptions\TimecardLocked;
 use Modules\Attendance\Models\Timecard;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Services\PayPeriodService;
@@ -148,9 +147,7 @@ final class ManualTimecardService
 
     private function assertOpen(int $companyId, string $workDate): void
     {
-        if ($this->timecards->isLocked($companyId, $workDate)) {
-            throw new TimecardLocked('This pay period is closed.');
-        }
+        // Period Close no longer locks timecard edits.
     }
 
     private function assertFree(int $employmentId, string $workDate, ?int $ignoreId): void

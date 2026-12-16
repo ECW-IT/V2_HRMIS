@@ -6,7 +6,6 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Exceptions\InvalidExpectedDays;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Models\PeriodExpectedDays;
@@ -16,10 +15,6 @@ final class ExpectedDaysService
 {
     public function set(PayPeriod $p, EmployeeCategory $category, float $days, ?User $by = null): PeriodExpectedDays
     {
-        if ($p->status === PeriodStatus::CLOSED) {
-            throw new InvalidExpectedDays('The period is closed.');
-        }
-
         if (! $category->is_active) {
             throw new InvalidExpectedDays('Expected days can only be set for active categories.');
         }

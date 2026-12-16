@@ -193,7 +193,7 @@ class OtApprovalServiceTest extends TestCase
         $this->assertSame(1, $this->svc->undecidedCount(app(PayPeriodService::class)->forDate($e->company_id, '2026-12-01')));
     }
 
-    public function test_closed_period_cannot_be_decided(): void
+    public function test_closed_period_can_still_be_decided(): void
     {
         Carbon::setTestNow('2027-01-05 09:00:00');
         $e = $this->evening();
@@ -201,7 +201,7 @@ class OtApprovalServiceTest extends TestCase
         $pp = app(PayPeriodService::class);
         $pp->markClosed($pp->forDate($e->company_id, '2026-12-01'), null);
 
-        $this->expectException(InvalidOtDecision::class);
-        $this->svc->approve($t, null, $this->approver($e));
+        $approved = $this->svc->approve($t, null, $this->approver($e));
+        $this->assertNotNull($approved->ot_decided_at);
     }
 }

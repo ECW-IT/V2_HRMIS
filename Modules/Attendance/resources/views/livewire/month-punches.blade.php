@@ -1,6 +1,6 @@
 <div class="w-full px-4 py-4">
     <div class="mb-4">
-        <h1 class="text-lg font-semibold text-slate-800">Month entry</h1>
+        <h1 class="text-lg font-semibold text-slate-800">Attendance Edit</h1>
         <p class="text-sm text-slate-500">Enter in and out times for one employee, a department month, or a full employee list for one day. You can set the same in and out once and apply them to the whole list. Holiday dates are highlighted.</p>
     </div>
 

@@ -134,21 +134,19 @@ class PeriodSummary extends Component
             ->pluck('version')
             ->map(fn ($version) => (int) $version);
 
-        $closed = $period->status === PeriodStatus::CLOSED;
         $stored = collect();
-        if ($closed) {
-            $version = $this->version ?? ($versions->max() ?: null);
-            if ($version !== null) {
-                $stored = PeriodTimeSummary::query()
-                    ->where('pay_period_id', $period->id)
-                    ->where('version', $version)
-                    ->orderBy('employment_id')
-                    ->get()
-                    ->keyBy('employment_id');
-            }
+        $version = $this->version ?? ($versions->max() ?: null);
+        if ($version !== null) {
+            $stored = PeriodTimeSummary::query()
+                ->where('pay_period_id', $period->id)
+                ->where('version', $version)
+                ->orderBy('employment_id')
+                ->get()
+                ->keyBy('employment_id');
         }
 
-        $employments = $closed
+        $useStored = $stored->isNotEmpty();
+        $employments = $useStored
             ? Employment::query()->with('person')->whereIn('id', $stored->keys())->orderBy('id')->get()
             : app(SummaryService::class)->employmentsIn($period)->load('person');
 
@@ -159,7 +157,7 @@ class PeriodSummary extends Component
         $totalLabels = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 
         foreach ($employments as $employment) {
-            if ($closed) {
+            if ($useStored) {
                 $record = $stored->get($employment->id);
                 $values = $this->fromStored($record);
             } else {
@@ -300,7 +298,7 @@ class PeriodSummary extends Component
         }
 
         $period = PayPeriod::query()->find($this->periodId);
-        if ($period === null || $period->status !== PeriodStatus::CLOSED) {
+        if ($period === null) {
             $this->version = null;
 
             return;

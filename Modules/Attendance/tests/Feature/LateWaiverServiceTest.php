@@ -95,7 +95,7 @@ class LateWaiverServiceTest extends TestCase
         $this->svc->waive($t, $this->approver($e), 'Company bus broke down');
     }
 
-    public function test_waiver_needs_a_reason_permission_and_an_open_period(): void
+    public function test_waiver_needs_a_reason_and_permission(): void
     {
         $e = $this->profiled('2026-01-01', profile: ['late_deduction' => true]);
         $this->punch($e, '2026-12-01 08:36:00');
@@ -124,7 +124,7 @@ class LateWaiverServiceTest extends TestCase
         Carbon::setTestNow('2027-01-05 09:00:00');
         $pp = app(PayPeriodService::class);
         $pp->markClosed($pp->forDate($e->company_id, '2026-12-01'), null);
-        $this->expectException(InvalidOtDecision::class);
-        $this->svc->waive($t->fresh(), $by, 'Company bus broke down');
+        $waived = $this->svc->waive($t->fresh(), $by, 'Company bus broke down');
+        $this->assertTrue((bool) $waived->late_waived);
     }
 }

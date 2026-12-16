@@ -5,7 +5,6 @@ namespace Modules\Calendar\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Calendar\Enums\HolidayKind;
 use Modules\Calendar\Enums\PeriodStatus;
-use Modules\Calendar\Exceptions\InvalidHoliday;
 use Modules\Calendar\Exceptions\InvalidPeriodAction;
 use Modules\Calendar\Exceptions\PeriodNotFound;
 use Modules\Calendar\Models\PayPeriod;
@@ -105,23 +104,23 @@ class PayPeriodServiceTest extends TestCase
         $this->assertSame(2, $this->svc->markClosed($dec, null)->close_version);
     }
 
-    public function test_is_date_locked_follows_the_period_status(): void
+    public function test_is_date_locked_is_always_false(): void
     {
         $this->travelTo('2027-01-05');
         $c = Company::factory()->create();
         $p = $this->svc->ensure($c, 2026, 12);
         $this->assertFalse($this->svc->isDateLocked($c->id, '2026-12-15'));
         $this->svc->markClosed($p, null);
-        $this->assertTrue($this->svc->isDateLocked($c->id, '2026-12-15'));
+        $this->assertFalse($this->svc->isDateLocked($c->id, '2026-12-15'));
         $this->assertFalse($this->svc->isDateLocked($c->id, '2027-01-02'));
     }
 
-    public function test_holiday_cannot_be_changed_in_a_closed_period(): void
+    public function test_holiday_can_be_changed_after_period_marked_closed(): void
     {
         $this->travelTo('2027-01-05');
         $c = Company::factory()->create();
         $this->svc->markClosed($this->svc->ensure($c, 2026, 12), null);
-        $this->expectException(InvalidHoliday::class);
-        app(HolidayService::class)->add($c, '2026-12-25', 'Christmas Day', HolidayKind::MERCANTILE);
+        $holiday = app(HolidayService::class)->add($c, '2026-12-25', 'Christmas Day', HolidayKind::MERCANTILE);
+        $this->assertSame('Christmas Day', $holiday->name);
     }
 }

@@ -7,7 +7,6 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Component;
-use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Exceptions\InvalidExpectedDays;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Models\PeriodExpectedDays;
@@ -42,11 +41,6 @@ class ExpectedDaysGrid extends Component
         $this->message = '';
 
         $period = PayPeriod::query()->findOrFail($periodId);
-        if ($period->status === PeriodStatus::CLOSED) {
-            $this->error = 'The period is closed.';
-
-            return;
-        }
 
         $key = $this->cellKey($periodId, $categoryId);
         $raw = $this->cells[$key] ?? null;
@@ -74,11 +68,6 @@ class ExpectedDaysGrid extends Component
         $this->message = '';
 
         $period = PayPeriod::query()->findOrFail($periodId);
-        if ($period->status === PeriodStatus::CLOSED) {
-            $this->error = 'The period is closed.';
-
-            return;
-        }
 
         $added = $expectedDays->copyFromPrevious($period);
         $this->message = "{$added} value(s) copied.";

@@ -76,10 +76,6 @@ final class SummaryService
     {
         $this->authorize($by, (int) $e->company_id);
 
-        if ($p->status !== PeriodStatus::OPEN) {
-            throw new InvalidOverride('The period is closed.');
-        }
-
         $reason = trim($reason);
         if (mb_strlen($reason) < 10) {
             throw new InvalidOverride('A reason of at least 10 characters is required.');
@@ -129,10 +125,7 @@ final class SummaryService
         $employment = Employment::query()->findOrFail($o->employment_id);
         $this->authorize($by, (int) $employment->company_id);
 
-        $period = PayPeriod::query()->findOrFail($o->pay_period_id);
-        if ($period->status !== PeriodStatus::OPEN) {
-            throw new InvalidOverride('The period is closed.');
-        }
+        PayPeriod::query()->findOrFail($o->pay_period_id);
 
         $o->forceFill(['cancelled_at' => now()])->save();
     }

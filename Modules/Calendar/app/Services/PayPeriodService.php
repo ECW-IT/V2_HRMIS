@@ -88,13 +88,8 @@ final class PayPeriodService
 
     public function isDateLocked(int $companyId, \DateTimeInterface|string $date): bool
     {
-        try {
-            $period = $this->forDate($companyId, $date);
-        } catch (PeriodNotFound) {
-            return false;
-        }
-
-        return $period->status === PeriodStatus::CLOSED;
+        // Period Close is no longer used; dates stay editable for attendance and payroll.
+        return false;
     }
 
     public function previous(PayPeriod $p): ?PayPeriod

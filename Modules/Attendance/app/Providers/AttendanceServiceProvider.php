@@ -18,7 +18,6 @@ use Modules\Attendance\Livewire\EmployeeTimecards;
 use Modules\Attendance\Livewire\Exceptions;
 use Modules\Attendance\Livewire\LateReview;
 use Modules\Attendance\Livewire\OtApproval;
-use Modules\Attendance\Livewire\PeriodClose;
 use Modules\Attendance\Livewire\PeriodShiftsIndex;
 use Modules\Attendance\Livewire\PeriodSummary;
 use Modules\Attendance\Livewire\PunchesIndex;
@@ -95,7 +94,6 @@ class AttendanceServiceProvider extends ModuleServiceProvider
         Livewire::component('attendance.exceptions', Exceptions::class);
         Livewire::component('attendance.late-review', LateReview::class);
         Livewire::component('attendance.ot-approval', OtApproval::class);
-        Livewire::component('attendance.period-close', PeriodClose::class);
         Livewire::component('attendance.period-summary', PeriodSummary::class);
     }
 }

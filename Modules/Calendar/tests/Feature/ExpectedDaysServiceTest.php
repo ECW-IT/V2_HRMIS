@@ -61,13 +61,13 @@ class ExpectedDaysServiceTest extends TestCase
         $this->assertSame(28.0, $this->svc->set($p, $g, 28)->days + 0.0);
     }
 
-    public function test_closed_period_cannot_be_changed(): void
+    public function test_closed_period_can_still_be_changed(): void
     {
         $this->travelTo('2027-01-05');
         $pp = app(PayPeriodService::class);
         $p = $pp->markClosed($pp->ensure(Company::factory()->create(), 2026, 12), null);
-        $this->expectException(InvalidExpectedDays::class);
-        $this->svc->set($p, EmployeeCategory::factory()->create(), 24);
+        $row = $this->svc->set($p, EmployeeCategory::factory()->create(), 24);
+        $this->assertSame(24.0, $row->days + 0.0);
     }
 
     public function test_copy_from_previous_fills_only_empty_grades(): void

@@ -13,13 +13,11 @@ use Modules\Attendance\Enums\DayType;
 use Modules\Attendance\Enums\DecisionLogKind;
 use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Enums\TimecardException;
-use Modules\Attendance\Exceptions\TimecardLocked;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Models\TimecardDecisionLog;
 use Modules\Attendance\Timecards\DayCalculator;
 use Modules\Attendance\Timecards\WorkDate;
-use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Services\HolidayService;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
@@ -41,7 +39,7 @@ final class TimecardService
 
         $adjustments = app(AdjustmentService::class)->approvedFor($employmentId, $workDate);
         $voidedPunchIds = $adjustments
-            ->where('type', AdjustmentType::VOID_PUNCH)
+            ->filter(fn ($a) => in_array($a->type, [AdjustmentType::VOID_PUNCH, AdjustmentType::CHANGE_PUNCH], true))
             ->pluck('punch_id')
             ->filter()
             ->all();
@@ -57,7 +55,7 @@ final class TimecardService
             ->map(fn (Punch $p) => CarbonImmutable::parse($p->punched_at, config('app.timezone')))
             ->all();
 
-        foreach ($adjustments->where('type', AdjustmentType::ADD_PUNCH) as $add) {
+        foreach ($adjustments->whereIn('type', [AdjustmentType::ADD_PUNCH, AdjustmentType::CHANGE_PUNCH]) as $add) {
             if ($add->punched_at !== null) {
                 $times[] = CarbonImmutable::parse($add->punched_at, config('app.timezone'));
             }
@@ -70,11 +68,7 @@ final class TimecardService
 
     public function isLocked(int $companyId, \DateTimeInterface|string $workDate): bool
     {
-        $day = Carbon::parse($workDate, config('app.timezone'));
-        $company = Company::query()->findOrFail($companyId);
-        $period = $this->periods->ensure($company, (int) $day->year, (int) $day->month);
-
-        return $period->status === PeriodStatus::CLOSED;
+        return false;
     }
 
     public function compute(Employment|int $employment, \DateTimeInterface|string $workDate): ?Timecard
@@ -86,10 +80,6 @@ final class TimecardService
         $day = Carbon::parse($workDate, config('app.timezone'))->toDateString();
         $company = Company::query()->findOrFail($employment->company_id);
         $period = $this->periods->ensure($company, (int) Carbon::parse($day)->year, (int) Carbon::parse($day)->month);
-
-        if ($period->status === PeriodStatus::CLOSED) {
-            throw new TimecardLocked('This pay period is closed.');
-        }
 
         $today = Carbon::now(config('app.timezone'))->toDateString();
         $hire = Carbon::parse($employment->hire_date)->toDateString();
@@ -251,8 +241,6 @@ final class TimecardService
                     if ($row !== null) {
                         $written++;
                     }
-                } catch (TimecardLocked) {
-                    // skip closed periods
                 } catch (\Throwable $e) {
                     Log::error('Timecard compute failed', [
                         'employment_id' => $employment->id,

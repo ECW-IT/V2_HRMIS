@@ -2,9 +2,11 @@
 
 namespace Modules\Attendance\Livewire;
 
+use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
@@ -17,6 +19,7 @@ use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Services\DailyAttendanceReportService;
+use Modules\Attendance\Services\OtApprovalService;
 use Modules\Attendance\Services\TimecardService;
 use Modules\Attendance\Support\AttendanceNav;
 use Modules\Attendance\Timecards\WorkDate;
@@ -43,6 +46,10 @@ class DailyBoard extends Component
 
     public string $status = '';
 
+    public string $error = '';
+
+    public string $notice = '';
+
     public function mount(): void
     {
         $this->authorize('timecard.view');
@@ -54,7 +61,47 @@ class DailyBoard extends Component
     public function applyFilters(): void
     {
         $this->authorize('timecard.view');
+        $this->error = '';
+        $this->notice = '';
         $this->safeRange();
+    }
+
+    public function completeDate(DailyAttendanceReportService $reports, OtApprovalService $overtime): void
+    {
+        $this->authorize('timecard.view');
+        $this->authorize('ot.approve');
+        $this->error = '';
+        $this->notice = '';
+
+        [$from, $to] = $this->safeRange();
+        if ($from !== $to) {
+            $this->error = 'Select a single date to complete.';
+
+            return;
+        }
+
+        $incomplete = (int) ($this->incompleteReport($reports, $from, $to)['totals']['incomplete_count'] ?? 0);
+        if ($incomplete > 0) {
+            $this->error = 'Fix '.$incomplete.' incomplete attendance '
+                .($incomplete === 1 ? 'row' : 'rows')
+                .' before completing this date.';
+
+            return;
+        }
+
+        $ids = $this->undecidedOtTimecardIds($from);
+        if ($ids === []) {
+            $this->notice = 'No undecided OT for this date.';
+
+            return;
+        }
+
+        $result = $overtime->approveMany($ids, $this->user());
+        $approved = (int) ($result['approved'] ?? 0);
+        $skipped = count($result['skipped'] ?? []);
+        $this->notice = 'OT approved '.$approved
+            .($skipped > 0 ? '; skipped '.$skipped : '')
+            .'.';
     }
 
     public function export(): BinaryFileResponse
@@ -116,6 +163,23 @@ class DailyBoard extends Component
     {
         $this->authorize('timecard.view');
         $built = $this->build();
+        [$from, $to] = $this->safeRange();
+        $singleDay = $from === $to;
+        $incompleteCount = $singleDay
+            ? (int) ($this->incompleteReport(app(DailyAttendanceReportService::class), $from, $to)['totals']['incomplete_count'] ?? 0)
+            : 0;
+        $canComplete = Auth::user()?->can('ot.approve') === true
+            && $singleDay
+            && $incompleteCount === 0;
+        $completeHint = ! Auth::user()?->can('ot.approve')
+            ? 'OT approval permission required.'
+            : (! $singleDay
+                ? 'Select a single date to complete.'
+                : ($incompleteCount > 0
+                    ? 'Fix '.$incompleteCount.' incomplete '
+                        .($incompleteCount === 1 ? 'row' : 'rows')
+                        .' first.'
+                    : ''));
 
         return view('attendance::livewire.daily-board', [
             'rows' => $built['rows'],
@@ -123,6 +187,9 @@ class DailyBoard extends Component
             'units' => OrgUnitOptions::forCompany(null),
             'shifts' => Shift::query()->where('is_active', true)->orderBy('code')->get(),
             'statuses' => ['In', 'Present', 'Absent', 'On leave', 'Incomplete', 'No time profile', 'Half', 'Short'],
+            'canComplete' => $canComplete,
+            'completeHint' => $completeHint,
+            'incompleteCount' => $incompleteCount,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Time',
             'title' => 'Daily board',
@@ -272,6 +339,10 @@ class DailyBoard extends Component
                 $cards['No time profile']++;
             }
 
+            $missingTime = $first === '' || $last === '';
+            $isIncomplete = ! in_array($base, ['Present', 'Absent', 'On leave'], true)
+                && ($missingTime || $base === 'Incomplete');
+
             $rows[] = [
                 'id' => (string) $employment->id,
                 'date' => $date,
@@ -287,6 +358,7 @@ class DailyBoard extends Component
                 'early_out' => $earlyOut > 0 ? (string) $earlyOut : '',
                 'ot_morning' => $otMorning > 0 ? (string) $otMorning : '',
                 'ot_evening' => $otEvening > 0 ? (string) $otEvening : '',
+                'is_incomplete' => $isIncomplete,
                 'month' => substr($date, 0, 7),
             ];
         }
@@ -618,5 +690,32 @@ class DailyBoard extends Component
         }
 
         return Carbon::parse($value)->timezone(config('app.timezone'))->format('H:i');
+    }
+
+    /** @return list<int> */
+    private function undecidedOtTimecardIds(string $date): array
+    {
+        $employmentIds = $this->employments($date)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        if ($employmentIds === []) {
+            return [];
+        }
+
+        return Timecard::query()
+            ->whereDate('work_date', $date)
+            ->whereIn('employment_id', $employmentIds)
+            ->whereNull('ot_approved_minutes')
+            ->whereNull('exception')
+            ->whereRaw('(ot_morning_minutes + ot_evening_minutes) > 0')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    private function user(): User
+    {
+        /** @var User $user */
+        $user = Auth::user();
+
+        return $user;
     }
 }

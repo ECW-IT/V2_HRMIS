@@ -56,7 +56,7 @@ class PeriodCloseTest extends TestCase
         $this->assertSame([1], $rows->pluck('version')->unique()->values()->all());
         $this->assertSame('25.00', $rows->firstWhere('employment_id', $a->id)->worked_days);
         $this->assertSame(['CLOSED'], PeriodEvent::where('pay_period_id', $p->id)->pluck('event')->all());
-        $this->assertTrue(app(TimecardService::class)->isLocked($c->id, '2026-12-15'));
+        $this->assertFalse(app(TimecardService::class)->isLocked($c->id, '2026-12-15'));
     }
 
     public function test_close_is_blocked_and_saves_nothing_when_an_item_fails(): void

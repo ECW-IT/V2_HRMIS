@@ -103,7 +103,7 @@ class EmployeeTimecardsTest extends TestCase
             ->count());
     }
 
-    public function test_actions_are_hidden_in_a_closed_period(): void
+    public function test_actions_remain_available_after_period_marked_closed(): void
     {
         Carbon::setTestNow('2027-01-05 09:00:00');
         $employment = $this->profiled('2026-01-01');
@@ -112,8 +112,8 @@ class EmployeeTimecardsTest extends TestCase
         app(PayPeriodService::class)->markClosed($period, $user);
 
         Livewire::test(EmployeeTimecards::class, ['employment' => $employment, 'month' => '2026-12'])
-            ->assertDontSee('Add punch')
-            ->assertSee('Closed (version 1)');
+            ->assertSee('Add punch')
+            ->assertDontSee('Closed (version');
     }
 
     public function test_actions_follow_permissions(): void

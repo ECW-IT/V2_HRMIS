@@ -110,11 +110,35 @@ final class PeriodCloseService
         ];
     }
 
+    /**
+     * Write live time summaries for the period without closing it.
+     * Returns the version number written.
+     */
+    public function snapshotSummaries(PayPeriod $p, ?int $version = null): int
+    {
+        // Full-month recompute for large companies exceeds the default 30s web limit.
+        set_time_limit(0);
+
+        $this->timecards->computeRange((int) $p->company_id, $p->start_date, $p->end_date);
+
+        $next = $version ?? (((int) PeriodTimeSummary::query()
+            ->where('pay_period_id', $p->id)
+            ->max('version')) + 1);
+        if ($next < 1) {
+            $next = 1;
+        }
+
+        DB::transaction(function () use ($p, $next) {
+            $this->writeSummaryRows($p, $next);
+        });
+
+        return $next;
+    }
+
     public function close(PayPeriod $p, User $by): PayPeriod
     {
         $this->authorize($by, 'period.close', (int) $p->company_id);
 
-        // Full-month recompute for large companies exceeds the default 30s web limit.
         set_time_limit(0);
 
         $this->timecards->computeRange((int) $p->company_id, $p->start_date, $p->end_date);
@@ -132,17 +156,7 @@ final class PeriodCloseService
             $closed = $this->periods->markClosed($p, $by);
             $version = (int) $closed->close_version;
 
-            foreach ($this->summaries->employmentsIn($closed) as $employment) {
-                $figures = $this->calculator->for($employment, $closed);
-                PeriodTimeSummary::query()->create([
-                    'company_id' => $employment->company_id,
-                    'pay_period_id' => $closed->id,
-                    'employment_id' => $employment->id,
-                    'version' => $version,
-                    'created_at' => now(),
-                    ...$figures->toArray(),
-                ]);
-            }
+            $this->writeSummaryRows($closed, $version);
 
             PeriodEvent::query()->create([
                 'pay_period_id' => $closed->id,
@@ -155,6 +169,21 @@ final class PeriodCloseService
 
             return $closed;
         });
+    }
+
+    private function writeSummaryRows(PayPeriod $p, int $version): void
+    {
+        foreach ($this->summaries->employmentsIn($p) as $employment) {
+            $figures = $this->calculator->for($employment, $p);
+            PeriodTimeSummary::query()->create([
+                'company_id' => $employment->company_id,
+                'pay_period_id' => $p->id,
+                'employment_id' => $employment->id,
+                'version' => $version,
+                'created_at' => now(),
+                ...$figures->toArray(),
+            ]);
+        }
     }
 
     public function reopen(PayPeriod $p, User $by, string $reason): PayPeriod

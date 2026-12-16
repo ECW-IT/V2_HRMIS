@@ -110,30 +110,14 @@ class PreRunCheckTest extends TestCase
         $checks = app(PreRunChecker::class)->run($period);
 
         $this->assertSame(
-            ['PR01', 'PR02', 'PR03', 'PR04', 'PR05', 'PR06', 'PR07', 'PR08', 'PR09', 'PR10'],
+            ['PR02', 'PR03', 'PR04', 'PR05', 'PR06', 'PR07', 'PR08', 'PR09', 'PR10'],
             array_map(fn (PreRunCheck $c) => $c->code, $checks),
         );
         $this->assertSame(
-            [true, true, true, true, true, true, false, false, false, false],
+            [true, true, true, true, true, false, false, false, false],
             array_map(fn (PreRunCheck $c) => $c->blocking, $checks),
         );
-    }
-
-    public function test_pr01_the_periods_time_data_is_not_closed(): void
-    {
-        $company = $this->company();
-        $period = $this->december($company);
-
-        $open = $this->check($period, 'PR01');
-        $this->assertFalse($open->ok);
-        $this->assertTrue($open->blocking);
-        $this->assertSame(1, $open->count);
-
-        $closed = $this->closedPeriod($company);
-
-        $after = $this->check($closed, 'PR01');
-        $this->assertTrue($after->ok);
-        $this->assertSame(0, $after->count);
+        $this->assertNull(collect($checks)->first(fn (PreRunCheck $c) => $c->code === 'PR01'));
     }
 
     public function test_pr02_the_previous_periods_pay_run_is_not_locked(): void

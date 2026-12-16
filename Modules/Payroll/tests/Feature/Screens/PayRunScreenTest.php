@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Models\PayPeriod;
+use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Models\Company;
 use Modules\Payroll\Enums\ComponentKind;
@@ -107,23 +108,19 @@ class PayRunScreenTest extends TestCase
     public function test_calculate_shows_a_blocked_message_and_leaves_the_run_draft(): void
     {
         $company = $this->company();
-        $this->loginAs('payroll-officer', $company);
+        $officer = $this->loginAs('payroll-officer', $company);
         CompanyContext::set($company->id);
 
-        $period = PayPeriod::factory()->create([
-            'company_id' => $company->id,
-            'status' => PeriodStatus::OPEN,
-        ]);
-        $run = PayRun::factory()->create([
-            'company_id' => $company->id,
-            'pay_period_id' => $period->id,
-            'status' => PayRunStatus::DRAFT,
-        ]);
+        $november = $this->closedPeriod($company, '2026-11');
+        app(PayRunService::class)->open($november, $officer);
+
+        $december = app(PayPeriodService::class)->ensure($company, 2026, 12);
+        $run = app(PayRunService::class)->open($december, $officer);
 
         Livewire::test(PayRunShow::class, ['run' => $run])
             ->call('calculate')
             ->assertSee('The pay run cannot be calculated.')
-            ->assertSee("The period's time data is not closed");
+            ->assertSee("The previous period's pay run is not locked");
 
         $this->assertSame(PayRunStatus::DRAFT, $run->fresh()->status);
     }

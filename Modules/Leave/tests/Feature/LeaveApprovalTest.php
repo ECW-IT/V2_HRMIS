@@ -195,14 +195,14 @@ class LeaveApprovalTest extends TestCase
         $this->assertSame('1.00', $t->leave_days);
     }
 
-    public function test_leave_cannot_be_cancelled_in_a_closed_period(): void
+    public function test_leave_can_be_cancelled_in_a_closed_period(): void
     {
         $e = $this->hired('2026-01-01');
         $hr = $this->hr($e);
         $r = app(LeaveService::class)->request($e, $this->ml, '2026-12-08', LeavePortion::FULL, $hr, ['pre_approved' => true]);
         Carbon::setTestNow('2027-01-05 09:00:00');
         app(PayPeriodService::class)->markClosed(app(PayPeriodService::class)->forDate($e->company_id, '2026-12-08'), null);
-        $this->expectException(InvalidLeaveRequest::class);
-        app(LeaveService::class)->cancel($r, $hr);
+        $cancelled = app(LeaveService::class)->cancel($r, $hr);
+        $this->assertSame('CANCELLED', $cancelled->status->value);
     }
 }

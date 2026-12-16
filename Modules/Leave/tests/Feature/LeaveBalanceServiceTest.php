@@ -11,7 +11,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\Leave\Database\Seeders\LeaveSeeder;
 use Modules\Leave\Enums\LeavePortion;
-use Modules\Leave\Exceptions\InvalidLeaveRequest;
 use Modules\Leave\Models\LeaveLedgerEntry;
 use Modules\Leave\Models\LeaveType;
 use Modules\Leave\Services\LeaveBalanceService;
@@ -112,7 +111,7 @@ class LeaveBalanceServiceTest extends TestCase
         }
     }
 
-    public function test_adjust_needs_leave_manage_and_an_open_period(): void
+    public function test_adjust_needs_leave_manage_and_works_after_period_closed(): void
     {
         $e = $this->hired('2026-01-01');
         $p = $this->period($e, '2026-12');
@@ -127,7 +126,7 @@ class LeaveBalanceServiceTest extends TestCase
         Carbon::setTestNow('2027-01-05 09:00:00');
         $pp = app(PayPeriodService::class);
         $pp->markClosed($p, null);
-        $this->expectException(InvalidLeaveRequest::class);
-        $this->svc->adjust($e, $this->ml, $p, -1, 'x', $this->hr($e));
+        $entry = $this->svc->adjust($e, $this->ml, $p, -1, 'Adjustment after close', $this->hr($e));
+        $this->assertSame(-1.0, $entry->days + 0.0);
     }
 }

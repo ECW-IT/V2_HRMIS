@@ -28,11 +28,13 @@ use Modules\Leave\Services\LeaveService;
 use Modules\Organisation\Enums\OrgUnitType;
 use Modules\Organisation\Models\OrgUnit;
 use Tests\Support\HrFixtures;
+use Tests\Support\PeriodSummaryHelpers;
 use Tests\TestCase;
 
 class DailyBoardTest extends TestCase
 {
     use HrFixtures;
+    use PeriodSummaryHelpers;
     use RefreshDatabase;
 
     protected function tearDown(): void
@@ -567,6 +569,126 @@ class DailyBoardTest extends TestCase
         $this->assertSame('08:00', $byNo[$short->employee_no]['first_in']);
         $this->assertSame('10:00', $byNo[$short->employee_no]['last_out']);
         $this->assertArrayNotHasKey($present->employee_no, $byNo->all());
+    }
+
+    public function test_complete_date_blocked_when_incomplete_remains(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $incomplete = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::EVENING]);
+        $this->punch($incomplete, '2026-12-01 08:00:00');
+        app(TimecardService::class)->compute($incomplete, '2026-12-01');
+
+        $withOt = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::EVENING]);
+        $this->work($withOt, ['2026-12-01' => ['08:00', '19:00']]);
+        $otCard = Timecard::query()
+            ->where('employment_id', $withOt->id)
+            ->whereDate('work_date', '2026-12-01')
+            ->firstOrFail();
+        $this->assertNull($otCard->ot_approved_minutes);
+        $this->assertGreaterThan(0, (int) $otCard->ot_evening_minutes);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->call('applyFilters')
+            ->assertSee('Edit')
+            ->call('completeDate')
+            ->assertSet('error', fn (string $message): bool => str_contains($message, 'incomplete'))
+            ->assertSet('notice', '');
+
+        $this->assertNull($otCard->fresh()->ot_approved_minutes);
+    }
+
+    public function test_complete_date_approves_undecided_ot_for_that_day_only(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::EVENING]);
+        $this->work($employment, [
+            '2026-12-01' => ['08:00', '19:00'],
+            '2026-12-02' => ['08:00', '19:00'],
+        ]);
+
+        $dayOne = Timecard::query()
+            ->where('employment_id', $employment->id)
+            ->whereDate('work_date', '2026-12-01')
+            ->firstOrFail();
+        $dayTwo = Timecard::query()
+            ->where('employment_id', $employment->id)
+            ->whereDate('work_date', '2026-12-02')
+            ->firstOrFail();
+        $this->assertGreaterThan(0, (int) $dayOne->ot_evening_minutes);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->call('applyFilters')
+            ->call('completeDate')
+            ->assertSet('error', '')
+            ->assertSet('notice', fn (string $message): bool => str_contains($message, 'OT approved'));
+
+        $this->assertSame(
+            (int) $dayOne->ot_morning_minutes + (int) $dayOne->ot_evening_minutes,
+            (int) $dayOne->fresh()->ot_approved_minutes,
+        );
+        $this->assertNull($dayTwo->fresh()->ot_approved_minutes);
+    }
+
+    public function test_complete_date_blocked_for_date_range(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::EVENING]);
+        $this->work($employment, [
+            '2026-12-01' => ['08:00', '19:00'],
+            '2026-12-02' => ['08:00', '19:00'],
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-02')
+            ->call('applyFilters')
+            ->call('completeDate')
+            ->assertSet('error', 'Select a single date to complete.');
+
+        $this->assertSame(
+            2,
+            Timecard::query()
+                ->where('employment_id', $employment->id)
+                ->whereNull('ot_approved_minutes')
+                ->count(),
+        );
+    }
+
+    public function test_complete_date_needs_ot_approve(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::EVENING]);
+        $this->work($employment, ['2026-12-01' => ['08:00', '19:00']]);
+
+        $this->loginAs('hr-officer', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->call('applyFilters')
+            ->call('completeDate')
+            ->assertForbidden();
+
+        $this->assertNull(
+            Timecard::query()
+                ->where('employment_id', $employment->id)
+                ->whereDate('work_date', '2026-12-01')
+                ->value('ot_approved_minutes'),
+        );
     }
 
     private function punch(Employment $employment, string $at): void

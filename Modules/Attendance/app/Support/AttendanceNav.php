@@ -27,8 +27,6 @@ final class AttendanceNav
             //     ? self::child('Late review', 'attendance.late', 'late', $active) : null,
             NavPermissionCatalog::allows('nav.attendance.month-punches')
                 ? self::child('Attendance Edit', 'attendance.punches.month', 'month-punches', $active) : null,
-            NavPermissionCatalog::allows('nav.attendance.period-close')
-                ? self::child('Period close', 'attendance.period-close', 'period-close', $active) : null,
             NavPermissionCatalog::allows('nav.attendance.period-summary')
                 ? self::child('Period summary', 'attendance.period-summary', 'period-summary', $active) : null,
         ] as $child) {

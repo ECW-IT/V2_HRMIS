@@ -62,7 +62,7 @@ class PeriodScreensTest extends TestCase
         $this->assertSame(24.0, app(ExpectedDaysService::class)->for($period, $grade->id));
     }
 
-    public function test_closed_period_cells_are_read_only(): void
+    public function test_closed_period_cells_remain_editable(): void
     {
         $company = Company::factory()->create();
         $grade = EmployeeCategory::factory()->create();
@@ -86,9 +86,10 @@ class PeriodScreensTest extends TestCase
             ->test(ExpectedDaysGrid::class)
             ->set('cells.'.$period->id.':'.$grade->id, '20')
             ->call('saveCell', $period->id, $grade->id)
-            ->assertSet('error', 'The period is closed.');
+            ->assertSet('error', '')
+            ->assertSet('message', 'Expected days saved.');
 
-        $this->assertSame(24.0, $expected->for($period, $grade->id));
+        $this->assertSame(20.0, $expected->for($period, $grade->id));
     }
 
     public function test_missing_expected_days_are_flagged_on_the_periods_list(): void

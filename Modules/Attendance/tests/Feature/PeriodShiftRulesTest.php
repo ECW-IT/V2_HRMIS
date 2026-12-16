@@ -205,20 +205,20 @@ class PeriodShiftRulesTest extends TestCase
         $this->assertFalse($this->svc->on($unticked, '2026-12-01')->uses_custom_times);
     }
 
-    public function test_a_closed_period_is_refused(): void
+    public function test_a_closed_period_is_allowed(): void
     {
         $this->travelTo('2027-01-05');
         $e = $this->hired('2026-01-01');
         $periods = app(PayPeriodService::class);
         $periods->markClosed($periods->ensure($e->company, 2026, 12), null);
 
-        $this->expectException(InvalidTimeProfile::class);
-        $this->svc->set($e, [
+        $profile = $this->svc->set($e, [
             'effective_from' => '2026-12-15',
             'shift_id' => $this->shift()->id,
             'times' => $this->times(['late_from' => '08:20']),
             'breaks' => [],
         ]);
+        $this->assertSame('2026-12-15', $profile->effective_from->toDateString());
     }
 
     public function test_times_out_of_order_are_refused(): void

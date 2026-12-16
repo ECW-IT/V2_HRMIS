@@ -3,7 +3,9 @@
 namespace Modules\Attendance\Livewire;
 
 use App\Exceptions\Domain\DomainException;
+use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Component;
 use Modules\Attendance\Services\MonthPunchService;
@@ -99,13 +101,9 @@ class MonthPunches extends Component
         }
 
         $this->rows = $result['rows'];
-        $this->locked = $result['locked'];
+        $this->locked = false;
         $this->dayHoliday = $result['holiday'] ?? '';
         $this->loaded = true;
-        if ($this->locked) {
-            $this->notice = 'This pay period is closed.';
-            $this->noticeTone = 'info';
-        }
     }
 
     public function applySameTimes(MonthPunchService $months): void
@@ -151,7 +149,7 @@ class MonthPunches extends Component
         $this->authorize('attendance.adjust');
 
         try {
-            $this->notice = $months->save($this->month, $this->rows);
+            $this->notice = $months->save($this->month, $this->rows, $this->user());
             $this->noticeTone = 'success';
             $result = $this->fetchRows($months);
             $this->rows = $result['rows'];
@@ -186,5 +184,13 @@ class MonthPunches extends Component
             $this->employeeNo,
             $this->departmentId !== '' ? (int) $this->departmentId : null,
         );
+    }
+
+    private function user(): User
+    {
+        /** @var User $user */
+        $user = Auth::user();
+
+        return $user;
     }
 }

@@ -26,7 +26,6 @@ use Modules\Attendance\Services\SummaryService;
 use Modules\Attendance\Summaries\SummaryFigures;
 use Modules\Attendance\Support\AttendanceNav;
 use Modules\Attendance\Timecards\WorkDate;
-use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
@@ -249,9 +248,7 @@ class EmployeeTimecards extends Component
             'nopay' => $figures instanceof SummaryFigures ? number_format($figures->nopayDays, 2) : null,
             'detailPunches' => $detail['punches'],
             'detailAdjustments' => $detail['adjustments'],
-            'closedLabel' => $period !== null && $period->status === PeriodStatus::CLOSED
-                ? 'Closed (version '.$period->close_version.')'
-                : null,
+            'closedLabel' => null,
         ]);
 
         if ($this->embedded) {
@@ -311,7 +308,7 @@ class EmployeeTimecards extends Component
     {
         $start = $this->monthStart();
         $period = app(PayPeriodService::class)->ensure($employment->company, (int) $start->year, (int) $start->month);
-        $locked = $period->status === PeriodStatus::CLOSED;
+        $locked = false;
 
         try {
             return [$period, $locked, app(SummaryService::class)->current($employment, $period), null];
@@ -415,6 +412,7 @@ class EmployeeTimecards extends Component
         return match ($type) {
             AdjustmentType::ADD_PUNCH => 'Added punch',
             AdjustmentType::VOID_PUNCH => 'Void punch',
+            AdjustmentType::CHANGE_PUNCH => 'Changed punch',
         };
     }
 

@@ -2,10 +2,17 @@
 
 namespace Modules\Attendance\Services;
 
+use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Collection;
+use Modules\Attendance\Enums\AdjustmentStatus;
+use Modules\Attendance\Enums\AdjustmentType;
+use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Exceptions\AttendanceNotActive;
+use Modules\Attendance\Exceptions\InvalidAdjustment;
 use Modules\Attendance\Exceptions\InvalidPunch;
-use Modules\Attendance\Exceptions\TimecardLocked;
+use Modules\Attendance\Models\AttendanceAdjustment;
 use Modules\Attendance\Models\BiometricEnrolment;
 use Modules\Attendance\Models\Device;
 use Modules\Attendance\Models\Punch;
@@ -18,10 +25,12 @@ use Modules\Organisation\Services\OrgUnitService;
 
 final class MonthPunchService
 {
+    private const REASON = 'Attendance edit from month entry';
+
     public function __construct(
         private readonly HolidayService $holidays,
         private readonly OrgUnitService $orgUnits,
-        private readonly ManualPunchService $punches,
+        private readonly AdjustmentService $adjustments,
         private readonly TimecardService $timecards,
     ) {}
 
@@ -145,20 +154,16 @@ final class MonthPunchService
      *     }>
      * }>  $rows
      */
-    public function save(string $month, array $rows): string
+    public function save(string $month, array $rows, User $by): string
     {
         $start = $this->monthStart($month);
         if ($rows === []) {
             throw new InvalidPunch('Load a month before saving.');
         }
 
-        $first = Employment::query()->find($rows[0]['employment_id']);
-        if ($first !== null && $this->timecards->isLocked((int) $first->company_id, $start->toDateString())) {
-            throw new TimecardLocked('This pay period is closed.');
-        }
-
         $skipped = [];
         $problems = [];
+        $pending = 0;
 
         foreach ($rows as $row) {
             $employment = Employment::query()->find($row['employment_id']);
@@ -166,8 +171,7 @@ final class MonthPunchService
                 continue;
             }
 
-            $placed = $this->placement($employment, $start);
-            if ($placed === null) {
+            if ($this->placement($employment, $start) === null) {
                 $skipped[] = $row['employee_no'].' '.$row['name'];
 
                 continue;
@@ -184,15 +188,32 @@ final class MonthPunchService
 
                         continue;
                     }
-                    $this->applySlot($placed['device'], $placed['device_user_id'], $day['date'], $day['in_id'], $day['in_original'], (string) ($day['in'] ?? ''));
-                    $this->applySlot($placed['device'], $placed['device_user_id'], $day['date'], $day['out_id'], $day['out_original'], (string) ($day['out'] ?? ''));
-                } catch (InvalidPunch|AttendanceNotActive $e) {
+                    $pending += $this->applySlot(
+                        $employment,
+                        $day['date'],
+                        $day['in_id'] ?? null,
+                        (string) ($day['in_original'] ?? ''),
+                        (string) ($day['in'] ?? ''),
+                        $by,
+                    );
+                    $pending += $this->applySlot(
+                        $employment,
+                        $day['date'],
+                        $day['out_id'] ?? null,
+                        (string) ($day['out_original'] ?? ''),
+                        (string) ($day['out'] ?? ''),
+                        $by,
+                    );
+                } catch (InvalidPunch|AttendanceNotActive|InvalidAdjustment|AuthorizationException $e) {
                     $problems[] = $row['employee_no'].' '.$day['date'].': '.$e->getMessage();
                 }
             }
         }
 
         $message = 'Month saved.';
+        if ($pending > 0) {
+            $message .= ' '.$pending.' '.($pending === 1 ? 'adjustment' : 'adjustments').' submitted for approval.';
+        }
         if ($skipped !== []) {
             $message .= ' Skipped (no fingerprint enrolment): '.implode(', ', $skipped).'.';
         }
@@ -227,34 +248,49 @@ final class MonthPunchService
         $windowFrom = WorkDate::window($start->toDateString())[0];
         $windowTo = WorkDate::window($end->toDateString())[1];
 
-        $punches = Punch::query()
+        $rawPunches = Punch::query()
             ->where('employment_id', $employment->id)
+            ->where('resolution', PunchResolution::RESOLVED)
             ->where('punched_at', '>=', $windowFrom->format('Y-m-d H:i:s'))
             ->where('punched_at', '<', $windowTo->format('Y-m-d H:i:s'))
             ->orderBy('punched_at')
             ->get();
 
-        $byDate = [];
-        foreach ($punches as $punch) {
-            $byDate[WorkDate::of($punch->punched_at)][] = $punch;
+        $rawByDate = [];
+        foreach ($rawPunches as $punch) {
+            $rawByDate[WorkDate::of($punch->punched_at)][] = $punch;
         }
 
         $days = [];
         $cursor = $start;
         while ($cursor->lte($end)) {
             $date = $cursor->toDateString();
-            $dayPunches = $byDate[$date] ?? [];
-            $in = $dayPunches[0] ?? null;
-            $out = count($dayPunches) > 1 ? $dayPunches[count($dayPunches) - 1] : null;
-            $inTime = $this->clock($in);
-            $outTime = $this->clock($out);
+            $effective = $this->timecards->effectivePunches((int) $employment->id, $date);
+            $first = $effective[0] ?? null;
+            $last = count($effective) > 1 ? $effective[count($effective) - 1] : null;
+            $inTime = $this->clockTime($first);
+            $outTime = $this->clockTime($last);
+
+            $voided = $this->adjustments->approvedFor((int) $employment->id, $date)
+                ->filter(fn (AttendanceAdjustment $adjustment) => in_array(
+                    $adjustment->type,
+                    [AdjustmentType::VOID_PUNCH, AdjustmentType::CHANGE_PUNCH],
+                    true,
+                ))
+                ->pluck('punch_id')
+                ->filter()
+                ->all();
+
+            $rawDay = collect($rawByDate[$date] ?? [])
+                ->reject(fn (Punch $punch) => in_array($punch->id, $voided, true))
+                ->values();
 
             $days[] = [
                 'date' => $date,
                 'in' => $inTime,
                 'out' => $outTime,
-                'in_id' => $in?->id,
-                'out_id' => $out?->id,
+                'in_id' => $this->rawIdMatching($rawDay, $first),
+                'out_id' => $this->rawIdMatching($rawDay, $last),
                 'in_original' => $inTime,
                 'out_original' => $outTime,
                 'holiday' => $holidayNames[$date] ?? '',
@@ -269,6 +305,20 @@ final class MonthPunchService
             'enrolment_missing' => $this->placement($employment, $start) === null,
             'days' => $days,
         ];
+    }
+
+    /** @param  Collection<int, Punch>  $rawDay */
+    private function rawIdMatching($rawDay, ?CarbonImmutable $at): ?int
+    {
+        if ($at === null) {
+            return null;
+        }
+
+        $match = $rawDay->first(
+            fn (Punch $punch) => CarbonImmutable::parse($punch->punched_at, config('app.timezone'))->equalTo($at)
+        );
+
+        return $match !== null ? (int) $match->id : null;
     }
 
     /** @return array{device: Device, device_user_id: int}|null */
@@ -301,26 +351,27 @@ final class MonthPunchService
         return ['device' => $device, 'device_user_id' => (int) $enrolment->device_user_id];
     }
 
-    private function applySlot(Device $device, int $deviceUserId, string $date, mixed $punchId, string $original, string $entered): void
-    {
+    /** @return int Number of pending adjustments created */
+    private function applySlot(
+        Employment $employment,
+        string $date,
+        mixed $punchId,
+        string $original,
+        string $entered,
+        User $by,
+    ): int {
         $time = $this->normalize($entered);
         $was = $this->normalize($original);
 
         if ($time === $was) {
-            return;
+            return 0;
         }
 
         $id = is_numeric($punchId) ? (int) $punchId : null;
+        $pending = 0;
 
         if ($time === '') {
-            if ($id !== null) {
-                $punch = Punch::query()->find($id);
-                if ($punch !== null) {
-                    $this->punches->delete($punch);
-                }
-            }
-
-            return;
+            return $this->clearSlot($employment, $date, $id, $was, $by);
         }
 
         $punchedAt = $date.' '.$time;
@@ -328,22 +379,78 @@ final class MonthPunchService
         if ($id !== null) {
             $punch = Punch::query()->find($id);
             if ($punch !== null) {
-                $this->punches->update($punch, $device, $deviceUserId, $punchedAt, $punch->verify_mode, $punch->raw_state);
-
-                return;
+                return $this->countPending(
+                    $this->adjustments->changePunch($punch, $punchedAt, self::REASON, $by, requireApproval: true)
+                );
             }
         }
 
-        $this->punches->create($device, $deviceUserId, $punchedAt, null, null);
+        if ($was !== '') {
+            $existingAdd = $this->approvedAddAt($employment, $date, $was);
+            if ($existingAdd !== null) {
+                return $this->countPending(
+                    $this->adjustments->changeApprovedAdd($existingAdd, $punchedAt, self::REASON, $by, requireApproval: true)
+                );
+            }
+        }
+
+        return $this->countPending(
+            $this->adjustments->addPunch($employment, $punchedAt, self::REASON, $by, requireApproval: true)
+        );
     }
 
-    private function clock(?Punch $punch): string
+    private function clearSlot(Employment $employment, string $date, ?int $punchId, string $was, User $by): int
     {
-        if ($punch === null) {
+        if ($punchId !== null) {
+            $punch = Punch::query()->find($punchId);
+            if ($punch !== null) {
+                return $this->countPending($this->adjustments->voidPunch($punch, self::REASON, $by, requireApproval: true));
+            }
+        }
+
+        if ($was === '') {
+            return 0;
+        }
+
+        $existingAdd = $this->approvedAddAt($employment, $date, $was);
+        if ($existingAdd === null) {
+            return 0;
+        }
+
+        $this->adjustments->cancel($existingAdd, $by);
+
+        return 0;
+    }
+
+    private function approvedAddAt(Employment $employment, string $date, string $time): ?AttendanceAdjustment
+    {
+        $at = CarbonImmutable::parse($date.' '.$time, config('app.timezone'));
+        $minuteStart = $at->format('Y-m-d H:i:00');
+        $minuteEnd = $at->format('Y-m-d H:i:59');
+
+        return AttendanceAdjustment::withoutGlobalScopes()
+            ->where('employment_id', $employment->id)
+            ->whereDate('work_date', $date)
+            ->whereIn('type', [AdjustmentType::ADD_PUNCH, AdjustmentType::CHANGE_PUNCH])
+            ->where('status', AdjustmentStatus::APPROVED)
+            ->where('punched_at', '>=', $minuteStart)
+            ->where('punched_at', '<=', $minuteEnd)
+            ->orderBy('id')
+            ->first();
+    }
+
+    private function countPending(AttendanceAdjustment $adjustment): int
+    {
+        return $adjustment->status === AdjustmentStatus::PENDING ? 1 : 0;
+    }
+
+    private function clockTime(?CarbonImmutable $at): string
+    {
+        if ($at === null) {
             return '';
         }
 
-        return $punch->punched_at->timezone(config('app.timezone'))->format('H:i:s');
+        return $at->timezone(config('app.timezone'))->format('H:i:s');
     }
 
     private function normalize(string $value): string
