@@ -154,6 +154,30 @@ final class AdjustmentService
 
         $this->assertAttendanceActive($employment, $workDate);
         $this->assertWorkDateAllowed($employment, $workDate, $newAt);
+
+        // Changing back to the original device punch time: cancel the change (restore punch).
+        if ($oldAdd->type === AdjustmentType::CHANGE_PUNCH && $oldAdd->punch_id !== null) {
+            $original = Punch::query()->find((int) $oldAdd->punch_id);
+            if ($original !== null) {
+                $originalAt = CarbonImmutable::parse($original->punched_at, config('app.timezone'));
+                if ($originalAt->format('Y-m-d H:i:s') === $newAt->format('Y-m-d H:i:s')) {
+                    return $this->createAdjustment(
+                        $employment,
+                        $workDate,
+                        AdjustmentType::CHANGE_PUNCH,
+                        null,
+                        null,
+                        $reason,
+                        $by,
+                        $requireApproval,
+                        $oldAt->format('Y-m-d H:i:s'),
+                        (int) $oldAdd->id,
+                        $newAt->format('Y-m-d H:i:s'),
+                    );
+                }
+            }
+        }
+
         $this->assertNoDuplicateAdd((int) $employment->id, $newAt);
 
         return $this->createAdjustment(
@@ -168,6 +192,43 @@ final class AdjustmentService
             $oldAt->format('Y-m-d H:i:s'),
             (int) $oldAdd->id,
         );
+    }
+
+    /** Cancel a pending void/change on this punch so the same punch can be re-edited. */
+    public function cancelPendingReplacement(Punch $punch, User $by): void
+    {
+        $pending = AttendanceAdjustment::withoutGlobalScopes()
+            ->where('punch_id', $punch->id)
+            ->whereIn('type', [AdjustmentType::VOID_PUNCH, AdjustmentType::CHANGE_PUNCH])
+            ->where('status', AdjustmentStatus::PENDING)
+            ->orderBy('id')
+            ->get();
+
+        foreach ($pending as $adjustment) {
+            $this->cancel($adjustment, $by);
+        }
+    }
+
+    /** Cancel a pending add/change at the given minute so the slot can be re-edited. */
+    public function cancelPendingAt(Employment $employment, string $date, string $time, User $by): void
+    {
+        $at = CarbonImmutable::parse($date.' '.$time, config('app.timezone'));
+        $minuteStart = $at->format('Y-m-d H:i:00');
+        $minuteEnd = $at->format('Y-m-d H:i:59');
+
+        $pending = AttendanceAdjustment::withoutGlobalScopes()
+            ->where('employment_id', $employment->id)
+            ->whereDate('work_date', $date)
+            ->whereIn('type', [AdjustmentType::ADD_PUNCH, AdjustmentType::CHANGE_PUNCH])
+            ->where('status', AdjustmentStatus::PENDING)
+            ->where('punched_at', '>=', $minuteStart)
+            ->where('punched_at', '<=', $minuteEnd)
+            ->orderBy('id')
+            ->get();
+
+        foreach ($pending as $adjustment) {
+            $this->cancel($adjustment, $by);
+        }
     }
 
     public function cancel(AttendanceAdjustment $a, User $by): AttendanceAdjustment
@@ -271,10 +332,11 @@ final class AdjustmentService
         bool $requireApproval = false,
         ?string $oldTime = null,
         ?int $cancelAdjustmentId = null,
+        ?string $displayTime = null,
     ): AttendanceAdjustment {
         $direct = ! $requireApproval && $by->can('attendance.adjust.direct');
 
-        return DB::transaction(function () use ($e, $workDate, $type, $punchedAt, $punchId, $reason, $by, $direct, $oldTime, $cancelAdjustmentId) {
+        return DB::transaction(function () use ($e, $workDate, $type, $punchedAt, $punchId, $reason, $by, $direct, $oldTime, $cancelAdjustmentId, $displayTime) {
             $adjustment = AuditLogger::withReason($reason, function () use ($e, $workDate, $type, $punchedAt, $punchId, $reason, $by, $direct) {
                 return AttendanceAdjustment::query()->create([
                     'company_id' => $e->company_id,
@@ -301,7 +363,7 @@ final class AdjustmentService
                 return $adjustment->fresh();
             }
 
-            $time = $punchedAt;
+            $time = $displayTime ?? $punchedAt;
             if ($time === null && $punchId !== null) {
                 $voided = Punch::query()->find($punchId);
                 $time = $voided !== null ? Carbon::parse($voided->punched_at)->format('Y-m-d H:i:s') : null;
@@ -446,11 +508,20 @@ final class AdjustmentService
         $minuteStart = $at->format('Y-m-d H:i:00');
         $minuteEnd = $at->format('Y-m-d H:i:59');
 
+        $supersededPunchIds = AttendanceAdjustment::withoutGlobalScopes()
+            ->where('employment_id', $employmentId)
+            ->whereIn('type', [AdjustmentType::VOID_PUNCH, AdjustmentType::CHANGE_PUNCH])
+            ->whereIn('status', [AdjustmentStatus::PENDING, AdjustmentStatus::APPROVED])
+            ->whereNotNull('punch_id')
+            ->pluck('punch_id')
+            ->all();
+
         $rawExists = Punch::query()
             ->where('employment_id', $employmentId)
             ->where('resolution', PunchResolution::RESOLVED)
             ->where('punched_at', '>=', $minuteStart)
             ->where('punched_at', '<=', $minuteEnd)
+            ->when($supersededPunchIds !== [], fn ($query) => $query->whereNotIn('id', $supersededPunchIds))
             ->exists();
 
         if ($rawExists) {
@@ -459,7 +530,7 @@ final class AdjustmentService
 
         $adjExists = AttendanceAdjustment::withoutGlobalScopes()
             ->where('employment_id', $employmentId)
-            ->where('type', AdjustmentType::ADD_PUNCH)
+            ->whereIn('type', [AdjustmentType::ADD_PUNCH, AdjustmentType::CHANGE_PUNCH])
             ->whereIn('status', [AdjustmentStatus::PENDING, AdjustmentStatus::APPROVED])
             ->where('punched_at', '>=', $minuteStart)
             ->where('punched_at', '<=', $minuteEnd)

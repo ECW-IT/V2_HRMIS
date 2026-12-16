@@ -171,6 +171,52 @@ class AdjustmentServiceTest extends TestCase
         $this->assertSame('12:31:00', $times[0]->format('H:i:s'));
     }
 
+    public function test_approved_change_can_be_edited_back_to_original_time(): void
+    {
+        $e = $this->profiled('2026-01-01');
+        $in = $this->punch($e, '2026-10-01 08:00:00');
+        app(TimecardService::class)->compute($e, '2026-10-01');
+
+        $first = $this->svc->changePunch($in, '2026-10-01 08:20:00', 'Corrected punch time', $this->officer($e), requireApproval: true);
+        app(ApprovalService::class)->approve($first->approvalRequest, $this->manager($e));
+
+        $changed = AttendanceAdjustment::query()
+            ->where('employment_id', $e->id)
+            ->where('type', AdjustmentType::CHANGE_PUNCH)
+            ->where('status', AdjustmentStatus::APPROVED)
+            ->first();
+        $this->assertNotNull($changed);
+
+        $revert = $this->svc->changeApprovedAdd($changed, '2026-10-01 08:00:00', 'Reverted punch time', $this->officer($e), requireApproval: true);
+        $this->assertSame(AdjustmentStatus::PENDING, $revert->status);
+        $this->assertSame('2026-10-01 08:20:00', $revert->approvalRequest->payload['old_time'] ?? null);
+        $this->assertSame('2026-10-01 08:00:00', $revert->approvalRequest->payload['time'] ?? null);
+
+        app(ApprovalService::class)->approve($revert->approvalRequest, $this->manager($e));
+
+        $this->assertSame(AdjustmentStatus::CANCELLED, $changed->fresh()->status);
+        $times = app(TimecardService::class)->effectivePunches((int) $e->id, '2026-10-01');
+        $this->assertCount(1, $times);
+        $this->assertSame('08:00:00', $times[0]->format('H:i:s'));
+    }
+
+    public function test_pending_change_can_be_replaced_by_a_new_edit(): void
+    {
+        $e = $this->profiled('2026-01-01');
+        $in = $this->punch($e, '2026-10-01 08:00:00');
+        $officer = $this->officer($e);
+
+        $first = $this->svc->changePunch($in, '2026-10-01 08:20:00', 'Corrected punch time', $officer, requireApproval: true);
+        $this->assertSame(AdjustmentStatus::PENDING, $first->status);
+
+        $this->svc->cancelPendingReplacement($in, $officer);
+        $second = $this->svc->changePunch($in, '2026-10-01 08:25:00', 'Corrected punch time again', $officer, requireApproval: true);
+
+        $this->assertSame(AdjustmentStatus::CANCELLED, $first->fresh()->status);
+        $this->assertSame(AdjustmentStatus::PENDING, $second->status);
+        $this->assertSame('2026-10-01 08:25:00', $second->approvalRequest->payload['time'] ?? null);
+    }
+
     public function test_added_punch_after_midnight_belongs_to_the_previous_work_date(): void
     {
         $e = $this->profiled('2026-01-01', profile: ['ot_mode' => 'EVENING']);

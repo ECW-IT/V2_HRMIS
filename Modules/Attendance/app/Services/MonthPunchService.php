@@ -379,6 +379,8 @@ final class MonthPunchService
         if ($id !== null) {
             $punch = Punch::query()->find($id);
             if ($punch !== null) {
+                $this->adjustments->cancelPendingReplacement($punch, $by);
+
                 return $this->countPending(
                     $this->adjustments->changePunch($punch, $punchedAt, self::REASON, $by, requireApproval: true)
                 );
@@ -386,6 +388,8 @@ final class MonthPunchService
         }
 
         if ($was !== '') {
+            $this->adjustments->cancelPendingAt($employment, $date, $was, $by);
+
             $existingAdd = $this->approvedAddAt($employment, $date, $was);
             if ($existingAdd !== null) {
                 return $this->countPending(
@@ -393,6 +397,8 @@ final class MonthPunchService
                 );
             }
         }
+
+        $this->adjustments->cancelPendingAt($employment, $date, $time, $by);
 
         return $this->countPending(
             $this->adjustments->addPunch($employment, $punchedAt, self::REASON, $by, requireApproval: true)
