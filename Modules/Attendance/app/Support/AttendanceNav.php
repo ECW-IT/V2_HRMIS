@@ -21,8 +21,8 @@ final class AttendanceNav
                 ? self::child('Daily board', 'attendance.board', 'board', $active) : null,
             // NavPermissionCatalog::allows('nav.attendance.exceptions')
             //     ? self::child('Exceptions', 'attendance.exceptions', 'exceptions', $active) : null,
-            NavPermissionCatalog::allows('nav.attendance.ot')
-                ? self::child('OT approval', 'attendance.ot', 'ot', $active) : null,
+            // NavPermissionCatalog::allows('nav.attendance.ot')
+            //     ? self::child('OT approval', 'attendance.ot', 'ot', $active) : null,
             // NavPermissionCatalog::allows('nav.attendance.late')
             //     ? self::child('Late review', 'attendance.late', 'late', $active) : null,
             NavPermissionCatalog::allows('nav.attendance.month-punches')
@@ -40,10 +40,10 @@ final class AttendanceNav
                 ? self::child('Device groups', 'attendance.device-groups.index', 'device-groups', $active) : null,
             NavPermissionCatalog::allows('nav.attendance.devices')
                 ? self::child('Devices', 'attendance.devices.index', 'devices', $active) : null,
-            NavPermissionCatalog::allows('nav.attendance.punches')
-                ? self::child('Punches', 'attendance.punches.index', 'punches', $active) : null,
-            NavPermissionCatalog::allows('nav.attendance.unresolved')
-                ? self::child('Unresolved punches', 'attendance.unresolved.index', 'unresolved', $active) : null,
+            // NavPermissionCatalog::allows('nav.attendance.punches')
+            //     ? self::child('Punches', 'attendance.punches.index', 'punches', $active) : null,
+            // NavPermissionCatalog::allows('nav.attendance.unresolved')
+            //     ? self::child('Unresolved punches', 'attendance.unresolved.index', 'unresolved', $active) : null,
         ]));
         if ($devices !== []) {
             $items[] = self::group('🖥️', 'Devices', $devices);
