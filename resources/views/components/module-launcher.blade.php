@@ -12,6 +12,7 @@
             'route' => NavPermissionCatalog::firstRoute([
                 'nav.access-control.users' => 'access-control.users.index',
                 'nav.access-control.roles' => 'access-control.roles.index',
+                'nav.access-control.permissions' => 'access-control.permissions.index',
                 'nav.access-control.audit' => 'access-control.audit.index',
             ]),
         ],

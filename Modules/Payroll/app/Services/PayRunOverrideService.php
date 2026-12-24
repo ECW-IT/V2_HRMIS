@@ -246,6 +246,11 @@ final class PayRunOverrideService
                 advances: $input->advances,
                 loanInstalments: $input->loanInstalments,
                 overrides: $overrides,
+                packageAmount: $input->packageAmount,
+                fixedPackageAmount: $input->fixedPackageAmount,
+                absentDays: $input->absentDays,
+                holidayDaysWorked: $input->holidayDaysWorked,
+                hasEpfNumber: $input->hasEpfNumber,
             );
             app(PayCalculator::class)->calculate($trial);
         } catch (PayCalculationError $ex) {
@@ -267,6 +272,8 @@ final class PayRunOverrideService
                 (bool) $c->taxable,
                 (int) $c->display_order,
                 $c->night_base_hours !== null ? (int) $c->night_base_hours : null,
+                (bool) $c->in_salary_package,
+                (bool) $c->is_fixed_allowance,
             );
         }
 

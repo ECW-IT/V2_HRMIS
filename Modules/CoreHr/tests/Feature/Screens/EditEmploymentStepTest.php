@@ -9,6 +9,7 @@ use Livewire\Livewire;
 use Modules\Attendance\Enums\OtMode;
 use Modules\Attendance\Models\BiometricEnrolment;
 use Modules\Attendance\Models\DeviceGroup;
+use Modules\Attendance\Models\EmploymentTimeProfile;
 use Modules\Attendance\Services\TimeProfileService;
 use Modules\CoreHr\Enums\EmploymentType;
 use Modules\CoreHr\Livewire\Tabs\EditEmploymentStep;
@@ -16,6 +17,10 @@ use Modules\CoreHr\Services\EmploymentService;
 use Modules\Organisation\Models\Designation;
 use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Models\OrgUnit;
+use Modules\Organisation\Models\StaffWorkCategory;
+use Modules\Payroll\Database\Seeders\PayComponentSeeder;
+use Modules\Payroll\Models\PayComponent;
+use Modules\Payroll\Services\PayRateService;
 use Modules\Workflow\Enums\ApprovalStatus;
 use Modules\Workflow\Models\ApprovalRequest;
 use Modules\Workflow\Services\ApprovalService;
@@ -54,7 +59,7 @@ class EditEmploymentStepTest extends TestCase
         $this->assertSame(EmploymentType::PROBATION, $employment->type);
         $this->assertNull($employment->employee_category_id);
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
 
         $employment->refresh();
         $this->assertSame(EmploymentType::PERMANENT, $employment->type);
@@ -88,7 +93,7 @@ class EditEmploymentStepTest extends TestCase
             ->forCompanies([$company])
             ->withRole('super-admin')
             ->create(['must_change_password' => false]);
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), $approver);
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), $approver);
 
         $assignment = $employment->assignmentOn('2026-09-01');
         $this->assertSame($designation->id, $assignment->designation_id);
@@ -156,7 +161,7 @@ class EditEmploymentStepTest extends TestCase
         $this->assertSame('2026-01-01', $employment->hire_date->toDateString());
         $this->assertSame('2026-01-01', $employment->appointment_date->toDateString());
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
 
         $employment->refresh();
         $this->assertSame('2026-01-01', $employment->hire_date->toDateString());
@@ -186,7 +191,7 @@ class EditEmploymentStepTest extends TestCase
         $this->assertSame('100', $employment->epf_no);
         $this->assertFalse($employment->hostel_available);
 
-        $request = ApprovalRequest::sole();
+        $request = ApprovalRequest::canonical()->sole();
         $this->assertSame(ApprovalStatus::PENDING, $request->status);
         $this->assertSame('UPDATE_EMPLOYMENT_DETAILS', $request->payload['operation']);
 
@@ -264,7 +269,7 @@ class EditEmploymentStepTest extends TestCase
 
         $this->assertSame(0, BiometricEnrolment::query()->count());
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
 
         $this->assertSame(1, BiometricEnrolment::query()->where('employment_id', $employment->id)->where('device_user_id', 55)->count());
     }
@@ -288,7 +293,7 @@ class EditEmploymentStepTest extends TestCase
         $profiles = app(TimeProfileService::class);
         $this->assertSame(OtMode::NONE, $profiles->on($employment, '2026-06-01')->ot_mode);
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
 
         $before = $profiles->on($employment, '2026-05-31');
         $after = $profiles->on($employment, '2026-06-01');
@@ -319,7 +324,7 @@ class EditEmploymentStepTest extends TestCase
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
 
         $profiles = app(TimeProfileService::class);
         $before = $profiles->on($employment, '2026-05-31');
@@ -348,7 +353,7 @@ class EditEmploymentStepTest extends TestCase
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
 
-        $request = ApprovalRequest::sole();
+        $request = ApprovalRequest::canonical()->sole();
         $this->assertSame('NO', $request->payload['profile']['evening_late']);
         $this->assertArrayNotHasKey('late_deduction', $request->payload['profile']);
 
@@ -398,7 +403,7 @@ class EditEmploymentStepTest extends TestCase
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
 
         $profiles = app(TimeProfileService::class);
         $before = $profiles->on($employment, '2026-05-31');
@@ -475,7 +480,7 @@ class EditEmploymentStepTest extends TestCase
             ->assertSee('Sent for approval')
             ->assertDispatched('employment-updated');
 
-        $request = ApprovalRequest::sole();
+        $request = ApprovalRequest::canonical()->sole();
         $this->assertSame('SET_TIME_PROFILE', $request->payload['operation']);
         $this->assertSame('2026-06-01', $request->payload['profile']['effective_from']);
         $this->assertSame(OtMode::EVENING->value, $request->payload['profile']['ot_mode']);
@@ -494,6 +499,35 @@ class EditEmploymentStepTest extends TestCase
         $this->assertSame($shiftId, (int) $profiles->on($employment->fresh(), '2026-06-01')?->shift_id);
     }
 
+    public function test_edit_form_staff_category_change_sends_reason_without_effective_date(): void
+    {
+        $company = $this->company();
+        $from = StaffWorkCategory::factory()->create(['name' => 'Shop And Office']);
+        $to = StaffWorkCategory::factory()->create(['name' => 'Wages Board']);
+        $employment = $this->hired('2026-01-01', $company, ['staff_work_category_id' => $from->id]);
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, [
+            'employment' => $employment,
+            'unifiedApprovalSave' => true,
+            'profileSheet' => true,
+        ])
+            ->assertSee('Employment Regulations')
+            ->assertDontSee('Office / shop category')
+            ->set('staffWorkCategoryId', $to->id)
+            ->call('saveFromEditForm', 'Moved to wages', '2026-12-19')
+            ->assertHasNoErrors();
+
+        $request = ApprovalRequest::canonical()->sole();
+        $this->assertSame('UPDATE_STAFF_CATEGORY', $request->payload['operation']);
+        $this->assertSame($to->id, (int) $request->payload['staff_work_category_id']);
+        $this->assertSame('Moved to wages', $request->payload['reason']);
+        $this->assertArrayNotHasKey('from', $request->payload);
+        $this->assertArrayNotHasKey('on', $request->payload);
+        $this->assertArrayNotHasKey('effective_from', $request->payload);
+    }
+
     public function test_employment_details_section_save_does_not_create_other_requests(): void
     {
         $company = $this->company();
@@ -509,12 +543,184 @@ class EditEmploymentStepTest extends TestCase
             ->assertHasNoErrors()
             ->assertSee('Sent for approval');
 
-        $request = ApprovalRequest::sole();
+        $request = ApprovalRequest::canonical()->sole();
         $this->assertSame('UPDATE_EMPLOYMENT_DETAILS', $request->payload['operation']);
         $this->assertTrue($request->payload['details']['hostel_available']);
 
         $this->assertFalse($employment->fresh()->hostel_available);
         $this->assertSame(OtMode::NONE, app(TimeProfileService::class)->on($employment->fresh(), '2026-06-01')?->ot_mode);
         $this->assertSame($shiftId, (int) app(TimeProfileService::class)->on($employment->fresh(), '2026-06-01')?->shift_id);
+    }
+
+    public function test_edit_form_time_profile_save_uses_the_popup_year_and_month(): void
+    {
+        $this->travelTo('2026-12-20');
+
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, [
+            'ot_mode' => OtMode::NONE,
+            'late_deduction' => false,
+            'evening_late' => true,
+        ]);
+        $next = $this->shift(['name' => 'Night 18:00–02:00']);
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, [
+            'employment' => $employment,
+            'unifiedApprovalSave' => true,
+            'profileSheet' => true,
+        ])
+            ->set('shiftId', $next->id)
+            ->set('otMode', OtMode::EVENING->value)
+            ->set('lateDeduction', 'YES')
+            ->set('eveningLate', 'NO')
+            ->call('saveFromEditForm', 'July time profile', '2026-07-01')
+            ->assertHasNoErrors()
+            ->assertDispatched('employment-updated');
+
+        $request = ApprovalRequest::canonical()->sole();
+        $this->assertSame('SET_TIME_PROFILE', $request->payload['operation']);
+        $this->assertSame('2026-07-01', $request->payload['profile']['effective_from']);
+        $this->assertSame($next->id, (int) $request->payload['profile']['shift_id']);
+        $this->assertSame(OtMode::EVENING->value, $request->payload['profile']['ot_mode']);
+        $this->assertSame('YES', $request->payload['profile']['late_deduction']);
+        $this->assertSame('NO', $request->payload['profile']['evening_late']);
+    }
+
+    public function test_edit_form_time_profile_approve_closes_the_previous_row(): void
+    {
+        $this->travelTo('2026-12-20');
+
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, [
+            'ot_mode' => OtMode::NONE,
+            'late_deduction' => false,
+            'evening_late' => true,
+        ]);
+        $originalShiftId = $employment->timeProfiles()->sole()->shift_id;
+        $next = $this->shift(['name' => 'Night 18:00–02:00']);
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, [
+            'employment' => $employment,
+            'unifiedApprovalSave' => true,
+            'profileSheet' => true,
+        ])
+            ->set('shiftId', $next->id)
+            ->set('otMode', OtMode::EVENING->value)
+            ->set('lateDeduction', 'YES')
+            ->set('eveningLate', 'NO')
+            ->call('saveFromEditForm', 'July time profile', '2026-07-01')
+            ->assertHasNoErrors();
+
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
+
+        $january = EmploymentTimeProfile::query()
+            ->where('employment_id', $employment->id)
+            ->whereDate('effective_from', '2026-01-01')
+            ->sole();
+        $july = app(TimeProfileService::class)->on($employment->fresh(), '2026-07-01');
+
+        $this->assertSame('2026-06-30', $january->effective_to?->toDateString());
+        $this->assertSame($originalShiftId, (int) $january->shift_id);
+        $this->assertSame(OtMode::NONE, $january->ot_mode);
+        $this->assertSame('2026-07-01', $july?->effective_from->toDateString());
+        $this->assertNull($july?->effective_to);
+        $this->assertSame($next->id, (int) $july?->shift_id);
+        $this->assertSame(OtMode::EVENING, $july?->ot_mode);
+        $this->assertTrue($july?->late_deduction);
+        $this->assertFalse($july?->evening_late);
+    }
+
+    public function test_edit_form_time_profile_same_month_updates_the_existing_row(): void
+    {
+        $this->travelTo('2026-12-20');
+
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, [
+            'ot_mode' => OtMode::NONE,
+            'late_deduction' => false,
+            'evening_late' => true,
+        ]);
+        $next = $this->shift(['name' => 'Night 18:00–02:00']);
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, [
+            'employment' => $employment,
+            'unifiedApprovalSave' => true,
+            'profileSheet' => true,
+        ])
+            ->set('shiftId', $next->id)
+            ->set('otMode', OtMode::EVENING->value)
+            ->call('saveFromEditForm', 'July time profile', '2026-07-01')
+            ->assertHasNoErrors();
+
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
+
+        Livewire::test(EditEmploymentStep::class, [
+            'employment' => $employment->fresh(),
+            'unifiedApprovalSave' => true,
+            'profileSheet' => true,
+        ])
+            ->set('otMode', OtMode::BOTH->value)
+            ->set('lateDeduction', 'YES')
+            ->set('eveningLate', 'NO')
+            ->call('saveFromEditForm', 'July correction', '2026-07-01')
+            ->assertHasNoErrors();
+
+        app(ApprovalService::class)->approve(
+            ApprovalRequest::canonical()->where('status', ApprovalStatus::PENDING)->sole(),
+            auth()->user(),
+        );
+
+        $rows = EmploymentTimeProfile::query()
+            ->where('employment_id', $employment->id)
+            ->orderBy('effective_from')
+            ->get();
+        $january = $rows->first();
+        $july = $rows->last();
+
+        $this->assertCount(2, $rows);
+        $this->assertSame('2026-01-01', $january->effective_from->toDateString());
+        $this->assertSame('2026-06-30', $january->effective_to?->toDateString());
+        $this->assertSame(OtMode::NONE, $january->ot_mode);
+        $this->assertSame('2026-07-01', $july->effective_from->toDateString());
+        $this->assertNull($july->effective_to);
+        $this->assertSame($next->id, (int) $july->shift_id);
+        $this->assertSame(OtMode::BOTH, $july->ot_mode);
+        $this->assertTrue($july->late_deduction);
+        $this->assertFalse($july->evening_late);
+    }
+
+    public function test_meal_checkboxes_show_pay_rate_amounts_and_meals_total(): void
+    {
+        $this->seed(PayComponentSeeder::class);
+        $company = $this->company();
+        $employment = $this->hired('2026-01-01', $company);
+        $this->loginAs('hr-manager', $company);
+
+        $rates = app(PayRateService::class);
+        foreach (['BREAKFAST' => '300.00', 'LUNCH' => '400.00'] as $code => $amount) {
+            $component = PayComponent::query()->where('code', $code)->firstOrFail();
+            $rates->create([
+                'company_id' => $company->id,
+                'pay_component_id' => $component->id,
+                'amount' => $amount,
+                'effective_from' => '2026-01-01',
+                'status' => 'ACTIVE',
+            ]);
+        }
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
+            ->set('foodBreakfast', true)
+            ->assertSet('breakfastAmount', '300.00')
+            ->set('foodLunch', true)
+            ->assertSet('lunchAmount', '400.00')
+            ->assertSet('mealsAmount', '700.00')
+            ->assertSee('Meals')
+            ->assertSee('700.00');
     }
 }

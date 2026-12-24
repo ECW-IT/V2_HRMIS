@@ -38,7 +38,7 @@ final class ApprovalReviewPresenter
         'UPSERT_CHILD' => 'Personal record',
         'REMOVE_CHILD' => 'Remove personal record',
         'UPDATE_CLASSIFICATION' => 'Employment classification',
-        'UPDATE_STAFF_CATEGORY' => 'Office / shop category',
+        'UPDATE_STAFF_CATEGORY' => 'Employment Regulations',
         'UPDATE_MODULE_FLAGS' => 'Module flags',
         'SET_BANK' => 'Bank account',
         'CHANGE_ASSIGNMENT' => 'Change assignment',
@@ -93,7 +93,7 @@ final class ApprovalReviewPresenter
         'to_company_id' => 'Target company',
         'name' => 'Name',
         'employee_category_id' => 'Employee category',
-        'staff_work_category_id' => 'Office / shop category',
+        'staff_work_category_id' => 'Employment Regulations',
         'hrmis_active' => 'HRMIS active',
         'attendance_active' => 'Attendance active',
         'payroll_active' => 'Payroll active',
@@ -183,7 +183,8 @@ final class ApprovalReviewPresenter
             return self::loanRows($payload);
         }
 
-        if (isset($payload['operation']) && is_string($payload['operation'])) {
+        if (isset($payload['operation']) && is_string($payload['operation'])
+            && $payload['operation'] !== 'UPDATE_STAFF_CATEGORY') {
             $rows[] = self::row(
                 'Operation',
                 '—',
@@ -198,8 +199,19 @@ final class ApprovalReviewPresenter
             return $rows;
         }
 
+        if (in_array($payload['operation'] ?? null, ['ADD_COMPONENT', 'CHANGE_COMPONENT', 'END_COMPONENT'], true)) {
+            array_push($rows, ...self::componentChangeRows($payload));
+
+            return $rows;
+        }
+
         foreach ($payload as $key => $value) {
-            if ($key === 'operation') {
+            if (in_array($key, ['operation', 'approval_module'], true)) {
+                continue;
+            }
+
+            if (($payload['operation'] ?? null) === 'UPDATE_STAFF_CATEGORY'
+                && in_array($key, ['from', 'on', 'effective_from', 'effective_to', 'to'], true)) {
                 continue;
             }
 
@@ -351,7 +363,55 @@ final class ApprovalReviewPresenter
             );
         }
 
+        if (($payload['operation'] ?? null) === 'UPDATE_STAFF_CATEGORY') {
+            $hasReason = false;
+            foreach ($rows as $row) {
+                if ($row['field'] === 'Reason') {
+                    $hasReason = true;
+                    break;
+                }
+            }
+
+            if (! $hasReason) {
+                $reason = self::staffCategoryReason($request, $payload);
+                if ($reason !== null) {
+                    $rows[] = self::row('Reason', '—', $reason, true);
+                }
+            }
+        }
+
         return $rows;
+    }
+
+    /** @param  array<string, mixed>  $payload */
+    private static function staffCategoryReason(ApprovalRequest $request, array $payload): ?string
+    {
+        $reason = $payload['reason'] ?? null;
+        if (is_string($reason) && trim($reason) !== '') {
+            return trim($reason);
+        }
+
+        $siblings = ApprovalRequest::query()
+            ->where('subject_type', $request->subject_type)
+            ->where('subject_id', $request->subject_id)
+            ->where('requested_by', $request->requested_by)
+            ->where('id', '!=', $request->id)
+            ->where('requested_at', $request->requested_at)
+            ->get();
+
+        foreach ($siblings as $sibling) {
+            $other = $sibling->payload ?? [];
+            if (($other['operation'] ?? null) !== 'SET_COMPENSATION') {
+                continue;
+            }
+
+            $changeReason = $other['change_reason'] ?? null;
+            if (is_string($changeReason) && trim($changeReason) !== '') {
+                return trim($changeReason);
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -391,11 +451,46 @@ final class ApprovalReviewPresenter
             }
         }
 
+        $changes = $data !== [] ? $data : $metadata;
+        $operation = $request->payload['operation'] ?? null;
+        if ($operation === 'UPDATE_STAFF_CATEGORY') {
+            $changes = self::staffCategoryListChanges($data);
+        } elseif (in_array($operation, ['SET_COMPENSATION', 'ADD_COMPONENT', 'CHANGE_COMPONENT', 'END_COMPONENT'], true)) {
+            $changes = array_values(array_filter(
+                $data,
+                fn (array $item) => ! in_array($item['field'], [
+                    'Effective from',
+                    'Effective on',
+                    'Effective date',
+                    'Effective to',
+                    'Change reason',
+                    'Reason',
+                ], true),
+            ));
+        }
+
         return [
             'employee' => self::employeeName($request),
             'hidden' => null,
-            'changes' => $data !== [] ? $data : $metadata,
+            'changes' => $changes,
         ];
+    }
+
+    /**
+     * @param  list<array{field: string, old: string, new: string}>  $data
+     * @return list<array{field: string, old: string, new: string}>
+     */
+    private static function staffCategoryListChanges(array $data): array
+    {
+        $changes = [];
+        foreach ($data as $item) {
+            if (in_array($item['field'], ['Effective from', 'Effective on', 'Effective date', 'Effective to'], true)) {
+                continue;
+            }
+            $changes[] = $item;
+        }
+
+        return $changes;
     }
 
     /** @param  array{field: string, old: string, new: string}  $change */
@@ -642,6 +737,10 @@ final class ApprovalReviewPresenter
         $rows = [];
 
         foreach ($requested as $field => $value) {
+            if (in_array($field, ['last_name', 'middle_name'], true)) {
+                continue;
+            }
+
             if ($field === 'addresses' && is_array($value)) {
                 $currentAddresses = $person->addresses
                     ->map(fn ($a) => trim(($a->line1 ?? '').', '.($a->city ?? ''), ' ,'))
@@ -961,7 +1060,7 @@ final class ApprovalReviewPresenter
             ? '—'
             : (StaffWorkCategory::query()->find((int) $requestedId)?->name ?? (string) $requestedId);
 
-        return [self::row('Office / shop category', $current, $requested, $current !== $requested)];
+        return [self::row('Employment Regulations', $current, $requested, $current !== $requested)];
     }
 
     /**
@@ -1157,6 +1256,58 @@ final class ApprovalReviewPresenter
     private static function label(string $key): string
     {
         return ucfirst(strtolower(str_replace('_', ' ', $key)));
+    }
+
+    /**
+     * One review row: component name, old amount, new amount.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<array{field: string, current: string, requested: string, changed: bool}>
+     */
+    private static function componentChangeRows(array $payload): array
+    {
+        $operation = (string) ($payload['operation'] ?? '');
+        $component = null;
+        $name = 'Component';
+
+        if (isset($payload['employee_component_id']) && is_numeric($payload['employee_component_id'])) {
+            $component = EmployeeComponent::query()->with('payComponent')->find((int) $payload['employee_component_id']);
+            $named = $component?->payComponent?->name;
+            if (is_string($named) && $named !== '') {
+                $name = $named;
+            }
+        } elseif (is_string($payload['component_code'] ?? null)) {
+            $name = self::componentNameFromCode($payload['component_code']);
+        }
+
+        $oldAmount = $payload['old_amount'] ?? $component?->amount;
+        $newAmount = $payload['amount'] ?? null;
+
+        if ($operation === 'ADD_COMPONENT') {
+            $oldAmount = null;
+        } elseif ($operation === 'END_COMPONENT') {
+            $newAmount = null;
+        }
+
+        $current = self::moneyDisplay($oldAmount);
+        $requested = self::moneyDisplay($newAmount);
+
+        return [
+            self::row($name, $current, $requested, $current !== $requested),
+        ];
+    }
+
+    private static function moneyDisplay(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return '—';
+        }
+
+        if (! is_numeric($value)) {
+            return self::display($value);
+        }
+
+        return number_format((float) $value, 2, '.', '');
     }
 
     /**

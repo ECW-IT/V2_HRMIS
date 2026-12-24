@@ -104,6 +104,18 @@
         @endif
 
         <div class="ml-auto flex items-center gap-2">
+            @if($showExportDataActions)
+                <button type="button" wire:click="openExportData"
+                    class="rounded border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                    Export data
+                </button>
+                @if(auth()->user()?->can('employee.update') || auth()->user()?->can('compensation.manage') || auth()->user()?->can('employee.bank.manage') || auth()->user()?->can('attendance.device.manage'))
+                    <button type="button" wire:click="openFieldUpload"
+                        class="rounded border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                        Upload data
+                    </button>
+                @endif
+            @endif
             {{-- <button type="button" wire:click="export" wire:loading.attr="disabled" wire:target="export"
                 class="rounded bg-green-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50">
                 Export to Excel
@@ -295,6 +307,116 @@
                         Cancel
                     </button>
                     <button type="button" wire:click="uploadPayrollComponents" wire:loading.attr="disabled" wire:target="uploadPayrollComponents"
+                        class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                        Upload
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if($showExportData)
+        <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4" wire:click.self="closeExportData">
+            <div class="flex max-h-[90vh] w-full max-w-3xl flex-col rounded bg-white p-4 shadow-lg">
+                <div class="mb-3 flex items-center justify-between">
+                    <h3 class="text-sm font-semibold text-gray-800">Export data</h3>
+                    <x-action-icon-button variant="close" wire:click="closeExportData" />
+                </div>
+                <p class="mb-3 text-xs text-gray-600">
+                    Select one field. The file lists every active employee number with the current value.
+                </p>
+                <div class="mb-3 min-h-0 flex-1 overflow-y-auto rounded border border-slate-200 p-3">
+                    @foreach($exportFieldGroups as $group => $fields)
+                        <div class="mb-3">
+                            <div class="mb-1 text-xs font-semibold text-slate-600">{{ $group }}</div>
+                            <div class="flex flex-wrap gap-2">
+                                @foreach($fields as $field)
+                                    <label class="flex cursor-pointer items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100">
+                                        <input type="radio" wire:model.live="exportFieldKey" value="{{ $field['key'] }}" class="border">
+                                        {{ $field['label'] }}
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" wire:click="closeExportData"
+                        class="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
+                        Cancel
+                    </button>
+                    <button type="button" wire:click="downloadExportData" wire:loading.attr="disabled" wire:target="downloadExportData"
+                        @disabled($exportFieldKey === '')
+                        class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+                        Download
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if($showFieldUpload)
+        <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4" wire:click.self="closeFieldUpload">
+            <div class="flex max-h-[90vh] w-full max-w-3xl flex-col rounded bg-white p-4 shadow-lg">
+                <div class="mb-3 flex items-center justify-between">
+                    <h3 class="text-sm font-semibold text-gray-800">Upload data</h3>
+                    <x-action-icon-button variant="close" wire:click="closeFieldUpload" />
+                </div>
+                <p class="mb-3 text-xs text-gray-600">
+                    Select the same field as the template. Edit the Data or Amount column, then upload.
+                    Empty cells are skipped. Changes apply immediately.
+                </p>
+                <div class="mb-3 min-h-0 flex-1 overflow-y-auto rounded border border-slate-200 p-3">
+                    @foreach($uploadFieldGroups as $group => $fields)
+                        <div class="mb-3">
+                            <div class="mb-1 text-xs font-semibold text-slate-600">{{ $group }}</div>
+                            <div class="flex flex-wrap gap-2">
+                                @foreach($fields as $field)
+                                    <label class="flex cursor-pointer items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100">
+                                        <input type="radio" wire:model.live="uploadFieldKey" value="{{ $field['key'] }}" class="border">
+                                        {{ $field['label'] }}
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+                @if($uploadFieldNeedsDate)
+                    <div class="mb-3">
+                        <label class="mb-1 block text-xs font-medium text-gray-600" for="fieldEffectiveFrom">Effective from</label>
+                        <input id="fieldEffectiveFrom" type="date" wire:model="fieldEffectiveFrom"
+                            class="w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                        @error('fieldEffectiveFrom')
+                            <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+                @endif
+                <div class="mb-3">
+                    <input type="file" wire:model="fieldExcelFile" accept=".xlsx,.xls"
+                        class="block w-full text-sm text-gray-700" />
+                    @error('fieldExcelFile')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                    <div wire:loading wire:target="fieldExcelFile" class="mt-1 text-xs text-gray-500">Uploading file…</div>
+                </div>
+                @if($fieldImportMessage !== '')
+                    <div class="mb-3 rounded bg-green-50 px-3 py-2 text-sm text-green-700">{{ $fieldImportMessage }}</div>
+                @endif
+                @if($fieldImportErrors !== [])
+                    <div class="mb-3 max-h-40 overflow-y-auto rounded bg-red-50 px-3 py-2 text-sm text-red-700">
+                        <ul class="list-disc space-y-1 pl-4">
+                            @foreach($fieldImportErrors as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+                <div class="flex justify-end gap-2">
+                    <button type="button" wire:click="closeFieldUpload"
+                        class="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
+                        Cancel
+                    </button>
+                    <button type="button" wire:click="uploadFieldData" wire:loading.attr="disabled" wire:target="uploadFieldData"
                         class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
                         Upload
                     </button>

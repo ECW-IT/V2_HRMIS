@@ -63,7 +63,7 @@ class PeriodShiftRulesTest extends TestCase
         ]);
 
         $card = app(TimecardService::class)->compute($e, '2026-12-01');
-        $this->assertSame(6, $card->late_in_minutes);
+        $this->assertSame(5, $card->late_in_minutes);
 
         app(ShiftService::class)->update($shift->fresh(), ['late_from' => '08:01:00']);
 
@@ -72,7 +72,7 @@ class PeriodShiftRulesTest extends TestCase
             ->whereDate('work_date', '2026-12-01')
             ->first();
 
-        $this->assertSame(6, $again->late_in_minutes);
+        $this->assertSame(5, $again->late_in_minutes);
         $this->assertSame('08:01:00', Carbon::parse($shift->fresh()->late_from)->format('H:i:s'));
     }
 

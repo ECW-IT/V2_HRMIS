@@ -3,6 +3,7 @@
 namespace Modules\Organisation\Livewire;
 
 use App\Exceptions\Domain\DomainException;
+use App\Support\UniqueCode;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -10,6 +11,7 @@ use Modules\Organisation\Livewire\Concerns\ShowsOrgEmployees;
 use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Services\EmployeeCategoryService;
 use Modules\Organisation\Support\OrganisationNav;
+use Modules\Payroll\Models\PayGroup;
 
 class EmployeeCategoriesIndex extends Component
 {
@@ -35,6 +37,8 @@ class EmployeeCategoriesIndex extends Component
 
     public bool $eveningLate = true;
 
+    public string $payGroupId = '';
+
     /** @var list<array{name: string, start_time: string, end_time: string, is_paid: bool}> */
     public array $breaks = [];
 
@@ -58,6 +62,7 @@ class EmployeeCategoriesIndex extends Component
         $this->eveningOt = (bool) $category->evening_ot;
         $this->lateDeduction = (bool) $category->late_deduction;
         $this->eveningLate = (bool) $category->evening_late;
+        $this->payGroupId = $category->pay_group_id !== null ? (string) $category->pay_group_id : '';
         $this->breaks = $category->breaks->map(fn ($break) => [
             'name' => $break->name,
             'start_time' => substr((string) $break->start_time, 0, 5),
@@ -78,6 +83,15 @@ class EmployeeCategoriesIndex extends Component
     {
         $this->authorize('org.manage');
 
+        if ($this->editingId === null && trim($this->code) === '') {
+            $this->code = UniqueCode::fromName(
+                $this->name,
+                fn (string $code): bool => EmployeeCategory::query()->where('code', $code)->exists(),
+                20,
+                'CAT',
+            );
+        }
+
         $validated = $this->validate([
             'code' => ['required', 'string', 'max:20', Rule::unique('employee_categories', 'code')->ignore($this->editingId)],
             'name' => ['required', 'string', 'max:150'],
@@ -86,6 +100,7 @@ class EmployeeCategoriesIndex extends Component
             'eveningOt' => ['boolean'],
             'lateDeduction' => ['boolean'],
             'eveningLate' => ['boolean'],
+            'payGroupId' => ['nullable'],
             'breaks' => ['array'],
         ]);
 
@@ -102,6 +117,9 @@ class EmployeeCategoriesIndex extends Component
             'evening_ot' => $validated['eveningOt'],
             'late_deduction' => $validated['lateDeduction'],
             'evening_late' => $validated['eveningLate'],
+            'pay_group_id' => ($validated['payGroupId'] ?? '') !== '' && ($validated['payGroupId'] ?? null) !== null
+                ? (int) $validated['payGroupId']
+                : null,
             'breaks' => $breaks,
         ];
 
@@ -177,6 +195,7 @@ class EmployeeCategoriesIndex extends Component
 
         return view('organisation::livewire.employee-categories-index', [
             'categories' => $rows,
+            'payGroups' => PayGroup::query()->where('is_active', true)->orderBy('name')->get(),
         ])->layout('components.layouts.module', [
             'moduleName' => 'Organisation',
             'title' => 'Employee categories',
@@ -194,6 +213,7 @@ class EmployeeCategoriesIndex extends Component
         $this->eveningOt = false;
         $this->lateDeduction = false;
         $this->eveningLate = true;
+        $this->payGroupId = '';
         $this->breaks = [];
     }
 

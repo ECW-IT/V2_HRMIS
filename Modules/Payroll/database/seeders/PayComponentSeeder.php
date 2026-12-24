@@ -38,6 +38,8 @@ class PayComponentSeeder extends Seeder
             'night_base_hours' => $row['night_base_hours'] ?? null,
             'epf_liable' => (bool) ($row['epf_liable'] ?? false),
             'taxable' => (bool) ($row['taxable'] ?? false),
+            'in_salary_package' => (bool) ($row['in_salary_package'] ?? false),
+            'is_fixed_allowance' => (bool) ($row['is_fixed_allowance'] ?? false),
         ];
 
         $existing = PayComponent::query()->where('code', $code)->first();
@@ -69,6 +71,7 @@ class PayComponentSeeder extends Seeder
                 'sheet' => 1,
                 'epf_liable' => true,
                 'taxable' => true,
+                'in_salary_package' => true,
                 'display_order' => 10,
             ],
             [
@@ -90,6 +93,26 @@ class PayComponentSeeder extends Seeder
                 'epf_liable' => false,
                 'taxable' => true,
                 'display_order' => 30,
+            ],
+            [
+                'code' => 'ABSENCE',
+                'name' => 'Absence deduction',
+                'kind' => ComponentKind::DEDUCTION,
+                'method' => CalcMethod::ABSENCE,
+                'sheet' => 1,
+                'epf_liable' => false,
+                'taxable' => false,
+                'display_order' => 35,
+            ],
+            [
+                'code' => 'HOLIDAY_WORK',
+                'name' => 'Holiday work',
+                'kind' => ComponentKind::EARNING,
+                'method' => CalcMethod::HOLIDAY_WORK,
+                'sheet' => 1,
+                'epf_liable' => true,
+                'taxable' => true,
+                'display_order' => 36,
             ],
             [
                 'code' => 'ATT_ALLOW',

@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use Modules\Attendance\Contracts\DayPayRulesProvider;
 use Modules\Attendance\Contracts\LeaveDayProvider;
 use Modules\Attendance\Enums\AdjustmentType;
 use Modules\Attendance\Enums\AttendanceMode;
@@ -30,6 +31,7 @@ final class TimecardService
         private readonly TimeProfileService $profiles,
         private readonly PayPeriodService $periods,
         private readonly HolidayService $holidays,
+        private readonly DayPayRulesProvider $dayPayRules,
     ) {}
 
     /** @return list<CarbonImmutable> */
@@ -152,6 +154,7 @@ final class TimecardService
                 $resolved['late_deduction'],
                 $punches,
                 $resolved['evening_late'],
+                $this->dayPayRules->forEmployment($employment, $day),
             );
 
             $engine = [
@@ -185,12 +188,24 @@ final class TimecardService
         if ($existing !== null) {
             $oldOt = (int) $existing->ot_morning_minutes + (int) $existing->ot_evening_minutes;
             $newOt = (int) $engine['ot_morning_minutes'] + (int) $engine['ot_evening_minutes'];
+            $oldLate = (int) $existing->late_in_minutes + (int) $existing->early_out_minutes;
+            $newLate = (int) $engine['late_in_minutes'] + (int) $engine['early_out_minutes'];
             $previousApproved = $existing->ot_approved_minutes;
+            $previousLateApproved = $existing->late_approved_minutes;
+            $wasWaived = (bool) $existing->late_waived;
             $existing->fill($engine);
             if ($oldOt !== $newOt) {
                 $existing->ot_approved_minutes = null;
                 $existing->ot_decided_by = null;
                 $existing->ot_decided_at = null;
+            }
+            if ($oldLate !== $newLate) {
+                $existing->late_approved_minutes = null;
+                $existing->late_decided_by = null;
+                $existing->late_decided_at = null;
+            }
+            if ($wasWaived && $oldLate !== $newLate) {
+                $existing->late_waived = false;
             }
             $existing->save();
 
@@ -203,6 +218,34 @@ final class TimecardService
                     'old_value' => $previousApproved,
                     'new_value' => null,
                     'reason' => 'Computed OT changed',
+                    'user_id' => null,
+                    'created_at' => now(),
+                ]);
+            }
+
+            if ($oldLate !== $newLate && $previousLateApproved !== null) {
+                TimecardDecisionLog::query()->create([
+                    'timecard_id' => $existing->id,
+                    'employment_id' => $existing->employment_id,
+                    'work_date' => $day,
+                    'kind' => DecisionLogKind::LATE_CLEARED->value,
+                    'old_value' => $previousLateApproved,
+                    'new_value' => null,
+                    'reason' => 'Computed late changed',
+                    'user_id' => null,
+                    'created_at' => now(),
+                ]);
+            }
+
+            if ($wasWaived && $oldLate !== $newLate) {
+                TimecardDecisionLog::query()->create([
+                    'timecard_id' => $existing->id,
+                    'employment_id' => $existing->employment_id,
+                    'work_date' => $day,
+                    'kind' => DecisionLogKind::LATE_RESTORED->value,
+                    'old_value' => 0,
+                    'new_value' => $newLate,
+                    'reason' => 'Computed late changed',
                     'user_id' => null,
                     'created_at' => now(),
                 ]);

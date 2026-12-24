@@ -67,6 +67,7 @@ final class EmploymentRequestService
             ApprovalActionType::UPDATE,
             array_merge(['operation' => $operation], $data),
             $by,
+            (int) $e->id,
         );
     }
 

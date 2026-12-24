@@ -1,7 +1,6 @@
 <div class="p-4">
     <div class="mb-4">
         <h1 class="text-lg font-semibold text-slate-800">Pay month shifts</h1>
-        <p class="text-sm text-slate-500">Set shift times, late, overtime and breaks from the first of a pay month. The change stays until the next one.</p>
     </div>
 
     @if ($companyId === null)
@@ -22,7 +21,7 @@
                     @endforeach
                 </select>
                 @if ($period)
-                    <p class="mt-1 text-xs text-slate-500">Starts {{ $period->start_date->format('Y-m-d') }} and stays in force until the next change.</p>
+                    <p class="mt-1 text-xs text-slate-500">Starts {{ $period->start_date->format('l, Y-m-d') }} and stays in force until the next change.</p>
                 @endif
             </div>
             <div>
@@ -37,7 +36,6 @@
         @if ($mode === 'departments')
             <div class="mb-4 rounded border bg-white p-3">
                 <h2 class="mb-2 text-sm font-semibold text-slate-800">Departments</h2>
-                <p class="mb-2 text-xs text-slate-500">A department includes the sections under it. Only people assigned there on the 1st are updated.</p>
                 <div class="grid grid-cols-1 gap-2 md:grid-cols-3">
                     @forelse ($departments as $department)
                         <label class="flex items-center gap-2 text-sm" wire:key="dept-{{ $department->id }}">
@@ -191,7 +189,9 @@
                 @error('breaks.*.name') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
             </div>
 
-            <button type="button" wire:click="apply" class="mt-3 rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Apply</button>
+            @if ($canManage)
+                <button type="button" wire:click="apply" class="mt-3 rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Apply</button>
+            @endif
         </div>
     @endif
 </div>

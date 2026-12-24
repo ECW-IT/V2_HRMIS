@@ -33,7 +33,7 @@ final class AccessControlNav
             $items[] = [
                 'icon' => '🔑',
                 'label' => 'Permission',
-                'route' => route('access-control.roles.index'),
+                'route' => route('access-control.permissions.index'),
                 'active' => $active === 'permissions',
             ];
         }

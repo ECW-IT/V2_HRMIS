@@ -3,6 +3,7 @@
 namespace Modules\CoreHr\Services;
 
 use App\Models\User;
+use App\Support\Reports\ReportEmploymentFilter;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Modules\Attendance\Models\PeriodTimeSummary;
@@ -32,9 +33,24 @@ final class EmployeeDetailReportService
         'employee_no',
         'name_with_initials',
         'nic',
-        'status',
         'hire_date',
         'appointment_date',
+    ];
+
+    /** Pay components hidden from employee report column pickers. */
+    private const HIDDEN_PAY_COMPONENT_CODES = [
+        'VIP_JOBS',
+        'SAVINGS',
+        'DEPOSIT',
+        'WELFARE',
+        'MEAL_BLD',
+        'MEAL_LB',
+        'MEAL_L',
+        'BREAKFAST',
+        'LUNCH',
+        'DINNER',
+        'HOSTEL',
+        'MEAL_FINE',
     ];
 
     /**
@@ -45,7 +61,7 @@ final class EmployeeDetailReportService
      *   leave: array<string, string>
      * }
      */
-    public function columnCatalog(User $user): array
+    public function columnCatalog(User $user, string $reportType = ''): array
     {
         $groups = [
             'hrm' => [],
@@ -55,7 +71,7 @@ final class EmployeeDetailReportService
         ];
 
         if ($user->can('employee.view')) {
-            $groups['hrm'] = $this->hrmColumns();
+            $groups['hrm'] = $this->hrmColumns($reportType);
             if ($user->can('employee.bank.view')) {
                 $groups['hrm'] = array_merge($groups['hrm'], $this->bankColumns());
             }
@@ -81,10 +97,10 @@ final class EmployeeDetailReportService
      *
      * @return array<string, string>
      */
-    public function flatCatalog(User $user): array
+    public function flatCatalog(User $user, string $reportType = ''): array
     {
         $flat = [];
-        foreach ($this->columnCatalog($user) as $columns) {
+        foreach ($this->columnCatalog($user, $reportType) as $columns) {
             foreach ($columns as $key => $label) {
                 $flat[$key] = $label;
             }
@@ -105,7 +121,7 @@ final class EmployeeDetailReportService
      */
     public function run(Company $company, array $filters, array $selectedColumns, User $user): array
     {
-        $catalog = $this->flatCatalog($user);
+        $catalog = $this->flatCatalog($user, (string) ($filters['report_type'] ?? ''));
         $keys = array_values(array_filter(
             $selectedColumns,
             fn (string $key): bool => array_key_exists($key, $catalog),
@@ -175,9 +191,9 @@ final class EmployeeDetailReportService
     }
 
     /** @return array<string, string> */
-    private function hrmColumns(): array
+    private function hrmColumns(string $reportType = ''): array
     {
-        return [
+        $columns = [
             'employee_no' => 'Employee no.',
             'full_name' => 'Full name',
             'name_with_initials' => 'Name with initials',
@@ -188,12 +204,10 @@ final class EmployeeDetailReportService
             'gender' => 'Gender',
             'marital_status' => 'Marital status',
             'nationality' => 'Nationality',
-            'title' => 'Title',
             'landline_no' => 'Landline',
             'office_no' => 'Office phone',
             'mobile' => 'Mobile',
             'email' => 'Email',
-            'work_email' => 'Work email',
             'address_permanent' => 'Permanent address',
             'address_current' => 'Current address',
             'emergency_name' => 'Emergency contact',
@@ -202,31 +216,27 @@ final class EmployeeDetailReportService
             'region' => 'Region',
             'province' => 'Province',
             'electorate' => 'Electorate',
-            'polling_division' => 'Polling division',
             'gn_division' => 'GN division',
             'distance_km' => 'Distance (km)',
             'arrive_work_from' => 'Arrive work from',
             'type' => 'Employment type',
-            'status' => 'Status',
             'hire_date' => 'Hire date',
             'appointment_date' => 'Date of appointment',
-            'confirmation_due_date' => 'Confirmation due',
-            'confirmed_on' => 'Confirmed on',
-            'epf_liable' => 'EPF liable',
             'epf_no' => 'EPF no.',
             'employee_category' => 'Employee category',
             'staff_work_category' => 'Staff work category',
             'org_unit' => 'Org unit',
             'designation' => 'Designation',
-            'location' => 'Location',
-            'manager' => 'Manager',
-            'hrmis_active' => 'HRMIS active',
-            'attendance_active' => 'Attendance active',
-            'payroll_active' => 'Payroll active',
             'hostel_available' => 'Hostel',
             'exit_date' => 'Exit date',
             'exit_reason' => 'Exit reason',
         ];
+
+        if ($reportType === 'active') {
+            unset($columns['exit_date'], $columns['exit_reason']);
+        }
+
+        return $columns;
     }
 
     /** @return array<string, string> */
@@ -236,8 +246,6 @@ final class EmployeeDetailReportService
             'bank_name' => 'Bank',
             'bank_branch' => 'Bank branch',
             'account_no' => 'Account no.',
-            'account_name' => 'Account name',
-            'is_cash' => 'Paid in cash',
         ];
     }
 
@@ -280,7 +288,9 @@ final class EmployeeDetailReportService
             'ot_rate' => 'OT rate',
             'attendance_tier_code' => 'Attendance tier',
             'attendance_allowance_amount' => 'Attendance allowance amount',
-            'comp_effective_from' => 'Comp. effective from',
+            'food_breakfast' => 'Breakfast',
+            'food_lunch' => 'Lunch',
+            'food_dinner' => 'Dinner',
         ];
     }
 
@@ -301,6 +311,7 @@ final class EmployeeDetailReportService
                 ->where('is_active', true)
                 ->whereIn('kind', [ComponentKind::EARNING->value, ComponentKind::DEDUCTION->value])
                 ->whereIn('method', $methods)
+                ->whereNotIn('code', self::HIDDEN_PAY_COMPONENT_CODES)
                 ->orderBy('display_order')
                 ->orderBy('code')
                 ->get() as $component
@@ -435,11 +446,26 @@ final class EmployeeDetailReportService
                     'manager.person',
                 ])->orderByDesc('effective_from'),
             ])
+            ->orderBy((string) ($filters['order'] ?? 'employee_no') === 'exit_date' ? 'exit_date' : 'employee_no')
             ->orderBy('employee_no');
 
         $status = (string) ($filters['status'] ?? 'all');
         if ($status !== '' && $status !== 'all') {
             $query->where('status', strtoupper($status));
+        }
+
+        $exitReason = (string) ($filters['exit_reason'] ?? '');
+        if ($exitReason !== '') {
+            $query->where('exit_reason', strtoupper($exitReason));
+        }
+
+        $exitFrom = (string) ($filters['exit_from'] ?? '');
+        $exitTo = (string) ($filters['exit_to'] ?? '');
+        if ($exitFrom !== '') {
+            $query->whereDate('exit_date', '>=', $exitFrom);
+        }
+        if ($exitTo !== '') {
+            $query->whereDate('exit_date', '<=', $exitTo);
         }
 
         $orgUnitId = (int) ($filters['org_unit_id'] ?? 0);
@@ -448,6 +474,17 @@ final class EmployeeDetailReportService
                 $q->effectiveOn($asOf)->where('org_unit_id', $orgUnitId);
             });
         }
+
+        ReportEmploymentFilter::constrainEmployments(
+            $query,
+            (string) ($filters['calling_name'] ?? ''),
+            $filters['department_id'] ?? null,
+            $asOf,
+            $exitFrom !== '' ? $exitFrom : null,
+            $exitTo !== '' ? $exitTo : null,
+            (string) ($filters['employee_no'] ?? ''),
+            $filters['employment_id'] ?? null,
+        );
 
         return $query->get();
     }
@@ -625,12 +662,13 @@ final class EmployeeDetailReportService
         }
 
         $person = $employment->person;
+        $rowAsOf = $employment->exit_date?->toDateString() ?? $asOf;
         $assignment = $employment->assignments
-            ->first(function ($a) use ($asOf): bool {
+            ->first(function ($a) use ($rowAsOf): bool {
                 $from = $a->effective_from?->toDateString() ?? '';
                 $to = $a->effective_to?->toDateString();
 
-                return $from <= $asOf && ($to === null || $to >= $asOf);
+                return $from <= $rowAsOf && ($to === null || $to >= $rowAsOf);
             });
 
         return match ($key) {
@@ -684,6 +722,9 @@ final class EmployeeDetailReportService
             'attendance_active' => $this->boolLabel($employment->attendance_active),
             'payroll_active' => $this->boolLabel($employment->payroll_active),
             'hostel_available' => $this->boolLabel($employment->hostel_available),
+            'food_breakfast' => $this->boolLabel($employment->food_breakfast),
+            'food_lunch' => $this->boolLabel($employment->food_lunch),
+            'food_dinner' => $this->boolLabel($employment->food_dinner),
             'exit_date' => $employment->exit_date?->toDateString(),
             'exit_reason' => $employment->exit_reason?->value,
             'bank_name' => $bank?->bank?->name,

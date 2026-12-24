@@ -6,18 +6,19 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Pay entries</h1>
-            <p class="text-sm text-slate-500">Amounts and quantities entered for one pay period.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <button type="button" wire:click="downloadTemplate" wire:loading.attr="disabled" wire:target="downloadTemplate"
                 class="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
                 Download template
             </button>
-            <button type="button" wire:click="openUpload"
-                class="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-                Upload Excel
-            </button>
-            <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New entry</button>
+            @if ($canManage)
+                <button type="button" wire:click="openUpload"
+                    class="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                    Upload Excel
+                </button>
+                <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New entry</button>
+            @endif
         </div>
     </div>
 
@@ -54,7 +55,7 @@
                         <td class="px-3 py-2">{{ $entry->note ?: '—' }}</td>
                         <td class="px-3 py-2">{{ $entry->status->value }}</td>
                         <td class="px-3 py-2 text-right whitespace-nowrap">
-                            @if ($entry->status === $active)
+                            @if ($canManage && $entry->status === $active)
                                 <div class="inline-flex items-center gap-1.5">
                                     <x-action-icon-button variant="edit" wire:click="openEdit({{ $entry->id }})" />
                                     <x-action-icon-button variant="cancel" wire:click="cancel({{ $entry->id }})" />
@@ -70,10 +71,14 @@
     </div>
 
     @if ($showForm)
-        <div class="mt-4 rounded bg-white p-4 shadow">
-            <h2 class="mb-3 text-sm font-semibold text-gray-800">
-                {{ $editingEntryId ? 'Edit pay entry' : 'New pay entry' }}
-            </h2>
+        <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4" wire:click.self="closeForm">
+            <div class="w-full max-w-2xl rounded bg-white p-4 shadow-lg">
+                <div class="mb-3 flex items-center justify-between">
+                    <h2 class="text-sm font-semibold text-gray-800">
+                        {{ $editingEntryId ? 'Edit pay entry' : 'New pay entry' }}
+                    </h2>
+                    <x-action-icon-button variant="close" wire:click="closeForm" />
+                </div>
             @if ($formError)
                 <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
             @endif
@@ -89,19 +94,35 @@
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Employee</label>
-                    <select wire:model="employmentId" class="w-full rounded border px-3 py-2 text-sm" @disabled($editingEntryId !== null)>
-                        <option value="">Choose an employee</option>
-                        @foreach ($employments as $employment)
-                            <option value="{{ $employment->id }}">{{ $employment->employee_no }}</option>
-                        @endforeach
-                    </select>
+                    @if ($editingEntryId !== null)
+                        @php
+                            $selectedEmployment = $employments->firstWhere('id', (int) $employmentId);
+                        @endphp
+                        <input type="text" value="{{ $selectedEmployment ? $selectedEmployment->employee_no.' — '.($selectedEmployment->person?->displayCallingName() ?? '') : '' }}" readonly
+                            class="w-full rounded border bg-slate-100 px-3 py-2 text-sm text-slate-700">
+                    @else
+                        <x-searchable-select
+                            model="employmentId"
+                            :value="$employmentId"
+                            :options="$employeeOptions"
+                            empty-label="Choose an employee"
+                            aria-label="Employee number or name"
+                            search-placeholder="Search employee number or calling name"
+                            input-class="w-full rounded border px-3 py-2 text-sm"
+                        />
+                    @endif
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Component</label>
-                    <select wire:model="component_code" class="w-full rounded border px-3 py-2 text-sm" @disabled($editingEntryId !== null)>
+                    <select
+                        wire:model.live="component_code"
+                        class="w-full rounded border px-3 py-2 text-sm"
+                        aria-label="Pay component"
+                        @disabled($editingEntryId !== null)
+                    >
                         <option value="">Choose a component</option>
                         @foreach ($components as $component)
-                            <option value="{{ $component->code }}">{{ $component->code }} — {{ $component->name }}</option>
+                            <option value="{{ $component->code }}">{{ $component->name }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -128,6 +149,7 @@
                 <button type="button" wire:click="save" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">
                     {{ $editingEntryId ? 'Update' : 'Save' }}
                 </button>
+            </div>
             </div>
         </div>
     @endif

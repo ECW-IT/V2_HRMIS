@@ -127,15 +127,7 @@ final class ProvisionalEarningsService
         PayPeriod $period,
         ?int $excludeAdvanceGroupId,
     ): ?array {
-        $summary = PeriodTimeSummary::query()
-            ->where('pay_period_id', $period->id)
-            ->where('employment_id', $employment->id)
-            ->orderByDesc('version')
-            ->first();
-
-        if ($summary === null) {
-            $summary = $this->unsavedSummaryFromLive($employment, $period);
-        }
+        $summary = $this->unsavedSummaryFromLive($employment, $period);
 
         try {
             $company = Company::query()->findOrFail($period->company_id);
@@ -225,6 +217,8 @@ final class ProvisionalEarningsService
                 (bool) $c->taxable,
                 (int) $c->display_order,
                 $c->night_base_hours !== null ? (int) $c->night_base_hours : null,
+                (bool) $c->in_salary_package,
+                (bool) $c->is_fixed_allowance,
             );
         }
 

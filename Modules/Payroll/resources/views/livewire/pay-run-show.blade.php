@@ -1,4 +1,28 @@
-<div class="p-4">
+<div class="p-4" x-data="{
+    running: false,
+    seconds: 0,
+    timer: null,
+    start() {
+        this.running = true;
+        this.seconds = 0;
+        if (this.timer) {
+            clearInterval(this.timer);
+        }
+        this.timer = setInterval(() => { this.seconds += 1; }, 1000);
+    },
+    label() {
+        const minutes = Math.floor(this.seconds / 60);
+        const rest = this.seconds % 60;
+        return minutes > 0 ? (minutes + ' min ' + rest + ' sec') : (rest + ' sec');
+    }
+}">
+    <div
+        x-show="running"
+        x-cloak
+        class="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+    >
+        Calculating pay run. Processing time: <span x-text="label()"></span>
+    </div>
     @if ($formError)
         <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             <p>{{ $formError }}</p>
@@ -15,29 +39,79 @@
     @if ($notice)
         <div class="mb-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{{ $notice }}</div>
     @endif
+    @if ($processingLabel)
+        <div class="mb-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{{ $processingLabel }}</div>
+    @endif
+
+    <div class="mb-4 flex flex-wrap items-end gap-3 rounded bg-white p-3 shadow">
+        <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600" for="payRunYear">Year</label>
+            <select id="payRunYear" wire:model.live="year" class="rounded border px-3 py-1.5 text-sm">
+                @foreach ($years as $yearOption)
+                    <option value="{{ $yearOption }}">{{ $yearOption }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600" for="payRunMonth">Month</label>
+            <select id="payRunMonth" wire:model.live="month" class="rounded border px-3 py-1.5 text-sm">
+                @foreach ($months as $monthNumber => $monthName)
+                    <option value="{{ $monthNumber }}">{{ $monthName }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600" for="filterEmployeeNo">Employee no.</label>
+            <input id="filterEmployeeNo" type="text" wire:model.live.debounce.400ms="filterEmployeeNo" placeholder="Employee no."
+                class="w-36 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
+        </div>
+        <div>
+            <label class="mb-1 block text-xs font-medium text-gray-600" for="filterCallingName">Calling name</label>
+            <input id="filterCallingName" type="text" wire:model.live.debounce.400ms="filterCallingName" placeholder="Calling name"
+                class="w-40 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
+        </div>
+    </div>
 
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-            <a href="{{ route('payroll.pay-runs') }}" class="text-sm text-[var(--color-erp-accent)] underline">Pay runs</a>
             <h1 class="text-lg font-semibold text-slate-800">
-                Pay run {{ sprintf('%04d-%02d', $run->payPeriod->year, $run->payPeriod->month) }}
+                @if ($run)
+                    Pay run {{ sprintf('%04d-%02d', $run->payPeriod->year, $run->payPeriod->month) }}
+                @else
+                    Pay run
+                @endif
             </h1>
-            <p class="text-sm text-slate-600">Status {{ $run->status->value }} · {{ $run->employee_count }} employees · {{ $run->error_count }} errors</p>
+            {{-- @if ($run)
+                <p class="text-sm text-slate-600">Status {{ $run->status->value }} · {{ $run->employee_count }} employees · {{ $run->error_count }} errors</p>
+            @endif --}}
         </div>
         <div class="flex flex-wrap gap-2">
-            <a href="{{ route('payroll.pay-runs.summary', $run) }}" class="rounded border px-3 py-1.5 text-sm">Summary</a>
-            @if ($canManage && ($run->status === $draft || $run->status === $calculated))
-                <button type="button" wire:click="calculate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">Calculate</button>
+            @if ($run)
+                <a href="{{ route('payroll.pay-runs.summary', $run) }}" class="rounded border px-3 py-1.5 text-sm">Summary</a>
             @endif
-            @if ($canApprove && $run->status === $calculated)
+            @if ($run && $canManage && ($run->status === $draft || $run->status === $calculated))
+                <button
+                    type="button"
+                    wire:click="calculate"
+                    x-on:click="start()"
+                    wire:loading.attr="disabled"
+                    wire:target="calculate"
+                    class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"
+                >
+                    <span wire:loading.remove wire:target="calculate">Calculate</span>
+                    <span wire:loading wire:target="calculate">Calculating…</span>
+                </button>
+            @endif
+            @if ($run && $canApprove && $run->status === $calculated)
                 <button type="button" wire:click="approve" class="rounded border px-3 py-1.5 text-sm">Approve</button>
             @endif
-            @if ($canLock && $run->status === $approved)
+            @if ($run && $canLock && $run->status === $approved)
                 <button type="button" wire:click="lock" class="rounded border px-3 py-1.5 text-sm">Lock</button>
             @endif
         </div>
     </div>
 
+    {{-- @if ($run)
     <div class="mb-4 grid gap-3 rounded bg-white p-3 shadow sm:grid-cols-3 lg:grid-cols-6">
         <div>
             <div class="text-xs text-slate-500">Sheet 1</div>
@@ -64,8 +138,9 @@
             <div class="font-medium text-slate-800">{{ $run->carried_forward_out }}</div>
         </div>
     </div>
+    @endif --}}
 
-    @if ($canSendBack && $run->status === $approved)
+    @if ($run && $canSendBack && $run->status === $approved)
         <div class="mb-4 flex flex-wrap items-end gap-2 rounded bg-white p-3 shadow">
             <div class="min-w-64 flex-1">
                 <label class="mb-1 block text-xs font-medium text-gray-600">Reason for sending back</label>
@@ -76,7 +151,7 @@
     @endif
 
     <div class="mb-4 overflow-x-auto rounded bg-white shadow">
-        @if ($canExport && $run->employees->isNotEmpty())
+        @if ($run && $canExport && $run->employees->isNotEmpty())
             <div class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
                 <div class="text-sm font-medium text-slate-700">Employees</div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -99,7 +174,7 @@
                 <tr>
                     @if ($canExport)
                         @php
-                            $okCount = $run->employees->where('status', $employeeOk)->count();
+                            $okCount = $run ? $run->employees->where('status', $employeeOk)->count() : 0;
                             $allPayslipsSelected = $okCount > 0 && count($selectedPayslipIds) === $okCount;
                         @endphp
                         <th class="px-3 py-2 w-10">
@@ -121,7 +196,7 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse ($run->employees as $employee)
+                @forelse ($employees as $employee)
                     <tr class="border-t {{ $selectedEmployeeId === $employee->id ? 'bg-slate-50' : '' }}" wire:key="pay-run-employee-{{ $employee->id }}">
                         @if ($canExport)
                             <td class="px-3 py-2">
@@ -153,14 +228,22 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $canExport ? 9 : 8 }}" class="px-3 py-6 text-center text-slate-500">No employees in this pay run.</td>
+                        <td colspan="{{ $canExport ? 9 : 8 }}" class="px-3 py-6 text-center text-slate-500">
+                            @if ($run === null)
+                                No pay run for this month.
+                            @elseif (trim($filterEmployeeNo) !== '' || trim($filterCallingName) !== '')
+                                No employees match this search.
+                            @else
+                                No employees in this pay run.
+                            @endif
+                        </td>
                     </tr>
                 @endforelse
             </tbody>
         </table>
     </div>
 
-    @if ($canOverride && $openForChange)
+    {{-- @if ($run && $canOverride && $openForChange)
         <div class="mb-4 rounded bg-white p-4 shadow">
             <h2 class="mb-3 text-sm font-semibold text-slate-800">Override</h2>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -224,8 +307,9 @@
                 </table>
             @endif
         </div>
-    @endif
+    @endif --}}
 
+    {{-- @if ($run)
     <div class="rounded bg-white p-4 shadow">
         <h2 class="mb-2 text-sm font-semibold text-slate-800">Events</h2>
         @if ($run->events->isEmpty())
@@ -245,6 +329,7 @@
             </ul>
         @endif
     </div>
+    @endif --}}
 
     @if ($selectedEmployee)
         @php

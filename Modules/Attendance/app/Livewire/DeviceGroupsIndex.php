@@ -2,9 +2,11 @@
 
 namespace Modules\Attendance\Livewire;
 
+use App\Support\UniqueCode;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\AccessControl\Support\PageAccess;
 use Modules\Attendance\Models\DeviceGroup;
 use Modules\Attendance\Services\DeviceGroupService;
 use Modules\Attendance\Support\AttendanceNav;
@@ -48,6 +50,15 @@ class DeviceGroupsIndex extends Component
     {
         $this->authorize('attendance.device.manage');
 
+        if ($this->editingId === null && trim($this->code) === '') {
+            $this->code = UniqueCode::fromName(
+                $this->name,
+                fn (string $code): bool => DeviceGroup::query()->where('code', $code)->exists(),
+                20,
+                'DEVGRP',
+            );
+        }
+
         $validated = $this->validate([
             'code' => ['required', 'string', 'max:20', Rule::unique('device_groups', 'code')->ignore($this->editingId)],
             'name' => ['required', 'string', 'max:100'],
@@ -76,10 +87,11 @@ class DeviceGroupsIndex extends Component
 
     public function render(): View
     {
-        $this->authorize('attendance.device.manage');
+        PageAccess::authorizeAny(['attendance.punch.view', 'attendance.device.manage']);
 
         return view('attendance::livewire.device-groups-index', [
-            'groups' => DeviceGroup::query()->orderBy('code')->get(),
+            'groups' => DeviceGroup::query()->orderBy('name')->get(),
+            'canManage' => auth()->user()?->can('attendance.device.manage') ?? false,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Attendance',
             'title' => 'Device groups',

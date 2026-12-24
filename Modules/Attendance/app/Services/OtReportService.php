@@ -2,6 +2,7 @@
 
 namespace Modules\Attendance\Services;
 
+use App\Support\Reports\ReportEmploymentFilter;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Modules\Attendance\Models\Timecard;
@@ -19,12 +20,12 @@ final class OtReportService
     /**
      * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
      */
-    public function run(string $from, string $to, string $orgUnitId = '', ?int $employmentId = null): array
+    public function run(string $from, string $to, string $orgUnitId = '', ?int $employmentId = null, string $callingName = '', string $departmentId = '', string $employeeNo = ''): array
     {
         [$from, $to] = $this->normalizeRange($from, $to);
 
         $unitIds = $this->unitIds($orgUnitId);
-        $employmentIds = $this->employmentIds($from, $to, $unitIds, $employmentId);
+        $employmentIds = $this->employmentIds($from, $to, $unitIds, $employmentId, $callingName, $departmentId, $employeeNo);
         if ($employmentIds === []) {
             return [
                 'title' => $this->title($from, $to),
@@ -129,18 +130,14 @@ final class OtReportService
      * @param  list<int>  $unitIds
      * @return list<int>
      */
-    private function employmentIds(string $from, string $to, array $unitIds, ?int $employmentId): array
+    private function employmentIds(string $from, string $to, array $unitIds, ?int $employmentId, string $callingName = '', string $departmentId = '', string $employeeNo = ''): array
     {
-        if ($employmentId !== null) {
-            return [$employmentId];
-        }
-
-        /** @var Collection<int, Employment> $employments */
-        $employments = Employment::query()
+        $query = Employment::query()
             ->whereDate('hire_date', '<=', $to)
             ->where(function ($query) use ($from) {
                 $query->whereNull('exit_date')->orWhereDate('exit_date', '>=', $from);
             })
+            ->when($employmentId !== null, fn ($query) => $query->whereKey($employmentId))
             ->when($unitIds !== [], function ($query) use ($from, $to, $unitIds) {
                 $query->whereHas('assignments', function ($query) use ($from, $to, $unitIds) {
                     $query->whereDate('effective_from', '<=', $to)
@@ -149,8 +146,12 @@ final class OtReportService
                         })
                         ->whereIn('org_unit_id', $unitIds);
                 });
-            })
-            ->pluck('id');
+            });
+
+        ReportEmploymentFilter::constrainEmployments($query, $callingName, $departmentId, $from, $from, $to, $employeeNo);
+
+        /** @var Collection<int, Employment> $employments */
+        $employments = $query->pluck('id');
 
         return $employments->map(fn ($id) => (int) $id)->all();
     }

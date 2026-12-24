@@ -10,6 +10,7 @@ use Illuminate\View\View;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\AccessControl\Support\PageAccess;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Employment;
 use Modules\Payroll\Enums\AdvanceGroupStatus;
@@ -332,7 +333,7 @@ class AdvanceGroupShow extends Component
 
     public function downloadTemplate(): BinaryFileResponse
     {
-        $this->authorize('advance.manage');
+        PageAccess::authorizeAny(['payroll.view', 'advance.manage']);
 
         return Excel::download(
             new AdvanceGroupTemplateExport($this->group),
@@ -342,7 +343,7 @@ class AdvanceGroupShow extends Component
 
     public function downloadExcel(AdvanceGroupService $groups): BinaryFileResponse
     {
-        $this->authorize('advance.manage');
+        PageAccess::authorizeAny(['payroll.view', 'advance.manage']);
         $lines = $groups->linesWithFixtures($this->group->fresh());
 
         return Excel::download(
@@ -361,7 +362,7 @@ class AdvanceGroupShow extends Component
 
     public function downloadSignature(AdvanceGroupService $groups): BinaryFileResponse
     {
-        $this->authorize('advance.manage');
+        PageAccess::authorizeAny(['payroll.view', 'advance.manage']);
         $lines = $groups->linesWithFixtures($this->group->fresh());
 
         return Excel::download(
@@ -376,7 +377,7 @@ class AdvanceGroupShow extends Component
 
     public function downloadDetailPdf(AdvanceGroupService $groups): StreamedResponse
     {
-        $this->authorize('advance.manage');
+        PageAccess::authorizeAny(['payroll.view', 'advance.manage']);
         $group = $this->group->fresh(['payPeriod']);
         $lines = $groups->linesWithFixtures($group);
         $pdf = Pdf::loadView('payroll::pdf.advance-group-detail', [
@@ -392,7 +393,7 @@ class AdvanceGroupShow extends Component
 
     public function downloadSignaturePdf(AdvanceGroupService $groups): StreamedResponse
     {
-        $this->authorize('advance.manage');
+        PageAccess::authorizeAny(['payroll.view', 'advance.manage']);
         abort_unless(in_array($this->group->status, [
             AdvanceGroupStatus::APPROVED,
             AdvanceGroupStatus::PAID,
@@ -413,7 +414,7 @@ class AdvanceGroupShow extends Component
 
     public function render(AdvanceGroupService $groups): View
     {
-        $this->authorize('advance.manage');
+        PageAccess::authorizeAny(['payroll.view', 'advance.manage']);
         $this->group->load(['payPeriod', 'advances.employment.person']);
 
         $employments = $this->availableEmployments();
@@ -454,14 +455,14 @@ class AdvanceGroupShow extends Component
             'allAdvancesSelected' => $allAdvancesSelected,
             'employments' => $employments,
             'allEmploymentsSelected' => $allEmploymentsSelected,
-            'canPay' => auth()->user()?->can('advance.pay') ?? false,
+            'canPay' => (auth()->user()?->can('advance.pay') ?? false),
             'isOpen' => $isOpen,
-            'canEditEmployees' => $isOpen,
+            'canEditEmployees' => $isOpen && (auth()->user()?->can('advance.manage') ?? false),
             'approvalPending' => $approvalPending,
             'isReview' => $isReview,
-            'canRequestApproval' => $isOpen && $hasEmployees,
-            'canSubmitForApproval' => $isReview,
-            'canCancelAndRestart' => in_array($status, [
+            'canRequestApproval' => $isOpen && $hasEmployees && (auth()->user()?->can('advance.manage') ?? false),
+            'canSubmitForApproval' => $isReview && (auth()->user()?->can('advance.manage') ?? false),
+            'canCancelAndRestart' => (auth()->user()?->can('advance.manage') ?? false) && in_array($status, [
                 AdvanceGroupStatus::OPEN,
                 AdvanceGroupStatus::PENDING_APPROVAL,
                 AdvanceGroupStatus::REVIEW,

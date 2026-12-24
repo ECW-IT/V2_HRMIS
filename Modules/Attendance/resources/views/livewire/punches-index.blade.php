@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Punches</h1>
-            <p class="text-sm text-slate-500">Fingerprint punches stored from the terminals.</p>
         </div>
         @if ($canAdjust)
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
@@ -60,7 +59,7 @@
                         <td class="px-3 py-2">{{ $punch->employment?->employee_no }}</td>
                         <td class="px-3 py-2">{{ $punch->employment?->person?->displayCallingName() }}</td>
                         <td class="px-3 py-2 font-medium">{{ $punch->device_user_id }}</td>
-                        <td class="px-3 py-2">{{ $punch->punched_at->format('Y-m-d') }}</td>
+                        <td class="px-3 py-2">{{ $punch->punched_at->timezone(config('app.timezone'))->format('l, Y-m-d') }}</td>
                         <td class="px-3 py-2">{{ $punch->punched_at->format('H:i:s') }}</td>
                         <td class="px-3 py-2">{{ $punch->device?->name }}</td>
                         <td class="px-3 py-2">{{ $punch->resolution === \Modules\Attendance\Enums\PunchResolution::RESOLVED ? 'Resolved' : 'Unresolved' }}</td>

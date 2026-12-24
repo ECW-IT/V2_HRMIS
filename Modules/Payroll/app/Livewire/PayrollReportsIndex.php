@@ -3,13 +3,14 @@
 namespace Modules\Payroll\Livewire;
 
 use App\Support\Company\CompanyContext;
+use App\Support\Reports\ReportEmploymentFilter;
 use App\Support\Reports\ReportsNav;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
-use Modules\CoreHr\Models\Employment;
+use Modules\CoreHr\Support\OrgUnitOptions;
 use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Enums\PayRunEmployeeStatus;
 use Modules\Payroll\Enums\PayRunStatus;
@@ -54,6 +55,10 @@ class PayrollReportsIndex extends Component
     public string $monthTo = '';
 
     public string|int|null $employmentId = null;
+
+    public string $callingName = '';
+
+    public string|int|null $departmentId = null;
 
     public ?string $error = null;
 
@@ -132,7 +137,7 @@ class PayrollReportsIndex extends Component
             return;
         }
 
-        $this->selectedPayslipIds = $access->okEmployees($run)
+        $this->selectedPayslipIds = $access->okEmployees($run, null, trim($this->callingName), $this->departmentIdInt(), '', $this->employmentIdInt())
             ->pluck('id')
             ->map(fn ($id) => (string) $id)
             ->values()
@@ -183,8 +188,8 @@ class PayrollReportsIndex extends Component
             $this->rows = $built['rows'];
             $this->employeeDetails = $built['employee_details'] ?? null;
         } catch (ReportNotAvailable|AuthorizationException|\InvalidArgumentException $e) {
-            $this->error = $e->getMessage();
             $this->clearResult();
+            $this->error = $e->getMessage();
         }
     }
 
@@ -221,14 +226,14 @@ class PayrollReportsIndex extends Component
 
             return match ($this->reportType) {
                 'summary' => Excel::download(
-                    new PayRunSummaryExport($summary->build($run)),
+                    new PayRunSummaryExport($summary->build($run, trim($this->callingName), $this->departmentIdInt(), '', $this->employmentIdInt())),
                     "payroll-summary-{$ym}.xlsx",
                 ),
                 'epf_etf' => Excel::download(
-                    new EpfExport($epf->build($run)),
+                    new EpfExport($epf->build($run, trim($this->callingName), $this->departmentIdInt(), '', $this->employmentIdInt())),
                     "epf-report-{$ym}.xlsx",
                 ),
-                'salary_cash_bank' => $this->downloadSalaryCashBank($bankList->build($run), $ym),
+                'salary_cash_bank' => $this->downloadSalaryCashBank($bankList->build($run, trim($this->callingName), $this->departmentIdInt(), '', $this->employmentIdInt()), $ym),
                 'reconciliation', 'allowance', 'deduction', 'ot' => $this->downloadSimple(
                     $this->build($summary, $paysheet, $epf, $etf, $bankList, $access),
                     $ym,
@@ -252,7 +257,7 @@ class PayrollReportsIndex extends Component
             $period = $run->payPeriod;
             $ym = sprintf('%04d-%02d', (int) $period->year, (int) $period->month);
 
-            return Excel::download(new EtfExport($etf->build($run)), "etf-report-{$ym}.xlsx");
+            return Excel::download(new EtfExport($etf->build($run, trim($this->callingName), $this->departmentIdInt(), '', $this->employmentIdInt())), "etf-report-{$ym}.xlsx");
         } catch (ReportNotAvailable|AuthorizationException|\InvalidArgumentException $e) {
             $this->error = $e->getMessage();
 
@@ -282,24 +287,15 @@ class PayrollReportsIndex extends Component
         if ($this->reportType === 'payslips' && $this->payRunId !== '') {
             $run = PayRun::query()->find((int) $this->payRunId);
             if ($run !== null) {
-                $payslipEmployees = app(ReportAccess::class)->okEmployees($run);
+                $payslipEmployees = app(ReportAccess::class)->okEmployees(
+                    $run,
+                    null,
+                    trim($this->callingName),
+                    $this->departmentIdInt(),
+                    '',
+                    $this->employmentIdInt(),
+                );
             }
-        }
-
-        $employees = collect();
-        if ($this->reportType === 'employee_payroll') {
-            $companyId = CompanyContext::id();
-            $employees = $companyId === null
-                ? collect()
-                : Employment::query()
-                    ->where('company_id', $companyId)
-                    ->with('person')
-                    ->orderBy('employee_no')
-                    ->get()
-                    ->map(fn (Employment $e) => [
-                        'id' => $e->id,
-                        'label' => $e->employee_no.' — '.$e->person->name_with_initials,
-                    ]);
         }
 
         return view('payroll::livewire.payroll-reports-index', [
@@ -307,7 +303,8 @@ class PayrollReportsIndex extends Component
             'payRuns' => $this->payRuns(),
             'components' => $components,
             'payslipEmployees' => $payslipEmployees,
-            'employees' => $employees,
+            'employeeOptions' => ReportEmploymentFilter::employeeOptions(CompanyContext::id()),
+            'departments' => CompanyContext::id() === null ? [] : OrgUnitOptions::departments(CompanyContext::id()),
             'canExport' => auth()->user()?->can('payroll.export') ?? false,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Reports',
@@ -342,24 +339,16 @@ class PayrollReportsIndex extends Component
         $title = "{$label} — {$ym}";
 
         return match ($this->reportType) {
-            'summary' => $this->previewFromSummary($summary->build($run), $title),
-            'epf_etf' => $this->previewFromEpf($epf->build($run), $title),
-            'salary_cash_bank' => $this->previewSalaryCashBank($bankList->build($run), $title),
+            'summary' => $this->previewFromSummary($summary->build($run, trim($this->callingName), $this->departmentIdInt(), '', $this->employmentIdInt()), $title),
+            'epf_etf' => $this->previewFromEpf($epf->build($run, trim($this->callingName), $this->departmentIdInt(), '', $this->employmentIdInt()), $title),
+            'salary_cash_bank' => $this->previewSalaryCashBank($bankList->build($run, trim($this->callingName), $this->departmentIdInt(), '', $this->employmentIdInt()), $title),
             'reconciliation' => [
                 'title' => $title,
                 'headings' => ['Emp no', 'Name', 'Gross', 'Deductions', 'Net'],
                 'rows' => $this->reconciliationRows($run, $access),
             ],
-            'allowance' => [
-                'title' => $title,
-                'headings' => ['Emp no', 'Name', 'Code', 'Amount'],
-                'rows' => $this->componentRows($run, $access, ComponentKind::EARNING),
-            ],
-            'deduction' => [
-                'title' => $title,
-                'headings' => ['Emp no', 'Name', 'Code', 'Amount'],
-                'rows' => $this->componentRows($run, $access, ComponentKind::DEDUCTION),
-            ],
+            'allowance' => $this->componentReport($run, $access, ComponentKind::EARNING, $title, 'Allowance type'),
+            'deduction' => $this->componentReport($run, $access, ComponentKind::DEDUCTION, $title, 'Deduction type'),
             'ot' => [
                 'title' => $title,
                 'headings' => ['Emp no', 'Name', 'OT hours', 'OT amount'],
@@ -383,9 +372,6 @@ class PayrollReportsIndex extends Component
         }
 
         $user = auth()->user();
-        $employmentId = $this->employmentId !== null && $this->employmentId !== ''
-            ? (int) $this->employmentId
-            : null;
 
         $query = PayRunEmployee::query()
             ->with(['payRun.payPeriod', 'designation', 'orgUnit', 'lines', 'employment'])
@@ -407,9 +393,13 @@ class PayrollReportsIndex extends Component
             })
             ->orderBy('employee_no');
 
-        if ($employmentId !== null) {
-            $query->where('employment_id', $employmentId);
-        }
+        ReportEmploymentFilter::constrainPayRunEmployees(
+            $query,
+            trim($this->callingName),
+            $this->departmentIdInt(),
+            '',
+            $this->employmentIdInt(),
+        );
 
         $employees = $query->get()->sortBy(function (PayRunEmployee $row) {
             $period = $row->payRun?->payPeriod;
@@ -459,7 +449,7 @@ class PayrollReportsIndex extends Component
 
         $title = 'Employee Payroll — '.$this->monthFrom.' to '.$this->monthTo;
         $details = null;
-        if ($employmentId !== null) {
+        if ($this->employmentIdInt() !== null) {
             $latest = $employees->last();
             if ($latest !== null) {
                 $employment = $latest->employment;
@@ -586,14 +576,29 @@ class PayrollReportsIndex extends Component
             ->get();
     }
 
+    private function departmentIdInt(): ?int
+    {
+        if ($this->departmentId === null || $this->departmentId === '') {
+            return null;
+        }
+
+        return (int) $this->departmentId;
+    }
+
+    private function employmentIdInt(): ?int
+    {
+        if ($this->employmentId === null || $this->employmentId === '') {
+            return null;
+        }
+
+        return (int) $this->employmentId;
+    }
+
     private function resetReportFilters(): void
     {
         $this->componentCode = '';
         $this->selectedPayslipIds = [];
-        if ($this->reportType !== 'employee_payroll') {
-            $this->employmentId = null;
-            $this->employeeDetails = null;
-        }
+        $this->employeeDetails = null;
         $this->clearResult();
     }
 
@@ -706,7 +711,7 @@ class PayrollReportsIndex extends Component
     private function reconciliationRows(PayRun $run, ReportAccess $access): array
     {
         $rows = [];
-        foreach ($access->okEmployees($run) as $employee) {
+        foreach ($access->okEmployees($run, null, trim($this->callingName), $this->departmentIdInt(), '', $this->employmentIdInt()) as $employee) {
             $gross = $access->money((string) $employee->gross_sheet1);
             $net = $access->money((string) $employee->net_pay);
             $deductions = $access->money(bcsub($gross, $net, 2));
@@ -722,17 +727,33 @@ class PayrollReportsIndex extends Component
         return $rows;
     }
 
-    /** @return list<list<mixed>> */
-    private function componentRows(PayRun $run, ReportAccess $access, ComponentKind $kind): array
-    {
-        if ($this->componentCode === '') {
-            throw new \InvalidArgumentException('Select a component type.');
-        }
+    /**
+     * @return array{title: string, headings: list<string>, rows: list<list<mixed>>}
+     */
+    private function componentReport(
+        PayRun $run,
+        ReportAccess $access,
+        ComponentKind $kind,
+        string $title,
+        string $typeHeading,
+    ): array {
+        $typeName = $this->selectedComponentName($kind);
 
+        return [
+            'title' => "{$title} — {$typeName}",
+            'headings' => ['Emp no', 'Name', $typeHeading, 'Amount'],
+            'rows' => $this->componentRows($run, $access, $kind, $typeName),
+        ];
+    }
+
+    /** @return list<list<mixed>> */
+    private function componentRows(PayRun $run, ReportAccess $access, ComponentKind $kind, string $typeName): array
+    {
+        $code = $this->componentCodeValue();
         $rows = [];
-        foreach ($access->okEmployees($run) as $employee) {
+        foreach ($access->okEmployees($run, null, trim($this->callingName), $this->departmentIdInt(), '', $this->employmentIdInt()) as $employee) {
             $line = $employee->lines->first(
-                fn ($l) => $l->code === $this->componentCode && $l->kind === $kind
+                fn ($l) => $l->code === $code && $l->kind === $kind
             );
             if ($line === null || bccomp((string) $line->amount, '0.00', 2) === 0) {
                 continue;
@@ -740,7 +761,7 @@ class PayrollReportsIndex extends Component
             $rows[] = [
                 $employee->employee_no,
                 $employee->name,
-                $this->componentCode,
+                $typeName,
                 $access->money((string) $line->amount),
             ];
         }
@@ -748,11 +769,39 @@ class PayrollReportsIndex extends Component
         return $rows;
     }
 
+    private function selectedComponentName(ComponentKind $kind): string
+    {
+        $code = $this->componentCodeValue();
+        if ($code === '') {
+            throw new \InvalidArgumentException(
+                $kind === ComponentKind::EARNING ? 'Select an allowance type.' : 'Select a deduction type.',
+            );
+        }
+
+        $component = PayComponent::query()
+            ->where('code', $code)
+            ->where('kind', $kind)
+            ->first();
+
+        if ($component === null) {
+            throw new \InvalidArgumentException(
+                $kind === ComponentKind::EARNING ? 'Select an allowance type.' : 'Select a deduction type.',
+            );
+        }
+
+        return $component->name !== '' ? $component->name : $component->code;
+    }
+
+    private function componentCodeValue(): string
+    {
+        return trim((string) $this->componentCode);
+    }
+
     /** @return list<list<mixed>> */
     private function otRows(PayRun $run, ReportAccess $access): array
     {
         $rows = [];
-        foreach ($access->okEmployees($run) as $employee) {
+        foreach ($access->okEmployees($run, null, trim($this->callingName), $this->departmentIdInt(), '', $this->employmentIdInt()) as $employee) {
             $hours = number_format(((int) $employee->ot_minutes) / 60, 2, '.', '');
             $amount = $access->lineAmount($employee, 'OT');
             if (bccomp($hours, '0.00', 2) === 0 && bccomp($amount, '0.00', 2) === 0) {

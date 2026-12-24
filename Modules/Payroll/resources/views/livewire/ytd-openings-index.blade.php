@@ -2,9 +2,10 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Year-to-date openings</h1>
-            <p class="text-sm text-slate-500">Figures already earned in the tax year before this system takes over. The tax year starts on 1 April.</p>
         </div>
-        <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New opening</button>
+        @if ($canManage)
+            <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New opening</button>
+        @endif
     </div>
 
     <div class="overflow-hidden rounded bg-white shadow">

@@ -48,6 +48,14 @@
         'inline-flex h-6 w-7 items-center justify-center rounded-md border bg-white/70 shadow-md backdrop-blur-sm hover:bg-white/90',
         $colorClass,
     ];
+
+    $confirmVariants = ['delete', 'deactivate'];
+    $existingConfirm = $attributes->get('wire:confirm');
+    $needsConfirm = in_array($variant, $confirmVariants, true) || $attributes->has('wire:confirm');
+    $confirmMessage = (is_string($existingConfirm) && trim($existingConfirm) !== '')
+        ? $existingConfirm
+        : 'Are you sure?';
+    $buttonAttributes = $attributes->except(['wire:confirm'])->class($classes);
 @endphp
 
 @if ($href)
@@ -55,14 +63,30 @@
         href="{{ $href }}"
         title="{{ $label }}"
         aria-label="{{ $label }}"
-        {{ $attributes->class($classes) }}
+        @if ($needsConfirm)
+            x-data
+            x-on:click.prevent="
+                window.showAppConfirm(@js($confirmMessage)).then((yes) => {
+                    if (yes) { window.location.href = @js($href); }
+                })
+            "
+        @endif
+        {{ $buttonAttributes }}
     >
 @else
     <button
         type="button"
         title="{{ $label }}"
         aria-label="{{ $label }}"
-        {{ $attributes->class($classes) }}
+        @if ($needsConfirm)
+            x-data
+            x-init="
+                $el.__livewire_confirm = (ok, cancel) => {
+                    window.showAppConfirm(@js($confirmMessage)).then((yes) => yes ? ok() : cancel());
+                };
+            "
+        @endif
+        {{ $buttonAttributes }}
     >
 @endif
     @switch($variant)

@@ -5,12 +5,16 @@ namespace Modules\Payroll\Services;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Modules\Attendance\Enums\AdjustmentStatus;
+use Modules\Attendance\Models\AttendanceAdjustment;
 use Modules\Attendance\Models\PeriodTimeSummary;
+use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Services\PeriodCloseService;
 use Modules\Attendance\Services\SummaryService;
 use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Models\Employment;
+use Modules\Leave\Models\LeaveRequest;
 use Modules\Organisation\Models\Company;
 use Modules\Payroll\Calculator\ComponentSpec;
 use Modules\Payroll\Calculator\PayCalculator;
@@ -74,7 +78,7 @@ final class PayRunService
         $this->assertStatus($run, [PayRunStatus::DRAFT, PayRunStatus::CALCULATED]);
 
         $period = $run->payPeriod;
-        $this->ensureOpenPeriodSummaries($period);
+        $this->refreshPeriodSummaries($period);
         $period = $period->fresh() ?? $period;
 
         $checks = $this->checker->run($period);
@@ -96,7 +100,7 @@ final class PayRunService
     public function performCalculation(PayRun $run, User $by, bool $alreadySnapshotted = false): PayRun
     {
         if (! $alreadySnapshotted) {
-            $this->ensureOpenPeriodSummaries($run->payPeriod);
+            $this->refreshPeriodSummaries($run->payPeriod);
         }
 
         return DB::transaction(function () use ($run, $by) {
@@ -169,8 +173,10 @@ final class PayRunService
         $this->authorize($by, 'payrun.manage', (int) $run->company_id);
         $this->assertStatus($run, [PayRunStatus::CALCULATED, PayRunStatus::DRAFT]);
 
+        $this->refreshPeriodSummaries($run->payPeriod);
+
         return DB::transaction(function () use ($run, $employmentId) {
-            $period = $run->payPeriod;
+            $period = $run->payPeriod()->first() ?? $run->payPeriod;
             $company = Company::query()->findOrFail($run->company_id);
             $rules = $this->payRules->rulesFor($company, $period->end_date);
             $components = $this->componentSpecs();
@@ -210,7 +216,8 @@ final class PayRunService
         }
 
         $latest = (int) ($this->summaries->final($run->payPeriod)->max('version') ?? 0);
-        if ((int) $run->time_summary_version !== $latest) {
+        if ((int) $run->time_summary_version !== $latest
+            || ($latest > 0 && $this->timeDataChangedSinceSnapshot($run->payPeriod, (int) $run->time_summary_version))) {
             throw new InvalidPayRunAction('The time data changed. Recalculate.');
         }
 
@@ -262,11 +269,17 @@ final class PayRunService
 
             foreach ($run->employees as $emp) {
                 foreach ($emp->lines as $line) {
-                    if ($line->code === 'ADVANCE' && $line->source_type === 'salary_advance' && $line->source_id) {
-                        SalaryAdvance::query()->where('id', $line->source_id)->update([
-                            'status' => AdvanceStatus::RECOVERED,
-                            'recovered_pay_run_id' => $run->id,
-                        ]);
+                    if ($line->code === 'ADVANCE' && $line->source_type === 'salary_advance') {
+                        SalaryAdvance::query()
+                            ->where('employment_id', $emp->employment_id)
+                            ->whereNull('recovered_pay_run_id')
+                            ->whereIn('status', [AdvanceStatus::APPROVED, AdvanceStatus::PAID])
+                            ->update([
+                                'status' => AdvanceStatus::PAID,
+                                'paid_on' => $run->payPeriod->end_date->toDateString(),
+                                'paid_by' => $by->id,
+                                'recovered_pay_run_id' => $run->id,
+                            ]);
                     }
 
                     if ($line->code === 'LOAN' && $line->source_type === 'loan_instalment' && $line->source_id) {
@@ -465,6 +478,8 @@ final class PayRunService
                 (bool) $c->taxable,
                 (int) $c->display_order,
                 $c->night_base_hours !== null ? (int) $c->night_base_hours : null,
+                (bool) $c->in_salary_package,
+                (bool) $c->is_fixed_allowance,
             );
         }
 
@@ -515,13 +530,80 @@ final class PayRunService
         return number_format((float) $value, 2, '.', '');
     }
 
-    /** Fresh live time summaries for an open period so pay can run without Period Close. */
-    private function ensureOpenPeriodSummaries(PayPeriod $period): void
+    /** Fresh live time summaries so pay can run without Period Close. */
+    private function refreshPeriodSummaries(PayPeriod $period): void
     {
-        if ($period->status !== PeriodStatus::OPEN) {
-            return;
+        if ($period->status === PeriodStatus::OPEN || $this->summariesNeedRefresh($period)) {
+            app(PeriodCloseService::class)->snapshotSummaries($period);
+        }
+    }
+
+    private function summariesNeedRefresh(PayPeriod $period): bool
+    {
+        $snapshotAt = PeriodTimeSummary::query()
+            ->where('pay_period_id', $period->id)
+            ->max('created_at');
+
+        if ($snapshotAt === null) {
+            return true;
         }
 
-        app(PeriodCloseService::class)->snapshotSummaries($period);
+        return $this->timeDataChangedAfter($period, (string) $snapshotAt);
+    }
+
+    private function timeDataChangedSinceSnapshot(PayPeriod $period, int $version): bool
+    {
+        if ($version < 1) {
+            return false;
+        }
+
+        $snapshotAt = PeriodTimeSummary::query()
+            ->where('pay_period_id', $period->id)
+            ->where('version', $version)
+            ->max('created_at');
+
+        if ($snapshotAt === null) {
+            return true;
+        }
+
+        return $this->timeDataChangedAfter($period, (string) $snapshotAt);
+    }
+
+    private function timeDataChangedAfter(PayPeriod $period, string $snapshotAt): bool
+    {
+        $start = $period->start_date->toDateString();
+        $end = $period->end_date->toDateString();
+
+        $cardChanged = Timecard::query()
+            ->where('pay_period_id', $period->id)
+            ->where(function ($query) use ($snapshotAt) {
+                $query->where('computed_at', '>', $snapshotAt)
+                    ->orWhere('updated_at', '>', $snapshotAt)
+                    ->orWhere('ot_decided_at', '>', $snapshotAt);
+            })
+            ->exists();
+
+        if ($cardChanged) {
+            return true;
+        }
+
+        $adjustmentChanged = AttendanceAdjustment::query()
+            ->where('company_id', $period->company_id)
+            ->where('status', AdjustmentStatus::APPROVED)
+            ->whereDate('work_date', '>=', $start)
+            ->whereDate('work_date', '<=', $end)
+            ->where('decided_at', '>', $snapshotAt)
+            ->exists();
+
+        if ($adjustmentChanged) {
+            return true;
+        }
+
+        return LeaveRequest::query()
+            ->where('company_id', $period->company_id)
+            ->whereDate('date', '>=', $start)
+            ->whereDate('date', '<=', $end)
+            ->where('updated_at', '>', $snapshotAt)
+            ->exists();
     }
 }

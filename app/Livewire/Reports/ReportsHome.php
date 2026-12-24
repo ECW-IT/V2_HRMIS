@@ -23,24 +23,24 @@ class ReportsHome extends Component
 
         if ($user?->can('timecard.view')) {
             $cards[] = [
+                'icon' => '⏱️',
                 'title' => 'Attendance reports',
-                'description' => 'Present, absent, invalid, OT, individual summary, and corrections.',
                 'route' => route('reports.attendance'),
             ];
         }
 
         if ($user?->can('employee.view')) {
             $cards[] = [
+                'icon' => '👥',
                 'title' => 'Employee reports',
-                'description' => 'Company-scoped employee and leave reports.',
                 'route' => route('reports.employees'),
             ];
         }
 
         if ($user?->can('payroll.view')) {
             $cards[] = [
+                'icon' => '💰',
                 'title' => 'Payroll reports',
-                'description' => 'Summary, reconciliation, employee payroll, allowances, deductions, OT, EPF/ETF, salary cash/bank, and payslips.',
                 'route' => route('reports.payroll'),
             ];
         }

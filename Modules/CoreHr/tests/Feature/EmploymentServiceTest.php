@@ -14,7 +14,7 @@ use Modules\CoreHr\Exceptions\InvalidEmploymentData;
 use Modules\CoreHr\Exceptions\OutsideEmploymentPeriod;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\EmploymentService;
-use Modules\Organisation\Exceptions\OrgUnitInUse;
+use Modules\Organisation\Exceptions\CannotDeactivate;
 use Modules\Organisation\Models\Designation;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Services\EmployeeCategoryService;
@@ -257,7 +257,7 @@ class EmploymentServiceTest extends TestCase
     public function test_org_unit_with_current_assignments_cannot_be_deactivated(): void
     {
         $e = $this->hired();
-        $this->expectException(OrgUnitInUse::class);
+        $this->expectException(CannotDeactivate::class);
         app(OrgUnitService::class)->deactivate(OrgUnit::find($e->currentAssignment()->org_unit_id));
     }
 

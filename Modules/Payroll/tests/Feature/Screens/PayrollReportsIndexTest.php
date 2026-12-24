@@ -30,7 +30,10 @@ class PayrollReportsIndexTest extends TestCase
             ->assertSee('OT Payment Report')
             ->assertSee('EPF / ETF Reports')
             ->assertSee('Salary Report (Cash | Bank)')
-            ->assertSee('Pay slips');
+            ->assertSee('Pay slips')
+            ->assertSeeHtml('md:grid-cols-4')
+            ->assertDontSeeHtml('md:grid-cols-2')
+            ->assertDontSeeHtml('md:col-span-2');
     }
 
     public function test_payroll_summary_runs_from_pay_run_details(): void
@@ -97,5 +100,122 @@ class PayrollReportsIndexTest extends TestCase
         $component
             ->call('clearPayslipSelection')
             ->assertSet('selectedPayslipIds', []);
+    }
+
+    public function test_reports_filter_by_calling_name_and_department(): void
+    {
+        $this->seedReportContext();
+        $this->buildLockedRun();
+        $this->employeeA->person->update(['calling_name' => 'Alpha']);
+        $this->employeeB->person->update(['calling_name' => 'Bravo']);
+        $this->employeeC->person->update(['calling_name' => 'Charlie']);
+        $this->actingAs($this->viewer);
+        CompanyContext::set($this->company->id);
+
+        $deptA = (int) $this->employeeA->fresh()->currentAssignment()?->org_unit_id;
+
+        $screen = Livewire::test(PayrollReportsIndex::class)
+            ->assertSee('Calling name')
+            ->assertSee('Department')
+            ->assertSee('Emp name')
+            ->assertSeeHtml('<select id="departmentId"')
+            ->assertDontSeeHtml('id="employeeNo"')
+            ->assertSeeHtml('role="combobox"')
+            ->set('payRunId', (string) $this->run->id)
+            ->set('reportType', 'reconciliation')
+            ->set('callingName', 'Alp')
+            ->call('runReport')
+            ->assertSet('error', null);
+        $this->assertReportRowsContain($screen->get('rows'), $this->employeeA->employee_no);
+        $this->assertReportRowsDoNotContain($screen->get('rows'), $this->employeeB->employee_no);
+        $screen->set('callingName', '')
+            ->set('departmentId', $deptA)
+            ->call('runReport')
+            ->assertSeeHtml('overflow-auto')
+            ->assertSeeHtml('max-h-[70vh]');
+        $this->assertReportRowsContain($screen->get('rows'), $this->employeeA->employee_no);
+        $this->assertReportRowsDoNotContain($screen->get('rows'), $this->employeeB->employee_no);
+    }
+
+    public function test_allowance_report_requires_allowance_type_before_display(): void
+    {
+        $this->seedReportContext();
+        $this->buildLockedRun();
+        $this->actingAs($this->viewer);
+        CompanyContext::set($this->company->id);
+
+        Livewire::test(PayrollReportsIndex::class)
+            ->set('payRunId', (string) $this->run->id)
+            ->set('reportType', 'allowance')
+            ->assertSee('Allowance type')
+            ->assertSeeHtml('<span class="text-red-500">*</span>')
+            ->assertDontSee('Allowance type (required)')
+            ->assertSee('Performance allowance')
+            ->call('runReport')
+            ->assertSet('error', 'Select an allowance type.')
+            ->assertSet('reportTitle', '')
+            ->assertSee('Select an allowance type.');
+    }
+
+    public function test_allowance_report_displays_selected_allowance_type(): void
+    {
+        $this->seedReportContext();
+        $this->buildLockedRun();
+        $this->actingAs($this->viewer);
+        CompanyContext::set($this->company->id);
+
+        $screen = Livewire::test(PayrollReportsIndex::class)
+            ->set('payRunId', (string) $this->run->id)
+            ->set('reportType', 'allowance')
+            ->set('componentCode', 'PERF')
+            ->call('runReport')
+            ->assertSet('error', null)
+            ->assertSee('Performance allowance');
+
+        $this->assertContains('Allowance type', $screen->get('headings'));
+        $this->assertStringContainsString('Performance allowance', (string) $screen->get('reportTitle'));
+        $this->assertReportRowsContain($screen->get('rows'), $this->employeeA->employee_no);
+        $this->assertReportRowsContain($screen->get('rows'), 'Performance allowance');
+        $this->assertReportRowsDoNotContain($screen->get('rows'), $this->employeeB->employee_no);
+    }
+
+    public function test_reports_filter_by_emp_name(): void
+    {
+        $this->seedReportContext();
+        $this->buildLockedRun();
+        $this->actingAs($this->viewer);
+        CompanyContext::set($this->company->id);
+
+        $screen = Livewire::test(PayrollReportsIndex::class)
+            ->assertSee('Emp name')
+            ->assertDontSeeHtml('id="employeeNo"')
+            ->assertSeeHtml('role="combobox"')
+            ->assertSeeHtml('Search employee no or name')
+            ->assertSeeHtml('<select id="departmentId"')
+            ->set('payRunId', (string) $this->run->id)
+            ->set('reportType', 'reconciliation')
+            ->set('employmentId', $this->employeeA->id)
+            ->call('runReport')
+            ->assertSet('error', null);
+        $this->assertReportRowsContain($screen->get('rows'), $this->employeeA->employee_no);
+        $this->assertReportRowsDoNotContain($screen->get('rows'), $this->employeeB->employee_no);
+    }
+
+    /** @param  list<list<mixed>>  $rows */
+    private function assertReportRowsContain(array $rows, string $value): void
+    {
+        $this->assertTrue(
+            collect($rows)->flatten()->contains(fn ($cell) => (string) $cell === $value),
+            'Expected report rows to contain '.$value,
+        );
+    }
+
+    /** @param  list<list<mixed>>  $rows */
+    private function assertReportRowsDoNotContain(array $rows, string $value): void
+    {
+        $this->assertFalse(
+            collect($rows)->flatten()->contains(fn ($cell) => (string) $cell === $value),
+            'Expected report rows not to contain '.$value,
+        );
     }
 }

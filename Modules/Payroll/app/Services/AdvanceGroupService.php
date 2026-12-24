@@ -512,6 +512,7 @@ final class AdvanceGroupService
                             'status' => ApprovalStatus::CANCELLED,
                             'decided_at' => now(),
                         ]);
+                        $this->approvals->syncGroupFromCanonical($request->fresh());
                     }
                 }
             }

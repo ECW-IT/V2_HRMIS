@@ -12,9 +12,11 @@ use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\EmploymentService;
 use Modules\Leave\Database\Seeders\LeaveSeeder;
 use Modules\Leave\Enums\LeavePortion;
+use Modules\Leave\Enums\LeaveStatus;
+use Modules\Leave\Models\LeaveRequest;
 use Modules\Leave\Models\LeaveType;
-use Modules\Leave\Services\LeaveService;
 use Modules\Organisation\Models\OrgUnit;
+use Modules\Workflow\Enums\ApprovalActionType;
 use Modules\Workflow\Models\ApprovalRequest;
 use Modules\Workflow\Services\ApprovalService;
 use Tests\Support\HrFixtures;
@@ -52,9 +54,27 @@ class ManagerApproverTest extends TestCase
 
     private function submitWithManagerStep(Employment $e, User $by): ApprovalRequest
     {
-        $r = app(LeaveService::class)->request($e, $this->ml, '2026-12-15', LeavePortion::FULL, $by);
+        $leave = LeaveRequest::query()->create([
+            'company_id' => $e->company_id,
+            'employment_id' => $e->id,
+            'leave_type_id' => $this->ml,
+            'date' => '2026-12-15',
+            'portion' => LeavePortion::FULL,
+            'days' => 1.0,
+            'status' => LeaveStatus::PENDING,
+            'requested_by' => $by->id,
+        ]);
 
-        return $r->approvalRequest->fresh();
+        return $this->svc->submit(
+            'LEAVE_REQUEST',
+            (int) $e->company_id,
+            LeaveRequest::class,
+            $leave->id,
+            ApprovalActionType::CREATE,
+            ['leave_type_id' => $this->ml, 'date' => '2026-12-15', 'portion' => 'FULL', 'days' => 1.0],
+            $by,
+            (int) $e->id,
+        )->fresh();
     }
 
     public function test_assignment_manager_with_a_user_account_can_act(): void

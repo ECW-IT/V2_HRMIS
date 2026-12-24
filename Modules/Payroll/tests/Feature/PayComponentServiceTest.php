@@ -45,7 +45,7 @@ class PayComponentServiceTest extends TestCase
         $this->seed(PayComponentSeeder::class);
         $this->seed(PayComponentSeeder::class);
 
-        $this->assertSame(12, PayComponent::query()->where('is_system', true)->count());
+        $this->assertSame(14, PayComponent::query()->where('is_system', true)->count());
 
         $basic = PayComponent::query()->where('code', 'BASIC')->first();
         $this->assertNotNull($basic);

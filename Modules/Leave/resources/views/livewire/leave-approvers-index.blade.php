@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Leave approvers</h1>
-            <p class="text-sm text-slate-500">Map who approves leave by employee or by section. Employee-wise mappings take priority over section-wise.</p>
         </div>
         @if ($canManage)
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New mapping</button>

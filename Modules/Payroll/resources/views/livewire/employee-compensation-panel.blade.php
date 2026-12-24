@@ -33,7 +33,6 @@
                 @if ($currentAttendanceLabel)
                     · Attendance {{ $currentAttendanceLabel }}
                 @endif
-                · from {{ $current->effective_from->toDateString() }}
             </p>
         @else
             <p class="text-sm text-gray-500">No compensation is in force today.</p>
@@ -129,10 +128,6 @@
             @endif
             <div class="grid gap-3 sm:grid-cols-2">
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Effective from</label>
-                    <input type="date" wire:model="from" class="{{ $input }}">
-                </div>
-                <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Basic salary</label>
                     <input type="text" wire:model="basic_salary" class="{{ $input }}">
                 </div>
@@ -210,10 +205,6 @@
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-600">Amount</label>
                         <input type="text" wire:model="component_amount" class="{{ $input }}">
-                    </div>
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600">From</label>
-                        <input type="date" wire:model="component_from" class="{{ $input }}">
                     </div>
                     @unless ($editingComponent)
                         <div>

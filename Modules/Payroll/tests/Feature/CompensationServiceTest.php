@@ -273,6 +273,29 @@ class CompensationServiceTest extends TestCase
         $this->assertSame('5000.00', $fuel->amount);
     }
 
+    public function test_component_amount_may_be_zero(): void
+    {
+        $e = $this->hired('2026-01-01');
+        $this->seed(PayRuleSeeder::class);
+        $this->svc->set($e, '2026-01-01', [
+            'basic_salary' => '60000.00',
+            'ot_rate_mode' => OtRateMode::CALCULATED,
+        ]);
+
+        $fuel = $this->svc->addComponent($e, 'FUEL', '0.00', '2026-01-01');
+        $this->assertSame('0.00', $fuel->amount);
+
+        $changed = $this->svc->changeComponent($fuel, '2026-01-01', '0');
+        $this->assertSame('0.00', $changed->amount);
+
+        try {
+            $this->svc->addComponent($e, 'PERF', '-1.00', '2026-01-01');
+            $this->fail('Expected InvalidCompensation');
+        } catch (InvalidCompensation $ex) {
+            $this->assertStringContainsString('cannot be negative', $ex->getMessage());
+        }
+    }
+
     public function test_component_ranges_cannot_overlap(): void
     {
         $e = $this->hired('2026-01-01');

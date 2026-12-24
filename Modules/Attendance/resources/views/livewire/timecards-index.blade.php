@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Timecards</h1>
-            <p class="text-sm text-slate-500">One row per employee and work date.</p>
         </div>
         @if ($canAdjust)
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
@@ -49,7 +48,7 @@
                     <tr class="border-t" wire:key="timecard-{{ $card->id }}">
                         <td class="px-3 py-2">{{ $card->employment?->employee_no }}</td>
                         <td class="px-3 py-2">{{ $card->employment?->person?->displayCallingName() }}</td>
-                        <td class="px-3 py-2">{{ $card->work_date->format('Y-m-d') }}</td>
+                        <td class="px-3 py-2">{{ $card->work_date->format('l, Y-m-d') }}</td>
                         <td class="px-3 py-2">{{ $card->day_type->value }}</td>
                         {{-- <td class="px-3 py-2">{{ $card->day_value }}</td> --}}
                         <td class="px-3 py-2">{{ $card->first_in?->timezone(config('app.timezone'))->format('H:i:s') }}</td>

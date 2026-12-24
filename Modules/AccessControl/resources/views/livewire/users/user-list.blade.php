@@ -2,7 +2,6 @@
     <div class="mb-4 flex items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-gray-800">Users</h1>
-            <p class="text-sm text-gray-500">Create users and limit them to companies.</p>
         </div>
         @if ($canManage)
             <button

@@ -6,7 +6,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Loan types</h1>
-            <p class="text-sm text-slate-500">Codes used when a loan is requested. Deactivate a type instead of deleting it.</p>
         </div>
         @if ($canConfigure)
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New loan type</button>
@@ -50,11 +49,7 @@
                 <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
             @endif
             <div class="grid gap-3 sm:grid-cols-3">
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Code</label>
-                    <input type="text" wire:model="code" @disabled($editingId !== null) class="w-full rounded border px-3 py-2 text-sm disabled:bg-slate-100">
-                </div>
-                <div>
+                <div class="sm:col-span-2">
                     <label class="mb-1 block text-xs font-medium text-gray-600">Name</label>
                     <input type="text" wire:model="name" class="w-full rounded border px-3 py-2 text-sm">
                 </div>

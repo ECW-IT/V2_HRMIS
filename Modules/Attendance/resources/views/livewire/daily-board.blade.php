@@ -40,19 +40,19 @@
             <button type="button" wire:click="downloadIncompleteReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate" title="Incomplete report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
             </button>
-            @can('ot.approve')
+            @if ($canSelect)
                 <button
                     type="button"
                     wire:click="completeDate"
                     wire:loading.attr="disabled"
                     wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate"
                     @disabled(! $canComplete)
-                    title="{{ $completeHint !== '' ? $completeHint : 'Approve all undecided OT for this date' }}"
+                    title="{{ $completeHint !== '' ? $completeHint : 'Approve late and OT for selected rows' }}"
                     class="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                    Complete date
+                    Approval date
                 </button>
-            @endcan
+            @endif
         </div>
     </div>
 
@@ -72,6 +72,19 @@
         </label>
         <label class="text-xs text-gray-600">Date to
             <input type="date" wire:model="to" class="mt-1 block rounded border px-3 py-1 text-sm" />
+        </label>
+        <label class="text-xs text-gray-600">Employee
+            <div class="mt-1 w-72">
+                <x-searchable-select
+                    model="employeeNo"
+                    :value="$employeeNo"
+                    :options="$employeeOptions"
+                    empty-label="All"
+                    aria-label="Employee number or name"
+                    search-placeholder="Search employee number or calling name"
+                    input-class="w-full rounded border px-3 py-1 text-sm"
+                />
+            </div>
         </label>
         <label class="text-xs text-gray-600">Department
             <select wire:model="orgUnitId" class="mt-1 block rounded border px-3 py-1 text-sm">
@@ -141,6 +154,11 @@
         <table class="w-full table-compact text-sm">
             <thead class="erp-thead border-b">
                 <tr>
+                    @if ($canSelect)
+                        <th class="px-3 py-2">
+                            <input type="checkbox" aria-label="Select all" wire:click="toggleAll" @checked($allSelected) @disabled($rows === []) />
+                        </th>
+                    @endif
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Date</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Employee no.</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Calling name</th>
@@ -167,7 +185,12 @@
                             'hover:bg-gray-50' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Incomplete'], true) && empty($row['is_incomplete']),
                         ])
                     >
-                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['date'] }}</td>
+                        @if ($canSelect)
+                            <td class="px-3 py-1.5">
+                                <input type="checkbox" wire:model.live="selected" value="{{ $row['id'] }}|{{ $row['date'] }}" />
+                            </td>
+                        @endif
+                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ \Carbon\CarbonImmutable::createFromFormat('Y-m-d', $row['date'], config('app.timezone'))->format('l, Y-m-d') }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['employee_no'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['name'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['org_unit'] }}</td>
@@ -204,7 +227,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="13" class="px-3 py-6 text-center text-sm text-gray-500">No employees for this date range.</td>
+                        <td colspan="{{ $canSelect ? 14 : 13 }}" class="px-3 py-6 text-center text-sm text-gray-500">No employees for this date range.</td>
                     </tr>
                 @endforelse
             </tbody>

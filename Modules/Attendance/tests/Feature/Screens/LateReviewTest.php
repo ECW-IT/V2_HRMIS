@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Modules\Attendance\Livewire\LateReview;
 use Modules\Attendance\Models\Timecard;
+use Modules\Attendance\Services\LateApprovalService;
 use Tests\Support\HrFixtures;
 use Tests\Support\PeriodSummaryHelpers;
 use Tests\TestCase;
@@ -38,7 +39,8 @@ class LateReviewTest extends TestCase
             $days[sprintf('2026-12-%02d', $day)] = ['08:36', '17:00'];
         }
         $this->work($employment, $days);
-        $this->loginAs('hr-manager', $company);
+        $hr = $this->loginAs('hr-manager', $company);
+        $this->approveLate($employment, $hr);
 
         $lateMinutes = (int) Timecard::query()
             ->where('employment_id', $employment->id)
@@ -49,10 +51,10 @@ class LateReviewTest extends TestCase
             ->assertSee($employment->employee_no)
             ->assertSee('Late minutes')
             ->assertSee((string) $lateMinutes)
-            ->assertSee('39')
+            ->assertSee('30')
             ->call('openDetails', $employment->id)
             ->assertSee('Late details')
-            ->assertSee('Chargeable late minutes: 39')
+            ->assertSee('Chargeable late minutes: 30')
             ->assertSee('Morning late');
     }
 
@@ -65,8 +67,9 @@ class LateReviewTest extends TestCase
             $days[sprintf('2026-12-%02d', $day)] = ['08:36', '17:00'];
         }
         $this->work($employment, $days);
+        $hr = $this->loginAs('hr-manager', $company);
+        $this->approveLate($employment, $hr);
         $card = Timecard::query()->where('employment_id', $employment->id)->orderBy('work_date')->firstOrFail();
-        $this->loginAs('hr-manager', $company);
 
         Livewire::test(LateReview::class)
             ->call('openDetails', $employment->id)
@@ -74,6 +77,14 @@ class LateReviewTest extends TestCase
             ->set('reason', 'Traffic holdup')
             ->call('saveWaive')
             ->assertSee('Waived')
-            ->assertSee('Chargeable late minutes: 8');
+            ->assertSee('Chargeable late minutes: 0');
+    }
+
+    private function approveLate($employment, $hr): void
+    {
+        $approval = app(LateApprovalService::class);
+        foreach (Timecard::query()->where('employment_id', $employment->id)->get() as $card) {
+            $approval->approve($card, $hr);
+        }
     }
 }

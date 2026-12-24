@@ -3,6 +3,7 @@
 namespace Modules\Payroll\Reports;
 
 use App\Models\User;
+use App\Support\Reports\ReportEmploymentFilter;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Modules\Organisation\Models\OrgUnit;
@@ -56,7 +57,7 @@ final class ReportAccess
     }
 
     /** @return Collection<int, PayRunEmployee> */
-    public function okEmployees(PayRun $run, ?int $orgUnitId = null): Collection
+    public function okEmployees(PayRun $run, ?int $orgUnitId = null, string $callingName = '', ?int $departmentId = null, string $employeeNo = '', string|int|null $employmentId = null): Collection
     {
         $query = $run->employees()
             ->with(['lines', 'designation'])
@@ -68,6 +69,8 @@ final class ReportAccess
             $ids = app(OrgUnitService::class)->descendantIds($unit);
             $query->whereIn('org_unit_id', $ids);
         }
+
+        ReportEmploymentFilter::constrainPayRunEmployees($query, $callingName, $departmentId, $employeeNo, $employmentId);
 
         return $query->get();
     }

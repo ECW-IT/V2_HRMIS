@@ -2,11 +2,13 @@
 
 namespace Modules\Attendance\Livewire;
 
+use App\Exceptions\Domain\DomainException;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
@@ -19,6 +21,7 @@ use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Services\DailyAttendanceReportService;
+use Modules\Attendance\Services\LateApprovalService;
 use Modules\Attendance\Services\OtApprovalService;
 use Modules\Attendance\Services\TimecardService;
 use Modules\Attendance\Support\AttendanceNav;
@@ -42,6 +45,8 @@ class DailyBoard extends Component
 
     public string $orgUnitId = '';
 
+    public string $employeeNo = '';
+
     public string $shiftId = '';
 
     public string $status = '';
@@ -49,6 +54,9 @@ class DailyBoard extends Component
     public string $error = '';
 
     public string $notice = '';
+
+    /** @var list<int|string> */
+    public array $selected = [];
 
     public function mount(): void
     {
@@ -63,15 +71,31 @@ class DailyBoard extends Component
         $this->authorize('timecard.view');
         $this->error = '';
         $this->notice = '';
+        $this->selected = [];
         $this->safeRange();
     }
 
-    public function completeDate(DailyAttendanceReportService $reports, OtApprovalService $overtime): void
+    public function toggleAll(): void
     {
         $this->authorize('timecard.view');
-        $this->authorize('ot.approve');
+        $this->authorizeApprove();
+        $visibleKeys = $this->visibleRowKeys();
+        $this->selected = $this->allVisibleSelected($visibleKeys) ? [] : $visibleKeys;
+    }
+
+    public function completeDate(DailyAttendanceReportService $reports, OtApprovalService $overtime, LateApprovalService $lateApproval): void
+    {
+        $this->authorize('timecard.view');
         $this->error = '';
         $this->notice = '';
+
+        if ($this->selected !== []) {
+            $this->approveSelected($overtime, $lateApproval);
+
+            return;
+        }
+
+        $this->authorize('ot.approve');
 
         [$from, $to] = $this->safeRange();
         if ($from !== $to) {
@@ -168,16 +192,17 @@ class DailyBoard extends Component
         $incompleteCount = $singleDay
             ? (int) ($this->incompleteReport(app(DailyAttendanceReportService::class), $from, $to)['totals']['incomplete_count'] ?? 0)
             : 0;
-        $canComplete = Auth::user()?->can('ot.approve') === true
-            && $singleDay
-            && $incompleteCount === 0;
-        $completeHint = ! Auth::user()?->can('ot.approve')
+        $canSelect = $this->canApprove();
+        $visibleKeys = array_map(fn (array $row): string => $this->rowKey($row), $built['rows']);
+        $selectedIncomplete = $this->selectedIncompleteCount($built['rows']);
+        $canComplete = $canSelect && $this->selected !== [] && $selectedIncomplete === 0;
+        $completeHint = ! $canSelect
             ? 'OT approval permission required.'
-            : (! $singleDay
-                ? 'Select a single date to complete.'
-                : ($incompleteCount > 0
-                    ? 'Fix '.$incompleteCount.' incomplete '
-                        .($incompleteCount === 1 ? 'row' : 'rows')
+            : ($this->selected === []
+                ? 'Select one or more rows.'
+                : ($selectedIncomplete > 0
+                    ? 'Fix '.$selectedIncomplete.' incomplete selected '
+                        .($selectedIncomplete === 1 ? 'row' : 'rows')
                         .' first.'
                     : ''));
 
@@ -185,8 +210,31 @@ class DailyBoard extends Component
             'rows' => $built['rows'],
             'cards' => $built['cards'],
             'units' => OrgUnitOptions::forCompany(null),
+            'employeeOptions' => Employment::query()
+                ->with('person:id,calling_name,name_with_initials')
+                ->when($this->orgUnitId !== '', function ($query) {
+                    $unit = OrgUnit::query()->find((int) $this->orgUnitId);
+                    if ($unit !== null) {
+                        $unitIds = app(OrgUnitService::class)->descendantIds($unit);
+                        $query->whereHas('assignments', function ($assignmentQuery) use ($unitIds) {
+                            $assignmentQuery
+                                ->effectiveOn($this->from)
+                                ->whereIn('org_unit_id', $unitIds);
+                        });
+                    }
+                })
+                ->whereHas('assignments')
+                ->orderBy('employee_no')
+                ->get(['id', 'person_id', 'employee_no'])
+                ->map(fn (Employment $employment) => [
+                    'id' => (string) $employment->employee_no,
+                    'label' => $employment->employee_no.' — '.($employment->person?->displayCallingName() ?? ''),
+                ])
+                ->all(),
             'shifts' => Shift::query()->where('is_active', true)->orderBy('code')->get(),
             'statuses' => ['In', 'Present', 'Absent', 'On leave', 'Incomplete', 'No time profile', 'Half', 'Short'],
+            'canSelect' => $canSelect,
+            'allSelected' => $this->allVisibleSelected($visibleKeys),
             'canComplete' => $canComplete,
             'completeHint' => $completeHint,
             'incompleteCount' => $incompleteCount,
@@ -275,13 +323,13 @@ class DailyBoard extends Component
             ->all();
         $this->voidLeaveWhenAttended($punchedIds, $date);
 
-        $onLeave = LeaveRequest::query()
+        $leavesByEmployment = LeaveRequest::query()
+            ->with('leaveType')
             ->whereIn('employment_id', $ids)
             ->whereDate('date', $date)
             ->where('status', LeaveStatus::APPROVED)
-            ->pluck('employment_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+            ->get()
+            ->keyBy(fn (LeaveRequest $leave) => (int) $leave->employment_id);
 
         $holidays = app(HolidayService::class);
         $holidayName = [];
@@ -300,8 +348,12 @@ class DailyBoard extends Component
             $otEvening = $card !== null ? (int) $card->ot_evening_minutes : 0;
             $late = ($lateIn + $earlyOut) > 0;
 
-            if (in_array((int) $employment->id, $onLeave, true) && $punchCount === 0) {
-                $base = 'On leave';
+            $leave = $leavesByEmployment->get((int) $employment->id);
+            $leaveTypeName = null;
+
+            if ($leave !== null && $punchCount === 0) {
+                $base = $leave->leaveType?->countsAsPresent() ? 'Present' : 'On leave';
+                $leaveTypeName = $leave->leaveType?->name;
             } elseif ($isToday) {
                 $base = $punchCount >= 2 ? 'Present' : ($punchCount === 1 ? 'In' : 'Absent');
             } else {
@@ -313,9 +365,10 @@ class DailyBoard extends Component
                 $holidayName[$companyId] = $holidays->on($companyId, $date)?->name;
             }
 
+            $displayStatus = $leaveTypeName ?? $base;
             $status = $holidayName[$companyId] !== null
-                ? $holidayName[$companyId].' · '.$base
-                : $base;
+                ? $holidayName[$companyId].' · '.$displayStatus
+                : $displayStatus;
 
             $assignment = $employment->assignments->first();
             $first = $isToday
@@ -384,9 +437,8 @@ class DailyBoard extends Component
         foreach ($employments as $employment) {
             $counts = $punchCounts->get($employment->id);
             $punchCount = (int) ($counts->punch_count ?? 0);
-            $card = $timecards->get($employment->id);
 
-            if (! $this->cardNeedsRecompute($card, $counts, $punchCount)) {
+            if ($punchCount === 0) {
                 continue;
             }
 
@@ -407,44 +459,6 @@ class DailyBoard extends Component
             ->whereDate('work_date', $date)
             ->get()
             ->keyBy('employment_id');
-    }
-
-    private function cardNeedsRecompute(?Timecard $card, mixed $counts, int $punchCount): bool
-    {
-        if ($punchCount === 0) {
-            return false;
-        }
-
-        if ($card === null) {
-            return true;
-        }
-
-        if ((int) $card->punch_count !== $punchCount) {
-            return true;
-        }
-
-        $tz = config('app.timezone');
-        $firstAt = $counts->first_at ?? null;
-        if ($firstAt !== null) {
-            $cardFirst = $card->first_in?->timezone($tz)->format('Y-m-d H:i:s');
-            $punchFirst = Carbon::parse($firstAt)->timezone($tz)->format('Y-m-d H:i:s');
-            if ($cardFirst !== $punchFirst) {
-                return true;
-            }
-        }
-
-        if ($punchCount >= 2) {
-            $lastAt = $counts->last_at ?? null;
-            if ($lastAt !== null) {
-                $cardLast = $card->last_out?->timezone($tz)->format('Y-m-d H:i:s');
-                $punchLast = Carbon::parse($lastAt)->timezone($tz)->format('Y-m-d H:i:s');
-                if ($cardLast !== $punchLast) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     private function pastStatus(?Timecard $card): string
@@ -496,6 +510,7 @@ class DailyBoard extends Component
                     $query->whereIn('org_unit_id', $unitIds);
                 }
             })
+            ->when($this->employeeNo !== '', fn ($query) => $query->where('employee_no', $this->employeeNo))
             ->when($this->shiftId !== '', function ($query) use ($date) {
                 $query->whereHas('timeProfiles', function ($query) use ($date) {
                     $query->where('shift_id', (int) $this->shiftId)
@@ -709,6 +724,163 @@ class DailyBoard extends Component
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->all();
+    }
+
+    private function approveSelected(OtApprovalService $overtime, LateApprovalService $lateApproval): void
+    {
+        $this->authorizeApprove();
+
+        $rows = [];
+        foreach ($this->build()['rows'] as $row) {
+            $rows[$this->rowKey($row)] = $row;
+        }
+
+        $chosen = [];
+        foreach ($this->selected as $key) {
+            $key = (string) $key;
+            if (isset($rows[$key])) {
+                $chosen[] = $rows[$key];
+            }
+        }
+
+        if ($chosen === []) {
+            $this->error = 'Select one or more rows.';
+
+            return;
+        }
+
+        $incomplete = 0;
+        foreach ($chosen as $row) {
+            if (! empty($row['is_incomplete'])) {
+                $incomplete++;
+            }
+        }
+        if ($incomplete > 0) {
+            $this->error = 'Fix '.$incomplete.' incomplete selected '
+                .($incomplete === 1 ? 'row' : 'rows')
+                .' before approval.';
+
+            return;
+        }
+
+        $user = $this->user();
+        $otIds = [];
+        $lateIds = [];
+
+        foreach ($chosen as $row) {
+            $card = Timecard::query()
+                ->where('employment_id', (int) $row['id'])
+                ->whereDate('work_date', $row['date'])
+                ->first();
+            if ($card === null) {
+                continue;
+            }
+
+            $computedOt = (int) $card->ot_morning_minutes + (int) $card->ot_evening_minutes;
+            if ($user->can('ot.approve')
+                && $card->ot_approved_minutes === null
+                && $card->exception === null
+                && $computedOt > 0) {
+                $otIds[] = (int) $card->id;
+            }
+
+            $computedLate = (int) $card->late_in_minutes + (int) $card->early_out_minutes;
+            if ($user->can('late.waive')
+                && $card->late_approved_minutes === null
+                && ! $card->late_waived
+                && $card->exception === null
+                && $computedLate > 0) {
+                $lateIds[] = (int) $card->id;
+            }
+        }
+
+        if ($otIds === [] && $lateIds === []) {
+            $this->notice = 'Nothing to approve on the selected rows.';
+            $this->selected = [];
+
+            return;
+        }
+
+        try {
+            $otApproved = 0;
+            $otSkipped = 0;
+            $lateApproved = 0;
+            $lateSkipped = 0;
+
+            DB::transaction(function () use ($overtime, $lateApproval, $user, $otIds, $lateIds, &$otApproved, &$otSkipped, &$lateApproved, &$lateSkipped) {
+                if ($otIds !== []) {
+                    $result = $overtime->approveMany($otIds, $user);
+                    $otApproved = (int) ($result['approved'] ?? 0);
+                    $otSkipped = count($result['skipped'] ?? []);
+                }
+
+                if ($lateIds !== []) {
+                    $result = $lateApproval->approveMany($lateIds, $user);
+                    $lateApproved = (int) ($result['approved'] ?? 0);
+                    $lateSkipped = count($result['skipped'] ?? []);
+                }
+            });
+        } catch (DomainException $e) {
+            $this->error = $e->getMessage();
+
+            return;
+        }
+
+        $parts = [];
+        if ($user->can('ot.approve')) {
+            $parts[] = 'OT approved '.$otApproved.($otSkipped > 0 ? '; skipped '.$otSkipped : '');
+        }
+        if ($user->can('late.waive')) {
+            $parts[] = 'Late approved '.$lateApproved.($lateSkipped > 0 ? '; skipped '.$lateSkipped : '');
+        }
+        $this->notice = implode('. ', $parts).'.';
+        $this->selected = [];
+    }
+
+    /** @return list<string> */
+    private function visibleRowKeys(): array
+    {
+        return array_map(fn (array $row): string => $this->rowKey($row), $this->build()['rows']);
+    }
+
+    /** @param  list<array<string, mixed>>  $rows */
+    private function selectedIncompleteCount(array $rows): int
+    {
+        $selected = array_map('strval', $this->selected);
+        $count = 0;
+        foreach ($rows as $row) {
+            if (in_array($this->rowKey($row), $selected, true) && ! empty($row['is_incomplete'])) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /** @param  array<string, mixed>  $row */
+    private function rowKey(array $row): string
+    {
+        return $row['id'].'|'.$row['date'];
+    }
+
+    /** @param  list<string>  $visibleKeys */
+    private function allVisibleSelected(array $visibleKeys): bool
+    {
+        return $visibleKeys !== [] && array_diff($visibleKeys, array_map('strval', $this->selected)) === [];
+    }
+
+    private function canApprove(): bool
+    {
+        $user = Auth::user();
+
+        return $user?->can('ot.approve') === true || $user?->can('late.waive') === true;
+    }
+
+    private function authorizeApprove(): void
+    {
+        if (! $this->canApprove()) {
+            $this->authorize('ot.approve');
+        }
     }
 
     private function user(): User

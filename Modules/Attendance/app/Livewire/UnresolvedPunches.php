@@ -5,6 +5,7 @@ namespace Modules\Attendance\Livewire;
 use App\Support\Company\CompanyContext;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\AccessControl\Support\PageAccess;
 use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Services\EnrolmentService;
@@ -25,7 +26,7 @@ class UnresolvedPunches extends Component
 
     public function render(): View
     {
-        $this->authorize('attendance.device.manage');
+        PageAccess::authorizeAny(['attendance.punch.view', 'attendance.device.manage']);
 
         $groups = Punch::query()
             ->selectRaw('devices.device_group, punches.device_user_id, COUNT(*) as punch_count, MIN(punches.punched_at) as first_at, MAX(punches.punched_at) as last_at')
@@ -46,6 +47,7 @@ class UnresolvedPunches extends Component
         return view('attendance::livewire.unresolved-punches', [
             'groups' => $groups,
             'employees' => $employees,
+            'canManage' => auth()->user()?->can('attendance.device.manage') ?? false,
         ])->layout('components.layouts.app', [
             'title' => 'Unresolved punches',
         ]);

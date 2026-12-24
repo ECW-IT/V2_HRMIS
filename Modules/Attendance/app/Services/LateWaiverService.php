@@ -23,8 +23,8 @@ final class LateWaiverService
             throw new InvalidOtDecision('A reason of at least 5 characters is required.');
         }
 
-        $minutes = self::chargeable($t);
-        if ($minutes <= 0) {
+        $minutes = (int) $t->late_in_minutes + (int) $t->early_out_minutes;
+        if ($t->late_waived || $minutes <= 0) {
             throw new InvalidOtDecision('There are no late minutes to waive.');
         }
 
@@ -73,14 +73,14 @@ final class LateWaiverService
         });
     }
 
-    /** late_in_minutes + early_out_minutes, or 0 when waived. */
+    /** Approved late minutes, or 0 when waived or not yet approved. */
     public static function chargeable(Timecard $t): int
     {
-        if ($t->late_waived) {
+        if ($t->late_waived || $t->late_approved_minutes === null) {
             return 0;
         }
 
-        return (int) $t->late_in_minutes + (int) $t->early_out_minutes;
+        return (int) $t->late_approved_minutes;
     }
 
     private function authorize(User $by, Timecard $t): void

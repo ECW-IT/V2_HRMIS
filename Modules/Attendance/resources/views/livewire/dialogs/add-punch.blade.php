@@ -2,7 +2,7 @@
     <div class="popup mt-10 w-full max-w-md bg-white p-5 shadow-xl">
         <h3 class="text-sm font-semibold text-gray-800">Add punch</h3>
         <p class="mt-3 text-xs text-gray-600">Date</p>
-        <p class="mt-1 text-sm text-gray-800">{{ $addDate }}</p>
+        <p class="mt-1 text-sm text-gray-800">{{ \Carbon\CarbonImmutable::createFromFormat('Y-m-d', $addDate, config('app.timezone'))->format('l, Y-m-d') }}</p>
         <label class="mt-3 block text-xs text-gray-600">First in
             <input type="time" wire:model="firstIn" class="mt-1 w-full rounded border px-3 py-2 text-sm" />
         </label>

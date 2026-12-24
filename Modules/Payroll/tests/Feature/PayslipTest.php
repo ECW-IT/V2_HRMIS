@@ -60,6 +60,7 @@ class PayslipTest extends TestCase
         $this->assertSame('December 2026', $data['period_month_label']);
         $this->assertSame('60000.00', $data['basic_salary']);
         $this->assertSame('57600.00', $data['epf_base']);
+        $this->assertSame(30, $data['late_minutes_chargeable']);
         $html = view('payroll::pdf.payslip', [
             'payslips' => [$data],
             'generatedAt' => '2026-12-05 15:18',
@@ -71,6 +72,22 @@ class PayslipTest extends TestCase
         $this->assertStringContainsString('60,000.00', $html);
         $this->assertStringContainsString('SALARY FOR EPF', $html);
         $this->assertStringContainsString('57,600.00', $html);
+        $this->assertStringContainsString('Working Days', $html);
+        $this->assertStringContainsString('Late Minutes', $html);
+        $this->assertStringContainsString('OT Hours', $html);
+        $this->assertStringContainsString('LATE MINUTES', $html);
+        $this->assertStringContainsString('වැඩ කළ දින ගණන', $html);
+        $this->assertStringContainsString('ප්‍රමාද මිනිත්තු ගණන', $html);
+        $this->assertStringContainsString('අතිකාල පැය ගණන', $html);
+        $this->assertMatchesRegularExpression(
+            '/<td>Working Days<\/td>\s*<td>Late Minutes<\/td>\s*<td>OT Hours<\/td>/',
+            $html,
+        );
+        $this->assertMatchesRegularExpression(
+            '/වැඩ කළ දින ගණන<\/span><\/td>\s*<td><span class="si" lang="si">ප්‍රමාද මිනිත්තු ගණන<\/span><\/td>\s*<td><span class="si" lang="si">අතිකාල පැය ගණන/',
+            $html,
+        );
+        $this->assertMatchesRegularExpression('/<td>24<\/td>\s*<td>30<\/td>\s*<td>10\.00<\/td>/', $html);
         $this->assertStringContainsString('කාර්ය සාධන දීමනාව', $html);
         $this->assertStringContainsString('ශුද්ධ වැටුප', $html);
         $this->assertSame('මූලික වැටුප', $earnings['BASIC']['name_si']);

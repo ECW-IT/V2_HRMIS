@@ -30,7 +30,9 @@
             <label class="text-xs text-gray-600">Reason for ticked rows
                 <input type="text" wire:model="bulkReason" class="mt-1 block rounded border px-3 py-1 text-sm" />
             </label>
-            <button type="button" wire:click="addSelected" class="rounded bg-blue-600 px-3 py-1 text-xs text-white">Add punch</button>
+            @if ($canManage)
+                <button type="button" wire:click="addSelected" class="rounded bg-blue-600 px-3 py-1 text-xs text-white">Add punch</button>
+            @endif
         </div>
     @endif
 
@@ -56,12 +58,12 @@
                         @endif
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['employee_no'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['name'] }}</td>
-                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['date'] ?? '' }}</td>
+                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ isset($row['date']) ? \Carbon\CarbonImmutable::createFromFormat('Y-m-d', $row['date'], config('app.timezone'))->format('l, Y-m-d') : '' }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['first_in'] ?? '' }}</td>
                         <td class="px-3 py-1.5 text-xs">
                             @if(($row['kind'] ?? '') === 'profile')
                                 <a href="{{ $row['href'] }}" class="text-blue-700 hover:underline">Time</a>
-                            @elseif($tab === 'missing')
+                            @elseif($canManage && $tab === 'missing')
                                 <button type="button" wire:click="openAdd({{ $row['id'] }})" class="text-blue-700 hover:underline">Add punch</button>
                             @endif
                         </td>

@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Banks</h1>
-            <p class="text-sm text-slate-500">Banks available for employee accounts.</p>
         </div>
         @can('settings.manage')
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
@@ -17,7 +16,6 @@
         <table class="table-compact min-w-full text-left text-sm">
             <thead class="erp-thead text-xs uppercase">
                 <tr>
-                    <th class="px-3 py-2">Code</th>
                     <th class="px-3 py-2">Name</th>
                     <th class="px-3 py-2">Status</th>
                     <th class="px-3 py-2"></th>
@@ -26,7 +24,6 @@
             <tbody>
                 @forelse ($banks as $bank)
                     <tr class="border-t">
-                        <td class="px-3 py-2 font-mono text-xs font-medium">{{ $bank->code }}</td>
                         <td class="px-3 py-2">{{ $bank->name }}</td>
                         <td class="px-3 py-2">{{ $bank->is_active ? 'Active' : 'Inactive' }}</td>
                         <td class="whitespace-nowrap px-3 py-2 text-right">
@@ -44,7 +41,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="4" class="px-3 py-6 text-center text-slate-500">No banks found.</td></tr>
+                    <tr><td colspan="3" class="px-3 py-6 text-center text-slate-500">No banks found.</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -55,11 +52,6 @@
             <div class="w-full max-w-lg rounded-lg bg-white p-4 shadow-xl">
                 <h2 class="text-base font-semibold text-slate-800">{{ $editingId ? 'Edit bank' : 'New bank' }}</h2>
                 <div class="mt-3 space-y-3">
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-slate-600">Code</label>
-                        <input type="text" wire:model="code" maxlength="4" class="w-full rounded border px-3 py-2 font-mono text-sm">
-                        @error('code') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">Name</label>
                         <input type="text" wire:model="name" class="w-full rounded border px-3 py-2 text-sm">

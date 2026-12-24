@@ -54,6 +54,8 @@ class PayCalculatorTest extends TestCase
             ['BASIC', ComponentKind::EARNING, CalcMethod::EARNED_BASIC, 1, true, true, 10, null],
             ['OT', ComponentKind::EARNING, CalcMethod::OT, 1, false, true, 20, null],
             ['EXTRA_DAY', ComponentKind::EARNING, CalcMethod::EXTRA_DAY, 1, false, true, 30, null],
+            ['ABSENCE', ComponentKind::DEDUCTION, CalcMethod::ABSENCE, 1, false, false, 35, null],
+            ['HOLIDAY_WORK', ComponentKind::EARNING, CalcMethod::HOLIDAY_WORK, 1, true, true, 36, null],
             ['ATT_ALLOW', ComponentKind::EARNING, CalcMethod::ATTENDANCE_TIER, 1, false, true, 40, null],
             ['LATE', ComponentKind::DEDUCTION, CalcMethod::LATE, 1, false, false, 500, null],
             ['EPF_EE', ComponentKind::DEDUCTION, CalcMethod::EPF_EMPLOYEE, 1, false, false, 510, null],
@@ -79,6 +81,8 @@ class PayCalculatorTest extends TestCase
             ['PIECE_RATE', ComponentKind::EARNING, CalcMethod::ENTRY, 2, false, true, 320, null],
             ['SALES_BONUS', ComponentKind::EARNING, CalcMethod::ENTRY, 2, false, true, 330, null],
             ['MEALS', ComponentKind::DEDUCTION, CalcMethod::ENTRY, 1, false, false, 600, null],
+            ['MEAL_BLD', ComponentKind::DEDUCTION, CalcMethod::PROPORTIONAL, 1, false, false, 601, null],
+            ['MEAL_FINE', ComponentKind::DEDUCTION, CalcMethod::QUANTITY_RATE, 1, false, false, 604, null],
             ['HOSTEL', ComponentKind::DEDUCTION, CalcMethod::FIXED, 1, false, false, 610, null],
             ['SAVINGS', ComponentKind::DEDUCTION, CalcMethod::FIXED, 1, false, false, 620, null],
             ['DEPOSIT', ComponentKind::DEDUCTION, CalcMethod::FIXED, 1, false, false, 630, null],
@@ -88,7 +92,8 @@ class PayCalculatorTest extends TestCase
 
         $out = [];
         foreach ($rows as [$code, $kind, $method, $sheet, $epf, $tax, $order, $night]) {
-            $out[$code] = new ComponentSpec($code, $kind, $method, $sheet, $epf, $tax, $order, $night);
+            $inPackage = in_array($code, ['BASIC', 'PERF', 'TRAVEL'], true);
+            $out[$code] = new ComponentSpec($code, $kind, $method, $sheet, $epf, $tax, $order, $night, $inPackage, $inPackage);
         }
 
         return $out;
@@ -136,6 +141,44 @@ class PayCalculatorTest extends TestCase
             advances: $m['advances'],
             loanInstalments: $m['loanInstalments'],
             overrides: $m['overrides'],
+            packageAmount: $m['packageAmount'] ?? '0.00',
+            fixedPackageAmount: $m['fixedPackageAmount'] ?? '0.00',
+            absentDays: $m['absentDays'] ?? '0.00',
+            holidayDaysWorked: $m['holidayDaysWorked'] ?? '0.00',
+            hasEpfNumber: $m['hasEpfNumber'] ?? false,
+        );
+    }
+
+    private function payGroupRules(array $o = []): PayRules
+    {
+        $base = $this->rules();
+
+        return new PayRules(
+            epfEmployeePercent: $base->epfEmployeePercent,
+            epfEmployerPercent: $base->epfEmployerPercent,
+            etfPercent: $base->etfPercent,
+            taxSlabs: $base->taxSlabs,
+            lateDivisor: $base->lateDivisor,
+            attendanceMinOffset: $base->attendanceMinOffset,
+            attendanceMaxOffset: $base->attendanceMaxOffset,
+            hoursPerMonth: $base->hoursPerMonth,
+            hoursPerDay: $base->hoursPerDay,
+            otMultiplier: $o['otMultiplier'] ?? '1.50',
+            usePayGroup: $o['usePayGroup'] ?? true,
+            useExtraDayPayGroup: $o['useExtraDayPayGroup'] ?? false,
+            minFullDays: $o['minFullDays'] ?? '25.00',
+            absenceDivisor: $o['absenceDivisor'] ?? 30,
+            extraDayDivisor: $o['extraDayDivisor'] ?? 30,
+            extraDayMultiplier: $o['extraDayMultiplier'] ?? '1.50',
+            extraDayEpfLiable: $o['extraDayEpfLiable'] ?? false,
+            bonusPackageLimit: array_key_exists('bonusPackageLimit', $o) ? $o['bonusPackageLimit'] : '350000.00',
+            lateDayDivisor: $o['lateDayDivisor'] ?? null,
+            lateHoursPerDay: $o['lateHoursPerDay'] ?? null,
+            lateHoursPerMonth: $o['lateHoursPerMonth'] ?? 240,
+            lateCapMinutes: 120,
+            lateGraceMinutes: $o['lateGraceMinutes'] ?? 0,
+            holidayWorkDivisor: $o['holidayWorkDivisor'] ?? 30,
+            otHoursDivisor: $o['otHoursDivisor'] ?? 240,
         );
     }
 
@@ -192,6 +235,22 @@ class PayCalculatorTest extends TestCase
             ['BASIC', 'OT', 'ATT_ALLOW', 'PERF', 'FUEL', 'LATE', 'EPF_EE', 'ADVANCE', 'LOAN', 'MEALS', 'EPF_ER', 'ETF_ER'],
             array_map(fn ($l) => $l->code, $r->lines),
         );
+    }
+
+    public function test_multiple_advances_render_as_one_aggregate_deduction(): void
+    {
+        $r = $this->calc->calculate($this->standardExample([
+            'advances' => [
+                new PayItem('ADVANCE', '40000.00', null, 'salary_advance', 7),
+                new PayItem('ADVANCE', '1000.00', null, 'salary_advance', 8),
+            ],
+        ]));
+
+        $advanceLines = array_values(array_filter($r->lines, fn ($line) => $line->code === 'ADVANCE'));
+
+        $this->assertCount(1, $advanceLines);
+        $this->assertSame('41000.00', $advanceLines[0]->amount);
+        $this->assertSame('26017.00', $r->netPay);
     }
 
     public function test_rounding_example(): void
@@ -523,5 +582,228 @@ class PayCalculatorTest extends TestCase
         $a = $this->calc->calculate($in);
         $b = $this->calc->calculate($in);
         $this->assertEquals($a, $b);
+    }
+
+    public function test_wages_board_absence_divides_the_package_by_26(): void
+    {
+        $r = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules(['absenceDivisor' => 26, 'bonusPackageLimit' => null]),
+            'creditedDays' => '24.00',
+            'absentDays' => '1.00',
+            'packageAmount' => '70000.00',
+            'items' => [$this->item('PERF', '10000.00')],
+        ]));
+
+        $this->assertSame('57692.31', $r->amount('BASIC'));
+        $this->assertSame('9615.38', $r->amount('PERF'));
+        $this->assertNull($r->line('ABSENCE'));
+    }
+
+    public function test_shop_office_absence_divides_the_package_by_30(): void
+    {
+        $r = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules(['absenceDivisor' => 30]),
+            'creditedDays' => '24.00',
+            'absentDays' => '1.00',
+            'packageAmount' => '70000.00',
+            'items' => [$this->item('PERF', '10000.00')],
+        ]));
+
+        $this->assertSame('58000.00', $r->amount('BASIC'));
+        $this->assertSame('9666.67', $r->amount('PERF'));
+        $this->assertNull($r->line('ABSENCE'));
+    }
+
+    public function test_full_pay_when_credited_days_reach_the_minimum(): void
+    {
+        $r = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules(),
+            'creditedDays' => '25.00',
+            'absentDays' => '0.00',
+            'packageAmount' => '70000.00',
+        ]));
+
+        $this->assertSame('60000.00', $r->amount('BASIC'));
+        $this->assertNull($r->line('ABSENCE'));
+    }
+
+    public function test_wages_board_extra_days_are_epf_liable_only_with_an_epf_number(): void
+    {
+        $withEpf = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules([
+                'extraDayDivisor' => 26,
+                'extraDayEpfLiable' => true,
+                'bonusPackageLimit' => null,
+            ]),
+            'extraDays' => '1.00',
+            'hasEpfNumber' => true,
+            'fixedPackageAmount' => '60000.00',
+        ]));
+        $this->assertSame('3461.54', $withEpf->amount('EXTRA_DAY'));
+        $this->assertSame('63461.54', $withEpf->epfBase);
+
+        $withoutEpf = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules([
+                'extraDayDivisor' => 26,
+                'extraDayEpfLiable' => true,
+                'bonusPackageLimit' => null,
+            ]),
+            'extraDays' => '1.00',
+            'hasEpfNumber' => false,
+            'fixedPackageAmount' => '60000.00',
+        ]));
+        $this->assertSame('3461.54', $withoutEpf->amount('EXTRA_DAY'));
+        $this->assertSame('60000.00', $withoutEpf->epfBase);
+    }
+
+    public function test_shop_office_extra_days_are_not_paid_at_the_package_limit(): void
+    {
+        $r = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules(['bonusPackageLimit' => '350000.00']),
+            'extraDays' => '1.00',
+            'fixedPackageAmount' => '350000.00',
+        ]));
+
+        $this->assertNull($r->line('EXTRA_DAY'));
+    }
+
+    public function test_extra_day_pay_group_overlay_uses_labour_law_formula_without_use_pay_group(): void
+    {
+        $shop = $this->calc->calculate($this->input([
+            'basicSalary' => '45000.00',
+            'extraDays' => '3.00',
+            'rules' => $this->payGroupRules([
+                'usePayGroup' => false,
+                'useExtraDayPayGroup' => true,
+                'extraDayDivisor' => 30,
+                'extraDayEpfLiable' => false,
+                'bonusPackageLimit' => '350000.00',
+            ]),
+        ]));
+        $this->assertSame('6750.00', $shop->amount('EXTRA_DAY'));
+        $this->assertNull($shop->line('ABSENCE'));
+
+        $wages = $this->calc->calculate($this->input([
+            'basicSalary' => '45000.00',
+            'extraDays' => '3.00',
+            'hasEpfNumber' => true,
+            'rules' => $this->payGroupRules([
+                'usePayGroup' => false,
+                'useExtraDayPayGroup' => true,
+                'extraDayDivisor' => 26,
+                'extraDayEpfLiable' => true,
+                'bonusPackageLimit' => null,
+            ]),
+        ]));
+        $this->assertSame('7788.46', $wages->amount('EXTRA_DAY'));
+        $this->assertSame('52788.46', $wages->epfBase);
+    }
+
+    public function test_attendance_tier_deducts_per_absent_day_and_stops_after_the_limit(): void
+    {
+        $tier = new TierSpec('5000.00', '200.00', '500.00', '3.00');
+        $oneAbsent = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules(['bonusPackageLimit' => null]),
+            'tier' => $tier,
+            'absentDays' => '1.00',
+            'creditedDays' => '24.00',
+        ]));
+        $this->assertSame('4500.00', $oneAbsent->amount('ATT_ALLOW'));
+
+        $overLimit = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules(['bonusPackageLimit' => null]),
+            'tier' => $tier,
+            'absentDays' => '4.00',
+            'creditedDays' => '21.00',
+        ]));
+        $this->assertNull($overLimit->line('ATT_ALLOW'));
+    }
+
+    public function test_late_uses_the_pay_group_divisors(): void
+    {
+        $wages = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules([
+                'lateDayDivisor' => 26,
+                'lateHoursPerDay' => 8,
+                'lateHoursPerMonth' => null,
+                'bonusPackageLimit' => null,
+            ]),
+            'lateMinutesChargeable' => 30,
+        ]));
+        $this->assertSame('144.23', $wages->amount('LATE'));
+
+        $shop = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules([
+                'lateHoursPerMonth' => 240,
+                'bonusPackageLimit' => null,
+            ]),
+            'lateMinutesChargeable' => 30,
+        ]));
+        $this->assertSame('125.00', $shop->amount('LATE'));
+    }
+
+    public function test_late_cap_at_120_minutes_with_both_divisors(): void
+    {
+        $wages = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules([
+                'lateDayDivisor' => 26,
+                'lateHoursPerDay' => 8,
+                'lateHoursPerMonth' => null,
+                'bonusPackageLimit' => null,
+            ]),
+            'lateMinutesChargeable' => 120,
+        ]));
+        $this->assertSame('576.92', $wages->amount('LATE'));
+
+        $shop = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules([
+                'lateHoursPerMonth' => 240,
+                'bonusPackageLimit' => null,
+            ]),
+            'lateMinutesChargeable' => 120,
+        ]));
+        $this->assertSame('500.00', $shop->amount('LATE'));
+    }
+
+    public function test_ot_uses_the_pay_group_hours_divisor(): void
+    {
+        $wages = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules(['otHoursDivisor' => 200, 'bonusPackageLimit' => null]),
+            'otMinutes' => 60,
+            'otRate' => '450.00',
+        ]));
+        $this->assertSame('450.00', $wages->amount('OT'));
+
+        $shop = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules(['otHoursDivisor' => 240]),
+            'otMinutes' => 60,
+            'otRate' => '375.00',
+        ]));
+        $this->assertSame('375.00', $shop->amount('OT'));
+    }
+
+    public function test_mercantile_holiday_work_pays_an_extra_day(): void
+    {
+        $r = $this->calc->calculate($this->input([
+            'rules' => $this->payGroupRules(['holidayWorkDivisor' => 30, 'bonusPackageLimit' => null]),
+            'holidayDaysWorked' => '1.00',
+        ]));
+
+        $this->assertSame('2000.00', $r->amount('HOLIDAY_WORK'));
+        $this->assertSame('62000.00', $r->epfBase);
+    }
+
+    public function test_meal_deduction_is_proportional_and_the_fine_uses_quantity(): void
+    {
+        $r = $this->calc->calculate($this->input([
+            'creditedDays' => '20.00',
+            'items' => [
+                $this->item('MEAL_BLD', '6000.00'),
+                $this->item('MEAL_FINE', '160.00', '2.00'),
+            ],
+        ]));
+
+        $this->assertSame('4800.00', $r->amount('MEAL_BLD'));
+        $this->assertSame('320.00', $r->amount('MEAL_FINE'));
     }
 }

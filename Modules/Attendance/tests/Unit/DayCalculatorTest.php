@@ -8,6 +8,7 @@ use Modules\Attendance\Enums\OtMode;
 use Modules\Attendance\Enums\TimecardException;
 use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Timecards\DayCalculator;
+use Modules\Attendance\Timecards\DayPayRules;
 use Modules\Attendance\Timecards\DayResult;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -99,11 +100,11 @@ class DayCalculatorTest extends TestCase
     {
         return [
             ['08:05:59', true, 0],
-            ['08:06:00', true, 1],
-            ['08:06:59', true, 1],
-            ['08:07:00', true, 2],
-            ['08:36:00', true, 31],
-            ['10:00:30', true, 115],
+            ['08:06:00', true, 0],
+            ['08:06:59', true, 0],
+            ['08:07:00', true, 1],
+            ['08:36:00', true, 30],
+            ['10:00:30', true, 114],
             ['10:01:00', true, 0],
             ['08:36:00', false, 0],
         ];
@@ -116,6 +117,18 @@ class DayCalculatorTest extends TestCase
         $this->assertSame($expected, $r->lateInMinutes);
     }
 
+    public function test_late_ignores_seconds_in_the_late_from_minute(): void
+    {
+        $shift = ['late_from' => '08:30:00'];
+
+        $onTime = $this->calc(['08:30:41', '17:00'], late: true, shift: $shift);
+        $this->assertSame(0, $onTime->lateInMinutes);
+        $this->assertSame('08:30:41', $onTime->firstIn->format('H:i:s'));
+
+        $this->assertSame(0, $this->calc(['08:30:59', '17:00'], late: true, shift: $shift)->lateInMinutes);
+        $this->assertSame(1, $this->calc(['08:31:00', '17:00'], late: true, shift: $shift)->lateInMinutes);
+    }
+
     public function test_late_from_comes_from_the_shift(): void
     {
         $r = $this->calc(['08:57', '17:40'], late: true, shift: [
@@ -126,7 +139,7 @@ class DayCalculatorTest extends TestCase
             'half_day_from' => '12:50',
             'early_leave_from' => '15:20',
         ]);
-        $this->assertSame(37, $r->lateInMinutes);
+        $this->assertSame(36, $r->lateInMinutes);
     }
 
     public static function earlyOutProvider(): array
@@ -153,7 +166,7 @@ class DayCalculatorTest extends TestCase
     public function test_morning_and_evening_late_can_overlap(): void
     {
         $r = $this->calc(['08:36', '16:30'], late: true, eveningLate: true);
-        $this->assertSame(31, $r->lateInMinutes);
+        $this->assertSame(30, $r->lateInMinutes);
         $this->assertSame(30, $r->earlyOutMinutes);
     }
 
@@ -236,5 +249,84 @@ class DayCalculatorTest extends TestCase
         $r = $this->calc(['07:24', '18:03'], OtMode::BOTH, late: true);
         $this->assertSame([DayType::FULL, 1.0, false, 0, 0, 30, 60, null],
             [$r->dayType, $r->dayValue, $r->shortLeave, $r->lateInMinutes, $r->earlyOutMinutes, $r->otMorningMinutes, $r->otEveningMinutes, $r->exception]);
+    }
+
+    public function test_late_beyond_the_half_day_limit_is_a_half_day_and_late_is_capped(): void
+    {
+        $rules = new DayPayRules(120, 120, 30);
+        $s = new Shift([
+            'start_time' => '08:00:00',
+            'end_time' => '17:00:00',
+            'late_from' => '08:06:00',
+            'morning_cutoff' => '12:00:00',
+            'half_day_from' => '12:30:00',
+            'early_leave_from' => '15:00:00',
+        ]);
+        $punches = [
+            CarbonImmutable::parse($this->workDate.' 10:30'),
+            CarbonImmutable::parse($this->workDate.' 17:00'),
+        ];
+        $r = (new DayCalculator)->calculate($this->workDate, $s, [], OtMode::NONE, true, $punches, true, $rules);
+
+        $this->assertSame(DayType::HALF, $r->dayType);
+        $this->assertSame(0.5, $r->dayValue);
+        $this->assertSame(120, $r->lateInMinutes);
+    }
+
+    public function test_evening_ot_starts_after_the_grace_minutes(): void
+    {
+        $rules = new DayPayRules(120, 120, 30);
+        $s = new Shift([
+            'start_time' => '08:00:00',
+            'end_time' => '17:00:00',
+            'late_from' => '08:06:00',
+            'morning_cutoff' => '10:00:00',
+            'half_day_from' => '12:30:00',
+            'early_leave_from' => '15:00:00',
+        ]);
+        $punches = [
+            CarbonImmutable::parse($this->workDate.' 08:00'),
+            CarbonImmutable::parse($this->workDate.' 18:00'),
+        ];
+        $r = (new DayCalculator)->calculate($this->workDate, $s, [], OtMode::EVENING, false, $punches, true, $rules);
+
+        $this->assertSame(30, $r->otEveningMinutes);
+    }
+
+    public function test_evening_ot_with_grace_30_from_1730_to_1830_is_30(): void
+    {
+        $r = $this->eveningOtWithGrace('18:30', 30);
+        $this->assertSame(30, $r->otEveningMinutes);
+    }
+
+    public function test_evening_ot_with_grace_15_uses_15_minute_blocks(): void
+    {
+        $r = $this->eveningOtWithGrace('18:30', 15);
+        $this->assertSame(45, $r->otEveningMinutes);
+    }
+
+    public function test_evening_ot_before_grace_ends_is_zero(): void
+    {
+        $r = $this->eveningOtWithGrace('17:50', 30);
+        $this->assertSame(0, $r->otEveningMinutes);
+    }
+
+    private function eveningOtWithGrace(string $out, int $grace): DayResult
+    {
+        $rules = new DayPayRules(120, 120, $grace);
+        $s = new Shift([
+            'start_time' => '08:30:00',
+            'end_time' => '17:30:00',
+            'late_from' => '08:36:00',
+            'morning_cutoff' => '10:30:00',
+            'half_day_from' => '12:30:00',
+            'early_leave_from' => '15:30:00',
+        ]);
+        $punches = [
+            CarbonImmutable::parse($this->workDate.' 08:30'),
+            CarbonImmutable::parse($this->workDate.' '.$out),
+        ];
+
+        return (new DayCalculator)->calculate($this->workDate, $s, [], OtMode::EVENING, false, $punches, true, $rules);
     }
 }

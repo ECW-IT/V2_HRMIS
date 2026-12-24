@@ -9,8 +9,18 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
-<body class="min-h-full bg-gradient-to-b from-slate-100 via-slate-50 to-[var(--color-erp-accent-soft)] font-sans antialiased">
-    <div class="flex min-h-screen flex-col">
+<body class="relative min-h-full bg-[#eff3f4] font-sans antialiased">
+    <div
+        class="pointer-events-none fixed inset-0 bg-cover bg-center bg-no-repeat"
+        style="background-image: url('{{ asset('images/Building.png') }}'); background-attachment: fixed; opacity: 0.5; z-index: 0;"
+        aria-hidden="true"
+    ></div>
+    <div
+        class="pointer-events-none fixed inset-0"
+        style="background: rgba(31, 110, 201, 0.15); z-index: 1;"
+        aria-hidden="true"
+    ></div>
+    <div class="relative z-10 flex min-h-screen flex-col">
         <main class="flex flex-1 items-center justify-center px-4 py-10">
             {{ $slot }}
         </main>

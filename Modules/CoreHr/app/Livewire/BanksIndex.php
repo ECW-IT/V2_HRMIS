@@ -2,6 +2,7 @@
 
 namespace Modules\CoreHr\Livewire;
 
+use App\Support\UniqueCode;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -51,6 +52,20 @@ class BanksIndex extends Component
     {
         $this->authorize('settings.manage');
 
+        if ($this->editingId === null && trim($this->code) === '') {
+            $generated = UniqueCode::fromName(
+                $this->name,
+                function (string $code): bool {
+                    $padded = str_pad(substr($code, 0, 4), 4, '0');
+
+                    return Bank::query()->where('code', $padded)->exists();
+                },
+                4,
+                'BANK',
+            );
+            $this->code = str_pad(substr($generated, 0, 4), 4, '0');
+        }
+
         $validated = $this->validate([
             'code' => ['required', 'string', 'size:4', Rule::unique('banks', 'code')->ignore($this->editingId)],
             'name' => ['required', 'string', 'max:150'],
@@ -64,7 +79,6 @@ class BanksIndex extends Component
             ]);
         } else {
             Bank::query()->findOrFail($this->editingId)->update([
-                'code' => $validated['code'],
                 'name' => $validated['name'],
             ]);
         }

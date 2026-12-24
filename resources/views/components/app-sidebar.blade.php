@@ -81,6 +81,7 @@
             'route' => NavPermissionCatalog::firstRoute([
                 'nav.access-control.users' => 'access-control.users.index',
                 'nav.access-control.roles' => 'access-control.roles.index',
+                'nav.access-control.permissions' => 'access-control.permissions.index',
             ]),
             'active' => $routeIs('access-control.*'),
         ],
@@ -105,16 +106,18 @@
     if ($user && $user->can('nav.approvals.index')) {
         $approvalCount = app(\Modules\Workflow\Services\ApprovalService::class)
             ->pendingFor($user)
+            ->map(fn ($request) => $request->groupId())
+            ->unique()
             ->count();
     }
 @endphp
 
 <aside class="dash-side" style="--shell-bg-image: url('{{ asset('images/shell2.jpg') }}')">
-    <div style="display:flex;align-items:center;gap:0.5rem;margin:0;padding:0.65rem;">
-        <img src="{{ asset('images/logo-icon.png') }}" alt="" style="height:1.75rem;width:1.75rem;border-radius:0.3rem;object-fit:contain;">
-        <div class="dash-side-text">
-            <div style="font-size:0.8125rem;font-weight:700;line-height:1.1;color:#fff;">ECW HRIS</div>
-            {{-- <div style="font-size:0.62rem;color:#fff;">v2</div> --}}
+    <div class="dash-side-brand">
+        <img src="{{ asset('images/logo-icon.png') }}" alt="" class="dash-side-brand-icon">
+        <div class="dash-side-text dash-side-brand-copy">
+            <img src="{{ asset('images/edirisingha-logo-clear.png') }}?v=2" alt="Edirisingha" class="dash-side-brand-logo">
+            <div class="dash-side-brand-name">ECW HRIS</div>
         </div>
     </div>
 

@@ -86,8 +86,8 @@
         </p>
     </div>
 
-    <footer class="mt-5 text-center text-xs text-slate-500">
-        <p>&copy; {{ date('Y') }} ECW Software Solutions. All rights reserved.</p>
-        <p class="mt-1 text-slate-400">Powered by HR Management System v2</p>
+    <footer class="mt-5 text-center text-xs font-medium text-slate-800">
+        <p>&copy; 2026 ECW Software Solutions. All rights reserved.</p>
+        <p class="mt-1 text-slate-700">Powered by HR Management System v2.0</p>
     </footer>
 </div>

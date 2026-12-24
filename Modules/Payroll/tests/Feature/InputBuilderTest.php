@@ -10,19 +10,25 @@ use Illuminate\Support\Facades\Gate;
 use Modules\Attendance\Services\SummaryService;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Services\BankAccountService;
+use Modules\Organisation\Database\Seeders\StaffWorkCategorySeeder;
+use Modules\Organisation\Models\StaffWorkCategory;
 use Modules\Payroll\Calculator\ComponentSpec;
 use Modules\Payroll\Calculator\PayCalculator;
 use Modules\Payroll\Database\Seeders\LoanTypeSeeder;
 use Modules\Payroll\Database\Seeders\PayComponentSeeder;
+use Modules\Payroll\Database\Seeders\PayGroupSeeder;
 use Modules\Payroll\Database\Seeders\PayRuleSeeder;
 use Modules\Payroll\Enums\ExtraDayMethod;
 use Modules\Payroll\Exceptions\PayCalculationError;
+use Modules\Payroll\Models\EmployeeComponent;
+use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Run\InputBuilder;
 use Modules\Payroll\Services\AdvanceService;
 use Modules\Payroll\Services\CompensationService;
 use Modules\Payroll\Services\LoanService;
 use Modules\Payroll\Services\PayComponentService;
 use Modules\Payroll\Services\PayEntryService;
+use Modules\Payroll\Services\PayRateService;
 use Modules\Payroll\Services\PayRuleService;
 use Modules\Payroll\Services\PayRunService;
 use Modules\Workflow\Services\ApprovalService;
@@ -193,6 +199,45 @@ class InputBuilderTest extends TestCase
         app(InputBuilder::class)->build($summary, $run, app(PayRuleService::class)->rulesFor($e->company, $p->end_date), $this->specs());
     }
 
+    public function test_ot_rate_uses_the_pay_group_hours_divisor(): void
+    {
+        $this->seed(PayGroupSeeder::class);
+        $this->seed(StaffWorkCategorySeeder::class);
+        $wages = $this->paid();
+        $shop = $this->paid(c: $wages->company);
+        $fixed = $this->paid(c: $wages->company, comp: [
+            'ot_rate_mode' => 'FIXED',
+            'ot_rate' => '250.00',
+        ]);
+        $by = $this->officer($wages->company);
+        $this->ensureHourly($wages, $by);
+
+        $wagesStaff = StaffWorkCategory::query()->where('code', 'WBO')->sole();
+        $shopStaff = StaffWorkCategory::query()->where('code', 'SHO')->sole();
+        $wages->update(['staff_work_category_id' => $wagesStaff->id]);
+        $shop->update(['staff_work_category_id' => $shopStaff->id]);
+        $fixed->update(['staff_work_category_id' => $wagesStaff->id]);
+
+        $p = $this->closedPeriod($wages->company);
+        $this->summary($wages, $p);
+        $this->summary($shop, $p);
+        $this->summary($fixed, $p);
+        $run = app(PayRunService::class)->open($p, $by);
+        $rules = app(PayRuleService::class)->rulesFor($wages->company, $p->end_date);
+        $summaries = app(SummaryService::class)->final($p);
+
+        $wagesInput = app(InputBuilder::class)->build($summaries->firstWhere('employment_id', $wages->id), $run, $rules, $this->specs())['input'];
+        $shopInput = app(InputBuilder::class)->build($summaries->firstWhere('employment_id', $shop->id), $run, $rules, $this->specs())['input'];
+        $fixedInput = app(InputBuilder::class)->build($summaries->firstWhere('employment_id', $fixed->id), $run, $rules, $this->specs())['input'];
+
+        $this->assertSame('450.00', $wagesInput->otRate);
+        $this->assertSame('375.00', $shopInput->otRate);
+        $this->assertSame('250.00', $fixedInput->otRate);
+        $this->assertTrue($wagesInput->rules->usePayGroup);
+        $this->assertSame('60000.00', $wagesInput->packageAmount);
+        $this->assertSame('60000.00', $wagesInput->fixedPackageAmount);
+    }
+
     public function test_snapshot_holds_the_bank_account_and_names_as_at_the_run(): void
     {
         $e = $this->paid();
@@ -212,6 +257,107 @@ class InputBuilderTest extends TestCase
         $this->assertSame('N Perera', $snap['account_name']);
         $this->assertSame($e->employee_no, $snap['employee_no']);
         $this->assertSame($e->person->name_with_initials, $snap['name']);
+    }
+
+    public function test_meal_flags_write_one_meals_line_and_ignore_the_pay_entry(): void
+    {
+        $e = $this->paid();
+        $by = $this->officer($e->company);
+        $this->ensureHourly($e, $by);
+
+        $rates = app(PayRateService::class);
+        foreach (['BREAKFAST' => '300.00', 'LUNCH' => '400.00'] as $code => $amount) {
+            $component = PayComponent::query()->where('code', $code)->firstOrFail();
+            $rates->create([
+                'company_id' => $e->company_id,
+                'pay_component_id' => $component->id,
+                'amount' => $amount,
+                'effective_from' => '2026-01-01',
+                'status' => 'ACTIVE',
+            ]);
+        }
+
+        $e->update([
+            'food_breakfast' => true,
+            'food_lunch' => true,
+            'food_dinner' => false,
+        ]);
+
+        $p = $this->closedPeriod($e->company);
+        $this->summary($e, $p);
+        app(PayEntryService::class)->add($e, $p, ['component_code' => 'MEALS', 'amount' => '3000.00'], $by);
+
+        $run = app(PayRunService::class)->open($p, $by);
+        $summary = app(SummaryService::class)->final($p)->firstWhere('employment_id', $e->id);
+        $input = app(InputBuilder::class)->build(
+            $summary,
+            $run,
+            app(PayRuleService::class)->rulesFor($e->company, $p->end_date),
+            $this->specs(),
+        )['input'];
+
+        $items = collect($input->items);
+        $this->assertSame('700.00', $items->firstWhere('code', 'MEALS')?->amount);
+        $this->assertNull($items->firstWhere('code', 'BREAKFAST'));
+        $this->assertNull($items->firstWhere('code', 'LUNCH'));
+        $this->assertNull($items->firstWhere('code', 'DINNER'));
+        $this->assertCount(1, $items->where('code', 'MEALS'));
+
+        $result = app(PayCalculator::class)->calculate($input);
+        $this->assertSame('700.00', $result->amount('MEALS'));
+    }
+
+    public function test_meal_flags_write_meals_total_even_when_stored_meals_component_is_zero(): void
+    {
+        $e = $this->paid();
+        $by = $this->officer($e->company);
+        $this->ensureHourly($e, $by);
+
+        $rates = app(PayRateService::class);
+        foreach (['BREAKFAST' => '2000.00', 'LUNCH' => '2000.00'] as $code => $amount) {
+            $component = PayComponent::query()->where('code', $code)->firstOrFail();
+            $rates->create([
+                'company_id' => $e->company_id,
+                'pay_component_id' => $component->id,
+                'amount' => $amount,
+                'effective_from' => '2026-01-01',
+                'status' => 'ACTIVE',
+            ]);
+        }
+
+        $meals = PayComponent::query()->where('code', 'MEALS')->firstOrFail();
+        EmployeeComponent::query()->create([
+            'company_id' => $e->company_id,
+            'employment_id' => $e->id,
+            'pay_component_id' => $meals->id,
+            'amount' => '0.00',
+            'effective_from' => '2026-01-01',
+            'effective_to' => null,
+        ]);
+
+        $e->update([
+            'food_breakfast' => true,
+            'food_lunch' => true,
+            'food_dinner' => false,
+        ]);
+
+        $p = $this->closedPeriod($e->company);
+        $this->summary($e, $p);
+        $run = app(PayRunService::class)->open($p, $by);
+        $summary = app(SummaryService::class)->final($p)->firstWhere('employment_id', $e->id);
+        $input = app(InputBuilder::class)->build(
+            $summary,
+            $run,
+            app(PayRuleService::class)->rulesFor($e->company, $p->end_date),
+            $this->specs(),
+        )['input'];
+
+        $items = collect($input->items);
+        $this->assertSame('4000.00', $items->firstWhere('code', 'MEALS')?->amount);
+        $this->assertCount(1, $items->where('code', 'MEALS'));
+
+        $result = app(PayCalculator::class)->calculate($input);
+        $this->assertSame('4000.00', $result->amount('MEALS'));
     }
 
     private function specs(): array

@@ -1,7 +1,6 @@
 <div class="p-4">
     <div class="mb-4">
         <h1 class="text-lg font-semibold text-slate-800">Expected working days</h1>
-        <p class="text-sm text-slate-500">Days each category must work in a pay period. Entered, not derived from the calendar.</p>
     </div>
 
     @if ($companyId === null)

@@ -52,8 +52,6 @@ final class AdvanceService
             throw new InvalidAdvance('Advance amount must be greater than zero.');
         }
 
-        $this->assertWithinLimit($e, $p, $amount);
-
         $requestedOn = trim((string) ($requestedOn ?? ''));
         if ($requestedOn === '') {
             $requestedOn = now(config('app.timezone'))->toDateString();
@@ -375,34 +373,6 @@ final class AdvanceService
 
             return $advance->fresh();
         });
-    }
-
-    private function assertWithinLimit(Employment $e, PayPeriod $p, string $amount): void
-    {
-        $comp = $this->compensation->on($e, $this->dateString($p->end_date));
-        $basic = $comp !== null ? $this->money($comp->basic_salary) : '0.00';
-
-        if (bccomp($basic, '0.00', 2) === 0) {
-            return;
-        }
-
-        $percent = (string) config('payroll.advance_limit_percent', 50);
-        $limit = bcmul($basic, bcdiv($percent, '100', 6), 2);
-
-        $existing = SalaryAdvance::query()
-            ->where('employment_id', $e->id)
-            ->where('pay_period_id', $p->id)
-            ->whereIn('status', [
-                AdvanceStatus::PENDING,
-                AdvanceStatus::APPROVED,
-                AdvanceStatus::PAID,
-            ])
-            ->sum('amount');
-
-        $total = bcadd($this->money($existing), $amount, 2);
-        if (bccomp($total, $limit, 2) > 0) {
-            throw new InvalidAdvance('Advances for this period exceed half of basic salary.');
-        }
     }
 
     private function assertPeriodAcceptsAdvances(PayPeriod $p): void

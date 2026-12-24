@@ -45,6 +45,22 @@
     [x-cloak] {
         display: none !important;
     }
+
+    /*
+     * System-wide Title Case: capitalize the first letter of every word.
+     * Inputs, textareas and code blocks keep their raw text.
+     */
+    body {
+        text-transform: capitalize;
+    }
+
+    input,
+    textarea,
+    code,
+    pre,
+    [data-no-capitalize] {
+        text-transform: none;
+    }
 }
 
 @layer utilities {
@@ -176,7 +192,45 @@
         flex-direction: column;
         border-right: 1px solid rgb(255 255 255 / 0.15);
     }
-    .dash-side > * { position: relative; z-index: 1; }
+    .dash-side > * { position: relative; z-index: 2; }
+    .dash-side-brand {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0;
+        padding: 0.55rem 0.65rem 0.4rem;
+    }
+    .dash-side-brand-icon {
+        display: none;
+        height: 1.75rem;
+        width: 1.75rem;
+        flex-shrink: 0;
+        border-radius: 0.3rem;
+        object-fit: contain;
+    }
+    .dash-side-brand-copy {
+        display: flex;
+        width: 100%;
+        flex-direction: column;
+        align-items: center;
+        gap: 0;
+    }
+    .dash-side-brand-logo {
+        display: block;
+        width: 100%;
+        max-width: 10.5rem;
+        height: auto;
+        object-fit: contain;
+        filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.35));
+    }
+    .dash-side-brand-name {
+        margin-top: 0.05rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        line-height: 1;
+        letter-spacing: 0.04em;
+        color: #fff;
+    }
     .dash-topnav {
         border-bottom: 1px solid rgb(255 255 255 / 0.15);
     }
@@ -578,12 +632,14 @@
         margin-top: 0.3rem;
     }
     @media (max-width: 1100px) {
-        .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .dash-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
         .dash-charts { grid-template-columns: 1fr; }
     }
     @media (max-width: 800px) {
         .dash-side { width: 4.25rem; }
         .dash-side .dash-side-text { display: none; }
+        .dash-side-brand { justify-content: center; padding: 0.65rem 0.4rem; }
+        .dash-side-brand-icon { display: block; }
         .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
@@ -709,6 +765,7 @@
         font-weight: 700;
         color: #333;
         background: #eef3f8;
+        text-transform: capitalize;
     }
     .emp-sheet table.sheet-grid tr:nth-child(even) td.sheet-label { background: #e4ebf3; }
     .emp-sheet table.sheet-grid td.sheet-value { width: 15%; color: #111; }
@@ -746,6 +803,7 @@
         font-size: 0.8125rem;
         font-weight: 700;
         letter-spacing: 0.01em;
+        text-transform: capitalize;
     }
     .profile-grid {
         display: grid;
@@ -780,6 +838,7 @@
         font-weight: 600;
         color: #334155;
         line-height: 1.2;
+        text-transform: capitalize;
     }
     .profile-field-control {
         min-width: 0;

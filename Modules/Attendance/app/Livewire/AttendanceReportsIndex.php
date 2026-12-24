@@ -3,6 +3,7 @@
 namespace Modules\Attendance\Livewire;
 
 use App\Support\Company\CompanyContext;
+use App\Support\Reports\ReportEmploymentFilter;
 use App\Support\Reports\ReportsNav;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\View\View;
@@ -10,11 +11,9 @@ use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Attendance\Exports\AttendanceReportExport;
 use Modules\Attendance\Models\Shift;
-use Modules\Attendance\Services\CorrectionReportService;
 use Modules\Attendance\Services\DailyAttendanceReportService;
 use Modules\Attendance\Services\IndividualAttendanceSummaryService;
 use Modules\Attendance\Services\OtReportService;
-use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Support\OrgUnitOptions;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -28,20 +27,17 @@ class AttendanceReportsIndex extends Component
         'invalid' => 'Invalid report',
         'ot' => 'OT report',
         'summary' => 'Attendance summary individual',
-        'correction' => 'Correction report',
     ];
 
     public string $reportType = 'present';
-
-    public string $dateMode = 'daily';
-
-    public string $date = '';
 
     public string $dateFrom = '';
 
     public string $dateTo = '';
 
-    public string $orgUnitId = '';
+    public string $callingName = '';
+
+    public string|int|null $departmentId = null;
 
     public string $shiftId = '';
 
@@ -65,22 +61,17 @@ class AttendanceReportsIndex extends Component
     public function mount(): void
     {
         $this->authorize('timecard.view');
-        $now = now(config('app.timezone'));
-        $this->date = $now->toDateString();
-        $this->dateFrom = $now->copy()->startOfMonth()->toDateString();
-        $this->dateTo = $now->toDateString();
+        $today = now(config('app.timezone'))->toDateString();
+        $this->dateFrom = $today;
+        $this->dateTo = $today;
     }
 
     public function updatedReportType(): void
     {
-        $this->clearResult();
-        if ($this->reportType === 'summary') {
-            $this->dateMode = 'range';
+        if (! array_key_exists($this->reportType, self::TYPES)) {
+            $this->reportType = 'present';
         }
-    }
 
-    public function updatedDateMode(): void
-    {
         $this->clearResult();
     }
 
@@ -88,13 +79,12 @@ class AttendanceReportsIndex extends Component
         DailyAttendanceReportService $daily,
         OtReportService $ot,
         IndividualAttendanceSummaryService $summary,
-        CorrectionReportService $corrections,
     ): void {
         $this->authorize('timecard.view');
         $this->error = null;
 
         try {
-            $result = $this->build($daily, $ot, $summary, $corrections);
+            $result = $this->build($daily, $ot, $summary);
         } catch (RuntimeException $e) {
             $this->error = $e->getMessage();
             $this->clearResult();
@@ -111,10 +101,9 @@ class AttendanceReportsIndex extends Component
         DailyAttendanceReportService $daily,
         OtReportService $ot,
         IndividualAttendanceSummaryService $summary,
-        CorrectionReportService $corrections,
     ): BinaryFileResponse {
         $this->authorize('timecard.view');
-        $result = $this->build($daily, $ot, $summary, $corrections);
+        $result = $this->build($daily, $ot, $summary);
         $slug = str_replace('_', '-', $this->reportType);
 
         return Excel::download(
@@ -127,29 +116,34 @@ class AttendanceReportsIndex extends Component
     {
         $this->authorize('timecard.view');
 
-        if ($this->dateMode !== 'daily' || ! in_array($this->reportType, ['present', 'absent', 'invalid'], true)) {
-            throw new RuntimeException('PDF download is available for daily present, absent, and invalid reports.');
+        if (! $this->canDownloadPdf()) {
+            throw new RuntimeException('PDF download is available for present, absent, and invalid reports when From and To are the same date.');
         }
 
-        $date = $this->resolvedDailyDate();
-        $org = $this->orgUnitId;
+        $date = $this->dateFrom;
+        $org = '';
         $shift = $this->shiftId;
+        $calling = trim($this->callingName);
+        $department = $this->departmentId !== null && $this->departmentId !== ''
+            ? (string) $this->departmentId
+            : '';
+        $employmentId = $this->employmentIdInt();
 
         [$view, $filename, $report] = match ($this->reportType) {
             'present' => [
                 'attendance::pdf.daily-present-report',
                 'employee-attendance-report-'.$date.'.pdf',
-                $daily->buildPresent($date, $org, $shift),
+                $daily->buildPresent($date, $org, $shift, '', $calling, $department, '', $employmentId),
             ],
             'absent' => [
                 'attendance::pdf.daily-attendance-report',
                 'employee-absent-report-'.$date.'.pdf',
-                $daily->build($date, $org, $shift),
+                $daily->build($date, $org, $shift, '', $calling, $department, '', $employmentId),
             ],
             default => [
                 'attendance::pdf.daily-incomplete-report',
                 'incomplete-attendance-report-'.$date.'.pdf',
-                $daily->buildIncomplete($date, $org, $shift),
+                $daily->buildIncomplete($date, $org, $shift, '', $calling, $department, '', $employmentId),
             ],
         };
 
@@ -167,24 +161,13 @@ class AttendanceReportsIndex extends Component
         $this->authorize('timecard.view');
 
         $companyId = CompanyContext::id();
-        $employees = $companyId === null
-            ? collect()
-            : Employment::query()
-                ->where('company_id', $companyId)
-                ->with('person')
-                ->orderBy('employee_no')
-                ->get()
-                ->mapWithKeys(fn (Employment $e) => [
-                    $e->id => $e->employee_no.' — '.$e->person->displayCallingName(),
-                ]);
 
         return view('attendance::livewire.attendance-reports-index', [
             'reportTypes' => self::TYPES,
-            'employees' => $employees,
-            'units' => OrgUnitOptions::forCompany(null),
+            'employeeOptions' => ReportEmploymentFilter::employeeOptions($companyId, null, true),
+            'departments' => $companyId === null ? [] : OrgUnitOptions::departments($companyId),
             'shifts' => Shift::query()->where('is_active', true)->orderBy('code')->get(),
-            'canPdf' => $this->dateMode === 'daily'
-                && in_array($this->reportType, ['present', 'absent', 'invalid'], true),
+            'canPdf' => $this->canDownloadPdf(),
         ])->layout('components.layouts.module', [
             'moduleName' => 'Reports',
             'title' => 'Attendance reports',
@@ -199,22 +182,22 @@ class AttendanceReportsIndex extends Component
         DailyAttendanceReportService $daily,
         OtReportService $ot,
         IndividualAttendanceSummaryService $summary,
-        CorrectionReportService $corrections,
     ): array {
         [$from, $to] = $this->resolvedRange();
-        $org = $this->orgUnitId;
+        $org = '';
         $shift = $this->shiftId;
-        $employmentId = $this->employmentId !== null && $this->employmentId !== ''
-            ? (int) $this->employmentId
-            : null;
+        $calling = trim($this->callingName);
+        $department = $this->departmentId !== null && $this->departmentId !== ''
+            ? (string) $this->departmentId
+            : '';
+        $employmentId = $this->employmentIdInt();
 
         return match ($this->reportType) {
-            'present' => $daily->tabularPresent($from, $to, $org, $shift),
-            'absent' => $daily->tabularAbsent($from, $to, $org, $shift),
-            'invalid' => $daily->tabularIncomplete($from, $to, $org, $shift),
-            'ot' => $ot->run($from, $to, $org, $employmentId),
-            'summary' => $this->buildSummary($summary, $from, $to, $employmentId),
-            'correction' => $corrections->run($from, $to, $org, $employmentId),
+            'present' => $daily->tabularPresent($from, $to, $org, $shift, $calling, $department, '', $employmentId),
+            'absent' => $daily->tabularAbsent($from, $to, $org, $shift, $calling, $department, '', $employmentId),
+            'invalid' => $daily->tabularIncomplete($from, $to, $org, $shift, $calling, $department, '', $employmentId),
+            'ot' => $ot->run($from, $to, $org, $employmentId, $calling, $department),
+            'summary' => $this->buildSummary($summary, $from, $to, $employmentId, $calling, $department),
             default => throw new RuntimeException('Unknown report type.'),
         };
     }
@@ -227,12 +210,14 @@ class AttendanceReportsIndex extends Component
         string $from,
         string $to,
         ?int $employmentId,
+        string $callingName = '',
+        string $departmentId = '',
     ): array {
         if ($employmentId === null) {
             throw new RuntimeException('Select an employee for the attendance summary.');
         }
 
-        $result = $summary->run($employmentId, $from, $to);
+        $result = $summary->run($employmentId, $from, $to, $callingName, $departmentId);
 
         return [
             'title' => $result['title'],
@@ -246,26 +231,27 @@ class AttendanceReportsIndex extends Component
      */
     private function resolvedRange(): array
     {
-        if ($this->reportType === 'summary' || $this->dateMode === 'range') {
-            if ($this->dateFrom === '' || $this->dateTo === '') {
-                throw new RuntimeException('Enter from and to dates.');
-            }
-
-            return [$this->dateFrom, $this->dateTo];
+        if ($this->dateFrom === '' || $this->dateTo === '') {
+            throw new RuntimeException('Enter from and to dates.');
         }
 
-        $date = $this->resolvedDailyDate();
-
-        return [$date, $date];
+        return [$this->dateFrom, $this->dateTo];
     }
 
-    private function resolvedDailyDate(): string
+    private function employmentIdInt(): ?int
     {
-        if ($this->date === '') {
-            throw new RuntimeException('Enter a date.');
+        if ($this->employmentId === null || $this->employmentId === '') {
+            return null;
         }
 
-        return $this->date;
+        return (int) $this->employmentId;
+    }
+
+    private function canDownloadPdf(): bool
+    {
+        return in_array($this->reportType, ['present', 'absent', 'invalid'], true)
+            && $this->dateFrom !== ''
+            && $this->dateFrom === $this->dateTo;
     }
 
     private function clearResult(): void

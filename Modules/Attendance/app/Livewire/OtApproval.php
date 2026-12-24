@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\AccessControl\Support\PageAccess;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Services\OtApprovalService;
 use Modules\Attendance\Support\AttendanceNav;
@@ -224,7 +225,7 @@ class OtApproval extends Component
 
     public function render(): View
     {
-        $this->authorize('ot.approve');
+        PageAccess::authorizeAny(['timecard.view', 'ot.approve']);
         $period = $this->periodId ? PayPeriod::query()->find($this->periodId) : null;
         $rows = $period === null ? collect() : $this->rows($period);
         $approvedMinutes = (int) $rows->sum(fn (Timecard $card) => (int) ($card->ot_approved_minutes ?? 0));
@@ -235,6 +236,7 @@ class OtApproval extends Component
             'rows' => $rows,
             'otHours' => number_format($approvedMinutes / 60, 2),
             'allSelected' => $this->allVisibleSelected($visibleIds),
+            'canManage' => auth()->user()?->can('ot.approve') ?? false,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Time',
             'title' => 'OT approval',

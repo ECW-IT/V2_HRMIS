@@ -16,6 +16,8 @@ use Modules\Attendance\Services\OtApprovalService;
 use Modules\Attendance\Services\TimecardService;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
+use Modules\Payroll\Models\PayGroup;
+use Modules\Payroll\Models\PayGroupSetting;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -97,6 +99,30 @@ class OtApprovalServiceTest extends TestCase
         } catch (InvalidOtDecision) {
         }
         $this->assertSame(60, $this->svc->approve($t, 60, $by, 'Only one hour authorised')->ot_approved_minutes);
+    }
+
+    public function test_approval_block_follows_pay_group_ot_grace_minutes(): void
+    {
+        $e = $this->evening();
+        $group = PayGroup::factory()->create();
+        PayGroupSetting::factory()->create([
+            'pay_group_id' => $group->id,
+            'ot_grace_minutes' => 15,
+            'effective_from' => '2026-01-01',
+        ]);
+        $e->update(['pay_group_id' => $group->id]);
+
+        $t = $this->otDay($e->fresh(), '2026-12-01', '18:00:00');
+        $this->assertSame(45, (int) $t->ot_evening_minutes);
+
+        $by = $this->approver($e);
+        try {
+            $this->svc->approve($t, 10, $by, 'Not a 15-minute block');
+            $this->fail('not a block');
+        } catch (InvalidOtDecision) {
+        }
+
+        $this->assertSame(15, $this->svc->approve($t, 15, $by, 'Only 15 minutes authorised')->ot_approved_minutes);
     }
 
     public function test_refuse_sets_zero_and_needs_a_reason(): void

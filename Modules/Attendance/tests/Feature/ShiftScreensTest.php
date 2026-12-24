@@ -113,6 +113,7 @@ class ShiftScreensTest extends TestCase
             ->set('province', 'Western')
             ->set('electorateDistrict', 'Gampaha')
             ->set('gnDivision', 'Nittambuwa North')
+            ->set('distanceKm', '12.5')
             ->set('mobile', '0771234567')
             ->set('addressLine1', '12 Main St')
             ->set('city', 'Nittambuwa')

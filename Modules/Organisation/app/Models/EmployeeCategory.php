@@ -24,6 +24,7 @@ class EmployeeCategory extends Model
         'evening_ot',
         'late_deduction',
         'evening_late',
+        'pay_group_id',
     ];
 
     protected function casts(): array
@@ -35,6 +36,7 @@ class EmployeeCategory extends Model
             'evening_ot' => 'boolean',
             'late_deduction' => 'boolean',
             'evening_late' => 'boolean',
+            'pay_group_id' => 'integer',
         ];
     }
 

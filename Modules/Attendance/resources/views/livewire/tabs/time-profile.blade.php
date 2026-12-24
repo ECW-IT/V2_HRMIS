@@ -56,8 +56,8 @@
             <tbody>
                 @forelse ($history as $row)
                     <tr class="border-t">
-                        <td class="px-3 py-2">{{ $row->effective_from->format('Y-m-d') }}</td>
-                        <td class="px-3 py-2">{{ $row->effective_to?->format('Y-m-d') ?? '—' }}</td>
+                        <td class="px-3 py-2">{{ $row->effective_from->format('l, Y-m-d') }}</td>
+                        <td class="px-3 py-2">{{ $row->effective_to?->format('l, Y-m-d') ?? '—' }}</td>
                         <td class="px-3 py-2">{{ $row->shift->code }}</td>
                         <td class="px-3 py-2">{{ $row->uses_custom_times ? 'Custom times' : 'Shift' }}</td>
                         <td class="px-3 py-2">{{ $row->attendance_mode->value }}</td>
@@ -153,7 +153,6 @@
                         <input type="checkbox" wire:model.live="use_custom_times" class="rounded border">
                         Custom times for this profile
                     </label>
-                    <p class="text-xs text-slate-500">Leave this off to use the shift's current times. Turn it on to keep these clock times until the next change.</p>
                     @if ($use_custom_times)
                         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
                             <div>

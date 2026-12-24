@@ -1,7 +1,6 @@
 <div class="p-4">
     <div class="mb-4">
         <h1 class="text-lg font-semibold text-slate-800">Audit log</h1>
-        <p class="text-sm text-slate-500">Read-only history of creates, updates and deletes.</p>
     </div>
 
     <div class="mb-4 grid grid-cols-1 gap-3 rounded border bg-white p-3 md:grid-cols-5">

@@ -5,6 +5,7 @@ namespace Modules\Attendance\Livewire;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\AccessControl\Support\PageAccess;
 use Modules\Attendance\Models\Device;
 use Modules\Attendance\Models\DeviceGroup;
 use Modules\Attendance\Models\Punch;
@@ -94,7 +95,7 @@ class DevicesIndex extends Component
 
     public function render(): View
     {
-        $this->authorize('attendance.device.manage');
+        PageAccess::authorizeAny(['attendance.punch.view', 'attendance.device.manage']);
 
         $today = now(config('app.timezone'))->toDateString();
         $devices = Device::query()->with('location')->orderBy('name')->get()->map(function (Device $device) use ($today) {
@@ -110,6 +111,7 @@ class DevicesIndex extends Component
             'devices' => $devices,
             'locations' => Location::query()->where('is_active', true)->orderBy('name')->get(),
             'deviceGroups' => DeviceGroup::query()->where('is_active', true)->orderBy('code')->get(['code', 'name']),
+            'canManage' => auth()->user()?->can('attendance.device.manage') ?? false,
         ])->layout('components.layouts.app', [
             'title' => 'Devices',
         ]);

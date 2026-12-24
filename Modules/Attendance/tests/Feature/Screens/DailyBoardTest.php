@@ -231,7 +231,7 @@ class DailyBoardTest extends TestCase
         $this->assertArrayNotHasKey($present->employee_no, $byNo->all());
         $this->assertSame('Nimal', $byNo[$absent->employee_no]['name']);
         $this->assertSame('Absent', $byNo[$absent->employee_no]['absent_leave']);
-        $this->assertSame('On leave', $byNo[$onLeave->employee_no]['absent_leave']);
+        $this->assertSame('Monthly Leave', $byNo[$onLeave->employee_no]['absent_leave']);
         $this->assertSame('Family function', $byNo[$onLeave->employee_no]['remark']);
     }
 
@@ -358,7 +358,7 @@ class DailyBoardTest extends TestCase
             ->set('from', '2026-12-01')->set('to', '2026-12-01')
             ->assertSee('Morning late')
             ->assertSee('Evening late')
-            ->assertSeeHtml('>31</td>')
+            ->assertSeeHtml('>30</td>')
             ->assertSeeHtml('>30</td>');
     }
 
@@ -441,12 +441,12 @@ class DailyBoardTest extends TestCase
 
         Livewire::test(DailyBoard::class)
             ->set('from', '2026-12-01')->set('to', '2026-12-01')
-            ->assertSeeHtml('>31</td>');
+            ->assertSeeHtml('>30</td>');
 
         $this->assertDatabaseHas('timecards', [
             'employment_id' => $employment->id,
             'work_date' => '2026-12-01',
-            'late_in_minutes' => 31,
+            'late_in_minutes' => 30,
             'early_out_minutes' => 0,
             'short_leave' => 1,
         ]);
@@ -470,13 +470,13 @@ class DailyBoardTest extends TestCase
 
         Livewire::test(DailyBoard::class)
             ->set('from', '2026-12-01')->set('to', '2026-12-01')
-            ->assertSeeHtml('>31</td>')
+            ->assertSeeHtml('>30</td>')
             ->assertSeeHtml('>30</td>');
 
         $this->assertDatabaseHas('timecards', [
             'employment_id' => $employment->id,
             'work_date' => '2026-12-01',
-            'late_in_minutes' => 31,
+            'late_in_minutes' => 30,
             'early_out_minutes' => 30,
         ]);
     }
@@ -530,6 +530,90 @@ class DailyBoardTest extends TestCase
             'work_date' => '2026-12-01',
             'early_out_minutes' => 30,
         ]);
+    }
+
+    public function test_board_recomputes_stale_morning_late_when_punches_are_unchanged(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $shift = $this->shift([
+            'start_time' => '08:30:00',
+            'end_time' => '17:30:00',
+            'late_from' => '08:30:00',
+            'morning_cutoff' => '10:30:00',
+            'half_day_from' => '12:30:00',
+            'early_leave_from' => '15:30:00',
+        ]);
+        $employment = $this->profiled('2026-01-01', $company, [
+            'shift_id' => $shift->id,
+            'late_deduction' => true,
+        ]);
+        $this->punch($employment, '2026-12-01 08:30:41');
+        $this->punch($employment, '2026-12-01 17:30:00');
+
+        $period = app(PayPeriodService::class)->ensure($company, 2026, 12);
+        Timecard::factory()->create([
+            'company_id' => $company->id,
+            'employment_id' => $employment->id,
+            'work_date' => '2026-12-01',
+            'pay_period_id' => $period->id,
+            'shift_id' => $shift->id,
+            'first_in' => '2026-12-01 08:30:41',
+            'last_out' => '2026-12-01 17:30:00',
+            'punch_count' => 2,
+            'day_type' => DayType::FULL,
+            'day_value' => 1,
+            'short_leave' => false,
+            'late_in_minutes' => 1,
+            'early_out_minutes' => 0,
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->assertSee('08:30')
+            ->assertDontSeeHtml('>1</td>');
+
+        $this->assertDatabaseHas('timecards', [
+            'employment_id' => $employment->id,
+            'work_date' => '2026-12-01',
+            'late_in_minutes' => 0,
+        ]);
+    }
+
+    public function test_board_clears_late_waiver_when_late_minutes_change_and_allows_reapproval(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, ['late_deduction' => true]);
+        $this->punch($employment, '2026-12-01 08:36:00');
+        $this->punch($employment, '2026-12-01 17:00:00');
+        $card = app(TimecardService::class)->compute($employment, '2026-12-01');
+        $card->forceFill(['late_waived' => true, 'late_in_minutes' => 31])->save();
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->assertSeeHtml('>30</td>');
+
+        $card = $card->fresh();
+        $this->assertSame(30, (int) $card->late_in_minutes);
+        $this->assertFalse((bool) $card->late_waived);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->call('applyFilters')
+            ->set('selected', [$employment->id.'|2026-12-01'])
+            ->call('completeDate')
+            ->assertSet('error', '');
+
+        $fresh = $card->fresh();
+        $this->assertFalse((bool) $fresh->late_waived);
+        $this->assertSame(30, (int) $fresh->late_approved_minutes);
     }
 
     public function test_incomplete_report_includes_too_little_presence_with_both_times(): void
@@ -689,6 +773,155 @@ class DailyBoardTest extends TestCase
                 ->whereDate('work_date', '2026-12-01')
                 ->value('ot_approved_minutes'),
         );
+    }
+
+    public function test_board_shows_select_all_checkbox_and_approval_date_button(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company);
+        $this->work($employment, ['2026-12-01' => ['08:00', '17:00']]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->call('applyFilters')
+            ->assertSee('Approval date')
+            ->assertDontSee('Complete date')
+            ->assertSeeHtml('aria-label="Select all"')
+            ->assertSeeHtml('wire:model.live="selected"');
+    }
+
+    public function test_select_all_selects_visible_board_rows(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $first = $this->profiled('2026-01-01', $company);
+        $second = $this->profiled('2026-01-01', $company);
+        $this->work($first, ['2026-12-01' => ['08:00', '17:00']]);
+        $this->work($second, ['2026-12-01' => ['08:00', '17:00']]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        $component = Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->call('applyFilters')
+            ->call('toggleAll');
+
+        $selected = $component->get('selected');
+        $this->assertContains($first->id.'|2026-12-01', $selected);
+        $this->assertContains($second->id.'|2026-12-01', $selected);
+    }
+
+    public function test_approval_date_with_selection_approves_late_and_ot_on_selected_rows_only(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $selected = $this->profiled('2026-01-01', $company, [
+            'ot_mode' => OtMode::EVENING,
+            'late_deduction' => true,
+        ]);
+        $other = $this->profiled('2026-01-01', $company, [
+            'ot_mode' => OtMode::EVENING,
+            'late_deduction' => true,
+        ]);
+        $this->work($selected, ['2026-12-01' => ['08:36', '19:00']]);
+        $this->work($other, ['2026-12-01' => ['08:36', '19:00']]);
+
+        $selectedCard = Timecard::query()
+            ->where('employment_id', $selected->id)
+            ->whereDate('work_date', '2026-12-01')
+            ->firstOrFail();
+        $otherCard = Timecard::query()
+            ->where('employment_id', $other->id)
+            ->whereDate('work_date', '2026-12-01')
+            ->firstOrFail();
+
+        $this->assertGreaterThan(0, (int) $selectedCard->late_in_minutes + (int) $selectedCard->early_out_minutes);
+        $this->assertGreaterThan(0, (int) $selectedCard->ot_evening_minutes);
+        $this->assertFalse((bool) $selectedCard->late_waived);
+        $this->assertNull($selectedCard->ot_approved_minutes);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->call('applyFilters')
+            ->set('selected', [$selected->id.'|2026-12-01'])
+            ->call('completeDate')
+            ->assertSet('error', '')
+            ->assertSet('notice', fn (string $message): bool => str_contains($message, 'OT approved')
+                && str_contains($message, 'Late approved'));
+
+        $selectedCard = $selectedCard->fresh();
+        $otherCard = $otherCard->fresh();
+
+        $this->assertSame(
+            (int) $selectedCard->ot_morning_minutes + (int) $selectedCard->ot_evening_minutes,
+            (int) $selectedCard->ot_approved_minutes,
+        );
+        $this->assertFalse((bool) $selectedCard->late_waived);
+        $this->assertSame(
+            (int) $selectedCard->late_in_minutes + (int) $selectedCard->early_out_minutes,
+            (int) $selectedCard->late_approved_minutes,
+        );
+        $this->assertNull($otherCard->ot_approved_minutes);
+        $this->assertFalse((bool) $otherCard->late_waived);
+        $this->assertNull($otherCard->late_approved_minutes);
+    }
+
+    public function test_medical_maternity_and_company_leave_count_as_present_on_board_and_reports(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $this->seed(LeaveSeeder::class);
+        $company = $this->company();
+        $medEmp = $this->profiled('2026-01-01', $company);
+        $matEmp = $this->profiled('2026-01-01', $company);
+        $compEmp = $this->profiled('2026-01-01', $company);
+        $doEmp = $this->profiled('2026-01-01', $company);
+        $user = $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        $med = LeaveType::query()->where('code', 'MED')->firstOrFail();
+        $mat = LeaveType::query()->where('code', 'MAT')->firstOrFail();
+        $comp = LeaveType::query()->where('code', 'COMP')->firstOrFail();
+        $dayOff = LeaveType::query()->where('code', 'DO')->firstOrFail();
+
+        $svc = app(LeaveService::class);
+        $svc->request($medEmp, $med->id, '2026-12-10', LeavePortion::FULL, $user);
+        $svc->request($matEmp, $mat->id, '2026-12-10', LeavePortion::FULL, $user);
+        $svc->request($compEmp, $comp->id, '2026-12-10', LeavePortion::FULL, $user);
+        $svc->request($doEmp, $dayOff->id, '2026-12-10', LeavePortion::FULL, $user);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-10')->set('to', '2026-12-10')
+            ->call('applyFilters')
+            ->assertSee('Medical leave')
+            ->assertDontSee('Present · Medical leave')
+            ->assertSee('Maternity leave')
+            ->assertSee('Company leave')
+            ->assertSee('Day off');
+
+        $reports = app(DailyAttendanceReportService::class);
+        $present = $reports->buildPresent('2026-12-10');
+        $absent = $reports->build('2026-12-10');
+
+        $this->assertSame(3, $present['totals']['present_count']);
+        $presentStatuses = collect($present['groups'])->flatMap(fn ($g) => $g['employees'])->pluck('status')->all();
+        $this->assertContains('Medical leave', $presentStatuses);
+        $this->assertContains('Maternity leave', $presentStatuses);
+        $this->assertContains('Company leave', $presentStatuses);
+
+        $this->assertSame(4, $absent['totals']['absent_count']);
+        $absentLeaves = collect($absent['groups'])->flatMap(fn ($g) => $g['employees'])->pluck('absent_leave')->all();
+        $this->assertContains('Medical leave', $absentLeaves);
+        $this->assertContains('Maternity leave', $absentLeaves);
+        $this->assertContains('Company leave', $absentLeaves);
+        $this->assertContains('Day off', $absentLeaves);
     }
 
     private function punch(Employment $employment, string $at): void

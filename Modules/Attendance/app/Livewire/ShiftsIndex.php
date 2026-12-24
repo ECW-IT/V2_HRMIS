@@ -2,6 +2,7 @@
 
 namespace Modules\Attendance\Livewire;
 
+use App\Support\UniqueCode;
 use Illuminate\View\View;
 use Livewire\Component;
 use Modules\Attendance\Exceptions\InvalidShift;
@@ -94,6 +95,15 @@ class ShiftsIndex extends Component
         $this->authorize('shift.manage');
         $this->formError = '';
 
+        if ($this->editingId === null && trim($this->code) === '') {
+            $this->code = UniqueCode::fromName(
+                $this->name,
+                fn (string $code): bool => Shift::query()->where('code', $code)->exists(),
+                10,
+                'SHIFT',
+            );
+        }
+
         $validated = $this->validate([
             'code' => ['required', 'string', 'max:10'],
             'name' => ['required', 'string', 'max:100'],
@@ -162,7 +172,7 @@ class ShiftsIndex extends Component
     {
         $this->authorize('org.view');
 
-        $shifts = Shift::query()->with('breaks')->orderBy('code')->get()->map(function (Shift $shift) {
+        $shifts = Shift::query()->with('breaks')->orderBy('name')->get()->map(function (Shift $shift) {
             $employeesNow = EmploymentTimeProfile::query()
                 ->where('shift_id', $shift->id)
                 ->current()

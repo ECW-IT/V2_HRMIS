@@ -205,6 +205,53 @@ final class PayRateService
         return $amounts;
     }
 
+    /**
+     * Sum current BREAKFAST / LUNCH / DINNER rates for the ticked meal flags.
+     */
+    public function mealsTotalForFlags(
+        int $companyId,
+        bool $breakfast,
+        bool $lunch,
+        bool $dinner,
+        \DateTimeInterface|string $on,
+    ): string {
+        $codes = [];
+        if ($breakfast) {
+            $codes[] = 'BREAKFAST';
+        }
+        if ($lunch) {
+            $codes[] = 'LUNCH';
+        }
+        if ($dinner) {
+            $codes[] = 'DINNER';
+        }
+        if ($codes === []) {
+            return '0.00';
+        }
+
+        $total = '0.00';
+        foreach ($this->currentAmountsFor($companyId, $codes, $on) as $amount) {
+            $total = bcadd($total, $this->moneyAmount($amount), 2);
+        }
+
+        return $total;
+    }
+
+    public function anyMealFlagOn(bool $breakfast, bool $lunch, bool $dinner): bool
+    {
+        return $breakfast || $lunch || $dinner;
+    }
+
+    private function moneyAmount(string $amount): string
+    {
+        $raw = str_replace(',', '', trim($amount));
+        if ($raw === '' || ! is_numeric($raw)) {
+            return '0.00';
+        }
+
+        return bcadd($raw, '0', 2);
+    }
+
     private function closeOpenRate(int $companyId, int $payComponentId, string $from): void
     {
         $open = PayRate::query()

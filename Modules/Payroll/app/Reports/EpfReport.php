@@ -11,7 +11,7 @@ final class EpfReport
 {
     public function __construct(private readonly ReportAccess $access) {}
 
-    public function build(PayRun $run): array
+    public function build(PayRun $run, string $callingName = '', ?int $departmentId = null, string $employeeNo = '', string|int|null $employmentId = null): array
     {
         $user = Auth::user();
         $this->access->assertCanView($run, $user);
@@ -21,7 +21,7 @@ final class EpfReport
         $rows = [];
         $totals = ['epf_base' => '0.00', 'employee' => '0.00', 'employer' => '0.00', 'total' => '0.00'];
 
-        foreach ($this->access->okEmployees($run) as $employee) {
+        foreach ($this->access->okEmployees($run, null, $callingName, $departmentId, $employeeNo, $employmentId) as $employee) {
             $ee = $this->access->lineAmount($employee, 'EPF_EE');
             $er = $this->access->lineAmount($employee, 'EPF_ER');
             if (bccomp($ee, '0.00', 2) === 0 && bccomp($er, '0.00', 2) === 0) {

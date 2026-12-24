@@ -8,9 +8,18 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Modules\Attendance\Enums\AttendanceMode;
+use Modules\Attendance\Enums\DayType;
+use Modules\Attendance\Enums\OtMode;
+use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Models\PeriodTimeSummary;
+use Modules\Attendance\Models\Punch;
+use Modules\Attendance\Models\Timecard;
+use Modules\Attendance\Services\LateApprovalService;
 use Modules\Attendance\Services\PeriodCloseService;
 use Modules\Attendance\Services\SummaryService;
+use Modules\Attendance\Services\TimecardService;
+use Modules\Attendance\Services\TimeProfileService;
 use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Exceptions\InvalidPeriodAction;
 use Modules\Calendar\Models\PayPeriod;
@@ -260,6 +269,42 @@ class PayRunServiceTest extends TestCase
             PeriodTimeSummary::query()->where('pay_period_id', $period->id)->exists(),
         );
         $this->assertSame('55200.00', (string) $this->row($run, $full)->net_pay);
+    }
+
+    public function test_recalculate_on_closed_period_uses_attendance_changed_after_the_snapshot(): void
+    {
+        $company = $this->company();
+        $officer = $this->officer($company);
+        $full = $this->fullMonth($company, $officer);
+        $period = $this->closedPeriod($company);
+        $this->summary($full, $period, ['worked_days' => 25, 'credited_days' => 25, 'nopay_days' => 0]);
+
+        $runs = app(PayRunService::class);
+        $run = $runs->calculate($runs->open($period, $officer), $officer)->fresh();
+        $before = (string) $this->row($run, $full)->net_pay;
+        $this->assertSame('55200.00', $before);
+        $this->assertSame(1, (int) $run->time_summary_version);
+
+        $unchanged = $runs->calculate($run->fresh(), $officer)->fresh();
+        $this->assertSame('55200.00', (string) $this->row($unchanged, $full)->net_pay);
+        $this->assertSame(1, (int) $unchanged->time_summary_version);
+
+        $this->travelTo('2027-01-03 10:00:00');
+        Timecard::factory()->create([
+            'company_id' => $full->company_id,
+            'employment_id' => $full->id,
+            'work_date' => '2026-12-01',
+            'pay_period_id' => $period->id,
+            'day_type' => DayType::FULL,
+            'day_value' => 1,
+            'punch_count' => 2,
+            'computed_at' => now(),
+        ]);
+
+        $again = $runs->calculate($unchanged->fresh(), $officer)->fresh();
+        $this->assertGreaterThan(1, (int) $again->time_summary_version);
+        $this->assertNotSame('55200.00', (string) $this->row($again, $full)->net_pay);
+        $this->assertSame(PeriodStatus::CLOSED, $period->fresh()->status);
     }
 
     public function test_calculate_stores_snapshot_lines_and_totals(): void
@@ -691,5 +736,48 @@ class PayRunServiceTest extends TestCase
         $this->actingAs($everything);
         $this->assertSame(1, PayRun::query()->count());
         $this->assertSame(PayRunStatus::CALCULATED, $runs->calculate($run->fresh(), $everything)->status);
+    }
+
+    public function test_approved_late_and_early_out_pass_to_the_pay_run(): void
+    {
+        $company = $this->company();
+        $company->update(['monthly_late_grace_minutes' => 0]);
+        $officer = $this->officer($company);
+        $hr = $this->approver($company);
+        $employment = $this->fullMonth($company, $officer);
+        app(TimeProfileService::class)->set($employment, [
+            'effective_from' => '2026-01-01',
+            'shift_id' => $this->shift()->id,
+            'attendance_mode' => AttendanceMode::PUNCH,
+            'ot_mode' => OtMode::NONE,
+            'late_deduction' => true,
+            'evening_late' => true,
+        ]);
+        $employment = $employment->fresh();
+
+        foreach (['08:36', '16:00'] as $time) {
+            Punch::factory()->create([
+                'employment_id' => $employment->id,
+                'resolution' => PunchResolution::RESOLVED,
+                'punched_at' => '2026-12-01 '.$time.':00',
+            ]);
+        }
+
+        $card = app(TimecardService::class)->compute($employment, '2026-12-01');
+        $computed = (int) $card->late_in_minutes + (int) $card->early_out_minutes;
+        $this->assertGreaterThan(0, (int) $card->late_in_minutes);
+        $this->assertGreaterThan(0, (int) $card->early_out_minutes);
+
+        $card = app(LateApprovalService::class)->approve($card, $hr);
+        $this->assertSame($computed, (int) $card->late_approved_minutes);
+
+        $period = $this->december($company);
+        $runs = app(PayRunService::class);
+        $run = $runs->calculate($runs->open($period, $officer), $officer)->fresh();
+        $row = $this->row($run, $employment);
+
+        $this->assertSame(PayRunEmployeeStatus::OK, $row->status);
+        $this->assertSame($computed, (int) $row->late_minutes_chargeable);
+        $this->assertNotNull($row->lines()->where('code', 'LATE')->first());
     }
 }

@@ -15,7 +15,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Pay components</h1>
-            <p class="text-sm text-slate-500">Catalogue of earnings, deductions and employer charges.</p>
         </div>
         @if ($canConfigure)
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
@@ -48,7 +47,6 @@
         <table class="table-compact min-w-full text-left text-sm">
             <thead class="erp-thead text-xs uppercase">
                 <tr>
-                    <th class="px-3 py-2">Code</th>
                     <th class="px-3 py-2">Name</th>
                     <th class="px-3 py-2">Kind</th>
                     <th class="px-3 py-2">Method</th>
@@ -64,12 +62,11 @@
                 @forelse ($components as $payComponent)
                     <tr class="border-t hover:bg-[var(--color-erp-row-hover)]" @if($payComponent->is_system) data-system="1" @endif>
                         <td class="px-3 py-2 font-medium">
-                            {{ $payComponent->code }}
+                            {{ $payComponent->name }}
                             @if ($payComponent->is_system)
                                 <span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase text-slate-600">System</span>
                             @endif
                         </td>
-                        <td class="px-3 py-2">{{ $payComponent->name }}</td>
                         <td class="px-3 py-2">{{ $payComponent->kind instanceof \Modules\Payroll\Enums\ComponentKind ? $payComponent->kind->value : $payComponent->kind }}</td>
                         <td class="px-3 py-2">{{ $payComponent->method instanceof \Modules\Payroll\Enums\CalcMethod ? $payComponent->method->value : $payComponent->method }}</td>
                         <td class="px-3 py-2">{{ $payComponent->sheet }}</td>
@@ -89,7 +86,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="10" class="px-3 py-6 text-center text-slate-500">No components found.</td></tr>
+                    <tr><td colspan="9" class="px-3 py-6 text-center text-slate-500">No components found.</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -105,11 +102,6 @@
                 @endif
 
                 <div class="mt-3 grid grid-cols-2 gap-3">
-                    <div class="col-span-2">
-                        <label class="mb-1 block text-xs font-medium text-gray-600">Code</label>
-                        <input type="text" wire:model="code" @disabled($codeDisabled) class="w-full rounded border px-3 py-2 text-sm disabled:bg-slate-100">
-                        @error('code') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
                     <div class="col-span-2">
                         <label class="mb-1 block text-xs font-medium text-gray-600">Name</label>
                         <input type="text" wire:model="name" class="w-full rounded border px-3 py-2 text-sm">
@@ -150,6 +142,12 @@
                     </label>
                     <label class="flex items-center gap-2 text-sm text-slate-700">
                         <input type="checkbox" wire:model="taxable" @disabled($taxDisabled)> Taxable
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" wire:model="in_salary_package"> Included in salary package
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" wire:model="is_fixed_allowance"> Fixed allowance
                     </label>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-600">Fund</label>

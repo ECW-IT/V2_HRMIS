@@ -15,6 +15,7 @@
             font-size: 9px;
             font-weight: bold;
             color: #000;
+            background: #fff;
             margin: 0;
             padding: 0 0 16px;
             width: 100%;
@@ -48,11 +49,18 @@
             text-transform: uppercase;
         }
         .days-box {
+            width: 100%;
             border: 1px solid #000;
+            border-collapse: collapse;
             text-align: center;
-            padding: 2px;
             margin: 3px 0;
             font-size: 9px;
+        }
+        .days-box td {
+            border: 1px solid #000;
+            padding: 2px 3px;
+            width: 33.33%;
+            vertical-align: middle;
         }
         .emp { margin: 3px 0 4px; }
         .emp td { padding: 1px 0; font-size: 9px; }
@@ -139,6 +147,11 @@
     if ($daysDisplay === '') {
         $daysDisplay = '0';
     }
+    $lateMinutes = (int) ($p['late_minutes_chargeable'] ?? 0);
+    $otHoursDisplay = (string) ($p['ot_hours'] ?? '0.00');
+    if ($otHoursDisplay === '') {
+        $otHoursDisplay = '0.00';
+    }
 @endphp
 <div class="slip">
     <hr class="top-line">
@@ -161,9 +174,23 @@
 
     <div class="title">PAY SHEET - {{ $p['period_month_label'] }}</div>
 
-    <div class="days-box">
-        Working Days (<span class="si" lang="si">වැඩ කළ දින ගණන</span>): {{ $daysDisplay }}
-    </div>
+    <table class="days-box">
+        <tr>
+            <td>Working Days</td>
+            <td>Late Minutes</td>
+            <td>OT Hours</td>
+        </tr>
+        {{-- <tr>
+            <td><span class="si" lang="si">වැඩ කළ දින ගණන</span></td>
+            <td><span class="si" lang="si">ප්‍රමාද මිනිත්තු ගණන</span></td>
+            <td><span class="si" lang="si">අතිකාල පැය ගණන</span></td>
+        </tr> --}}
+        <tr>
+            <td>{{ $daysDisplay }}</td>
+            <td>{{ $lateMinutes }}</td>
+            <td>{{ $otHoursDisplay }}</td>
+        </tr>
+    </table>
 
     <table class="emp">
         <tr>
@@ -201,11 +228,11 @@
                 </tr>
             @endif
             @if (($line['code'] ?? '') === 'OT' && filled($line['quantity'] ?? null))
-                <tr>
+                {{-- <tr>
                     <td class="num"></td>
                     <td>OVER TIME HOURS (<span class="si" lang="si">අතිකාල පැය ගණන</span>)</td>
                     <td class="amt">{{ $line['quantity'] }}</td>
-                </tr>
+                </tr> --}}
             @endif
         @endforeach
             <tr>
@@ -233,6 +260,13 @@
                 </td>
                 <td class="amt">{{ $fmt($line['amount']) }}</td>
             </tr>
+            @if (($line['code'] ?? '') === 'LATE')
+                {{-- <tr>
+                    <td class="num"></td>
+                    <td>LATE MINUTES (<span class="si" lang="si">ප්‍රමාද මිනිත්තු ගණන</span>)</td>
+                    <td class="amt">{{ $lateMinutes }}</td>
+                </tr> --}}
+            @endif
         @empty
             <tr>
                 <td colspan="3">No deductions</td>

@@ -37,15 +37,14 @@ final class LeaveService
         private readonly PayPeriodService $periods,
     ) {}
 
-    /** $opts: reason?, covering_employment_id?, approved_by_employment_id?, pre_approved? (bool, needs leave.manage) */
+    /**
+     * Leave is HR approved when saved; no approval request is raised.
+     *
+     * $opts: reason?, covering_employment_id?, approved_by_employment_id?
+     */
     public function request(Employment $e, int $leaveTypeId, \DateTimeInterface|string $date, LeavePortion $portion, User $by, array $opts = []): LeaveRequest
     {
         $this->authorizeRequest($by, $e);
-
-        $preApproved = (bool) ($opts['pre_approved'] ?? false);
-        if ($preApproved && ! $by->can('leave.manage')) {
-            throw new AuthorizationException('This action is unauthorized.');
-        }
 
         $day = Carbon::parse($date, config('app.timezone'))->toDateString();
         $type = LeaveType::query()->findOrFail($leaveTypeId);
@@ -57,29 +56,7 @@ final class LeaveService
 
         // TODO Phase 4: requires_document check
 
-        return DB::transaction(function () use ($e, $leaveTypeId, $day, $portion, $days, $by, $opts, $preApproved, $period) {
-            if ($preApproved) {
-                $request = LeaveRequest::query()->create([
-                    'company_id' => $e->company_id,
-                    'employment_id' => $e->id,
-                    'leave_type_id' => $leaveTypeId,
-                    'date' => $day,
-                    'portion' => $portion,
-                    'days' => $days,
-                    'reason' => $opts['reason'] ?? null,
-                    'covering_employment_id' => $opts['covering_employment_id'] ?? null,
-                    'approved_by_employment_id' => $opts['approved_by_employment_id'] ?? null,
-                    'status' => LeaveStatus::APPROVED,
-                    'approval_request_id' => null,
-                    'requested_by' => $by->id,
-                    'decided_at' => now(),
-                ]);
-
-                $this->applyApproved($request, $period);
-
-                return $request->fresh();
-            }
-
+        return DB::transaction(function () use ($e, $leaveTypeId, $day, $portion, $days, $by, $opts, $period) {
             $request = LeaveRequest::query()->create([
                 'company_id' => $e->company_id,
                 'employment_id' => $e->id,
@@ -90,33 +67,55 @@ final class LeaveService
                 'reason' => $opts['reason'] ?? null,
                 'covering_employment_id' => $opts['covering_employment_id'] ?? null,
                 'approved_by_employment_id' => $opts['approved_by_employment_id'] ?? null,
-                'status' => LeaveStatus::PENDING,
+                'status' => LeaveStatus::APPROVED,
                 'approval_request_id' => null,
                 'requested_by' => $by->id,
-                'decided_at' => null,
+                'decided_at' => now(),
             ]);
 
-            $approval = $this->approvals->submit(
-                'LEAVE_REQUEST',
-                (int) $e->company_id,
-                LeaveRequest::class,
-                $request->id,
-                ApprovalActionType::CREATE,
-                [
-                    'leave_type_id' => $leaveTypeId,
-                    'date' => $day,
-                    'portion' => $portion->value,
-                    'days' => $days,
-                    'reason' => $opts['reason'] ?? null,
-                    'approved_by_employment_id' => $opts['approved_by_employment_id'] ?? null,
-                ],
-                $by,
-                (int) $e->id,
-            );
+            $this->applyApproved($request, $period);
 
-            $request->update(['approval_request_id' => $approval->id]);
+            return $request->fresh();
+        });
+    }
 
-            return $request->fresh(['approvalRequest.definition']);
+    /**
+     * The same leave for every listed employee over the range. All or nothing.
+     *
+     * @param  list<int>  $employmentIds
+     * @return Collection<int, LeaveRequest>
+     */
+    public function applyRange(array $employmentIds, int $leaveTypeId, $from, $to, LeavePortion $portion, User $by, array $opts = []): Collection
+    {
+        if ($employmentIds === []) {
+            throw new InvalidLeaveRequest('Choose at least one employee.');
+        }
+
+        $fromDate = Carbon::parse($from, config('app.timezone'))->toDateString();
+        $toDate = Carbon::parse($to, config('app.timezone'))->toDateString();
+        if ($toDate < $fromDate) {
+            throw new InvalidLeaveRequest('The date to must be on or after the date from.');
+        }
+        if ($portion !== LeavePortion::FULL && $fromDate !== $toDate) {
+            throw new InvalidLeaveRequest('A half day can only be applied for one date.');
+        }
+
+        return DB::transaction(function () use ($employmentIds, $leaveTypeId, $fromDate, $toDate, $portion, $by, $opts) {
+            $made = collect();
+            foreach (array_values(array_unique($employmentIds)) as $employmentId) {
+                $employment = Employment::query()->with('person')->findOrFail($employmentId);
+                try {
+                    $made = $made->merge(
+                        $this->requestRange($employment, $leaveTypeId, $fromDate, $toDate, $by, $opts, [], $portion)
+                    );
+                } catch (InvalidLeaveRequest|InsufficientLeaveBalance $e) {
+                    $who = trim($employment->employee_no.' '.($employment->person?->displayCallingName() ?? ''));
+
+                    throw new InvalidLeaveRequest("{$who}: {$e->getMessage()}");
+                }
+            }
+
+            return $made;
         });
     }
 
@@ -217,6 +216,7 @@ final class LeaveService
                         'status' => ApprovalStatus::CANCELLED,
                         'decided_at' => now(),
                     ]);
+                    $this->approvals->syncGroupFromCanonical($approval->fresh());
                 }
 
                 $freshApproval = $this->approvals->submit(
@@ -236,6 +236,8 @@ final class LeaveService
                     'employment_id' => $e->id,
                     'company_id' => $e->company_id,
                 ]);
+                $this->approvals->rebuildFieldRows($approval->fresh());
+                $this->approvals->syncGroupFromCanonical($approval->fresh());
             }
 
             return $r->fresh(['approvalRequest.definition']);
@@ -261,6 +263,7 @@ final class LeaveService
                                 'status' => ApprovalStatus::CANCELLED,
                                 'decided_at' => now(),
                             ]);
+                            $this->approvals->syncGroupFromCanonical($approval->fresh());
                         }
                     }
                 }
@@ -435,6 +438,7 @@ final class LeaveService
                             'status' => ApprovalStatus::CANCELLED,
                             'decided_at' => now(),
                         ]);
+                        $this->approvals->syncGroupFromCanonical($approval->fresh());
                     }
                 }
 

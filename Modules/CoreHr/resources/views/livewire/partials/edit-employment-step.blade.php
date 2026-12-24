@@ -224,20 +224,20 @@
                     <input
                         type="text"
                         value=""
-                        readonly
+                        disabled
                         tabindex="-1"
-                        class="{{ $input }} bg-gray-100"
+                        class="{{ $input }} cursor-not-allowed bg-gray-100"
                         placeholder="Not used for intern"
                     >
                 @elseif ($epfNoLocked)
                     <input
                         type="text"
                         value="{{ $epfNo }}"
-                        readonly
+                        disabled
                         tabindex="-1"
-                        class="{{ $input }} bg-gray-100 font-mono"
+                        class="{{ $input }} cursor-not-allowed bg-gray-100 font-mono"
                     >
-                    <p class="mt-1 text-xs text-gray-500">EPF number is locked once issued.</p>
+                    <p class="mt-1 text-xs text-gray-500">EPF number is locked once issued</p>
                 @else
                     <input
                         type="text"
@@ -250,6 +250,15 @@
                 @error('epfNo')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Pay group</label>
+                <select wire:model="payGroupId" class="{{ $input }}">
+                    <option value="">Use category pay group</option>
+                    @foreach ($payGroups as $payGroup)
+                        <option value="{{ $payGroup->id }}">{{ $payGroup->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Confirmation due</label>
                 <input type="date" wire:model="confirmationDueDate" class="{{ $input }} @error('confirmationDueDate') border-red-400 @enderror">
                 @error('confirmationDueDate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
@@ -259,14 +268,29 @@
                     <input type="checkbox" wire:model="hostelAvailable" class="rounded border" /> Hostel available
                 </label>
                 <label class="flex items-center gap-2">
-                    <input type="checkbox" wire:model="foodBreakfast" class="rounded border" /> Breakfast
+                    <input type="checkbox" wire:model.live="foodBreakfast" class="rounded border" /> Breakfast
+                    @if ($foodBreakfast)
+                        <span class="font-mono text-slate-800">{{ $breakfastAmount !== '' ? $breakfastAmount : 'No rate set' }}</span>
+                    @endif
                 </label>
                 <label class="flex items-center gap-2">
-                    <input type="checkbox" wire:model="foodLunch" class="rounded border" /> Lunch
+                    <input type="checkbox" wire:model.live="foodLunch" class="rounded border" /> Lunch
+                    @if ($foodLunch)
+                        <span class="font-mono text-slate-800">{{ $lunchAmount !== '' ? $lunchAmount : 'No rate set' }}</span>
+                    @endif
                 </label>
                 <label class="flex items-center gap-2">
-                    <input type="checkbox" wire:model="foodDinner" class="rounded border" /> Dinner
+                    <input type="checkbox" wire:model.live="foodDinner" class="rounded border" /> Dinner
+                    @if ($foodDinner)
+                        <span class="font-mono text-slate-800">{{ $dinnerAmount !== '' ? $dinnerAmount : 'No rate set' }}</span>
+                    @endif
                 </label>
+                @if ($foodBreakfast || $foodLunch || $foodDinner)
+                    <div class="flex items-center gap-2 font-semibold">
+                        <span>Meals</span>
+                        <span class="font-mono text-slate-800">{{ $mealsAmount !== '' ? $mealsAmount : 'No rate set' }}</span>
+                    </div>
+                @endif
             </div>
         </div>
         @if ($employmentDetailsMessage !== '')
@@ -322,14 +346,14 @@
 
     <div class="rounded border bg-white p-3">
         <div class="mb-2 flex items-center justify-between border-b pb-1.5">
-            <h3 class="text-sm font-semibold text-gray-700">Office / shop category</h3>
+            <h3 class="text-sm font-semibold text-gray-700">Employment Regulations</h3>
             @unless($unifiedApprovalSave)
                 <button type="button" wire:click="saveStaffWorkCategorySection" wire:loading.attr="disabled" wire:target="saveStaffWorkCategorySection"
                     class="{{ $sectionSave }}">Save</button>
             @endunless
         </div>
         <div class="min-w-[14rem] max-w-md">
-            <label class="mb-1 block text-xs font-medium text-gray-600">Category</label>
+            <label class="mb-1 block text-xs font-medium text-gray-600">Employment Regulations</label>
             <select wire:model="staffWorkCategoryId" class="{{ $input }}">
                 <option value="">None</option>
                 @foreach ($staffWorkCategories as $category)

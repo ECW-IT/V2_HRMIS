@@ -7,6 +7,7 @@ use App\Support\Company\CompanyContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\AccessControl\Support\PageAccess;
 use Modules\CoreHr\Models\Employment;
 use Modules\Payroll\Models\YtdOpening;
 use Modules\Payroll\Services\YtdService;
@@ -100,11 +101,12 @@ class YtdOpeningsIndex extends Component
 
     public function render(): View
     {
-        $this->authorize('payroll.config');
+        PageAccess::authorizeAny(['payroll.view', 'payroll.config']);
 
         return view('payroll::livewire.ytd-openings-index', [
             'openings' => YtdOpening::query()->with('employment.person')->orderByDesc('tax_year_start')->get(),
             'employments' => Employment::query()->with('person')->orderBy('employee_no')->get(),
+            'canManage' => auth()->user()?->can('payroll.config') ?? false,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Payroll',
             'title' => 'Year-to-date openings',

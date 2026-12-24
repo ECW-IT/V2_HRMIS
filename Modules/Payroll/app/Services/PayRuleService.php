@@ -2,11 +2,13 @@
 
 namespace Modules\Payroll\Services;
 
+use App\Support\Effective\EffectiveDateConflict;
 use App\Support\Effective\EffectiveDating;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Models\Company;
 use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Payroll\Enums\ExtraDayMethod;
@@ -15,6 +17,8 @@ use Modules\Payroll\Exceptions\InvalidPayRule;
 use Modules\Payroll\Models\AttendanceAllowanceTier;
 use Modules\Payroll\Models\CategoryPayRule;
 use Modules\Payroll\Models\CompanyPaySetting;
+use Modules\Payroll\Models\PayGroup;
+use Modules\Payroll\Models\PayGroupSetting;
 use Modules\Payroll\Models\PayRun;
 use Modules\Payroll\Models\StatutoryRate;
 use Modules\Payroll\Models\TaxSlab;
@@ -22,6 +26,11 @@ use Modules\Payroll\Rules\PayRules;
 
 final class PayRuleService
 {
+    public function __construct(
+        private readonly PayGroupResolver $payGroups,
+        private readonly ExtraDayPayGroupResolver $extraDays,
+    ) {}
+
     public function rulesFor(Company $c, \DateTimeInterface|string $on): PayRules
     {
         $day = $this->asDate($on);
@@ -82,6 +91,153 @@ final class PayRuleService
             hoursPerDay: (int) $settings->hours_per_day,
             otMultiplier: $this->money($settings->ot_multiplier),
         );
+    }
+
+    public function rulesForEmployment(Company $c, Employment $employment, \DateTimeInterface|string $on): PayRules
+    {
+        $base = $this->rulesFor($c, $on);
+        $group = $this->payGroups->tryResolve($employment, $on);
+        if ($group !== null) {
+            $setting = $this->payGroupSetting($group, $on);
+            if ($setting !== null) {
+                $base = $this->withPayGroup($base, $setting);
+            }
+        }
+
+        return $this->withExtraDayPayGroup($base, $employment, $on);
+    }
+
+    public function payGroupSetting(PayGroup $group, \DateTimeInterface|string $on): ?PayGroupSetting
+    {
+        return PayGroupSetting::query()
+            ->where('pay_group_id', $group->id)
+            ->effectiveOn($on)
+            ->first();
+    }
+
+    public function withPayGroup(PayRules $base, PayGroupSetting $setting): PayRules
+    {
+        return new PayRules(
+            epfEmployeePercent: $base->epfEmployeePercent,
+            epfEmployerPercent: $base->epfEmployerPercent,
+            etfPercent: $base->etfPercent,
+            taxSlabs: $base->taxSlabs,
+            lateDivisor: $base->lateDivisor,
+            attendanceMinOffset: $base->attendanceMinOffset,
+            attendanceMaxOffset: $base->attendanceMaxOffset,
+            hoursPerMonth: $base->hoursPerMonth,
+            hoursPerDay: $base->hoursPerDay,
+            otMultiplier: $this->money($setting->ot_multiplier),
+            usePayGroup: true,
+            useExtraDayPayGroup: $base->useExtraDayPayGroup,
+            minFullDays: $this->money($setting->min_full_days),
+            absenceDivisor: (int) $setting->absence_divisor,
+            extraDayDivisor: (int) $setting->extra_day_divisor,
+            extraDayMultiplier: $this->money($setting->extra_day_multiplier),
+            extraDayEpfLiable: (bool) $setting->extra_day_epf_liable,
+            bonusPackageLimit: $setting->bonus_package_limit !== null ? $this->money($setting->bonus_package_limit) : null,
+            lateDayDivisor: $setting->late_day_divisor !== null ? (int) $setting->late_day_divisor : null,
+            lateHoursPerDay: $setting->late_hours_per_day !== null ? (int) $setting->late_hours_per_day : null,
+            lateHoursPerMonth: $setting->late_hours_per_month !== null ? (int) $setting->late_hours_per_month : null,
+            lateCapMinutes: (int) $setting->late_cap_minutes,
+            lateGraceMinutes: (int) $setting->late_grace_minutes,
+            holidayWorkDivisor: (int) $setting->holiday_work_divisor,
+            otHoursDivisor: (int) $setting->ot_hours_divisor,
+            otGraceMinutes: (int) $setting->ot_grace_minutes,
+            halfDayLateMinutes: (int) $setting->half_day_late_minutes,
+        );
+    }
+
+    public function withExtraDayPayGroup(PayRules $base, Employment $employment, \DateTimeInterface|string $on): PayRules
+    {
+        $group = $this->extraDays->tryResolve($employment);
+        if ($group === null) {
+            return $base;
+        }
+
+        $setting = $this->payGroupSetting($group, $on);
+        if ($setting === null) {
+            return $base;
+        }
+
+        return new PayRules(
+            epfEmployeePercent: $base->epfEmployeePercent,
+            epfEmployerPercent: $base->epfEmployerPercent,
+            etfPercent: $base->etfPercent,
+            taxSlabs: $base->taxSlabs,
+            lateDivisor: $base->lateDivisor,
+            attendanceMinOffset: $base->attendanceMinOffset,
+            attendanceMaxOffset: $base->attendanceMaxOffset,
+            hoursPerMonth: $base->hoursPerMonth,
+            hoursPerDay: $base->hoursPerDay,
+            otMultiplier: $base->otMultiplier,
+            usePayGroup: $base->usePayGroup,
+            useExtraDayPayGroup: true,
+            minFullDays: $base->minFullDays,
+            absenceDivisor: $base->absenceDivisor,
+            extraDayDivisor: (int) $setting->extra_day_divisor,
+            extraDayMultiplier: $this->money($setting->extra_day_multiplier),
+            extraDayEpfLiable: (bool) $setting->extra_day_epf_liable,
+            bonusPackageLimit: $setting->bonus_package_limit !== null ? $this->money($setting->bonus_package_limit) : null,
+            lateDayDivisor: $base->lateDayDivisor,
+            lateHoursPerDay: $base->lateHoursPerDay,
+            lateHoursPerMonth: $base->lateHoursPerMonth,
+            lateCapMinutes: $base->lateCapMinutes,
+            lateGraceMinutes: $base->lateGraceMinutes,
+            holidayWorkDivisor: $base->holidayWorkDivisor,
+            otHoursDivisor: $base->otHoursDivisor,
+            otGraceMinutes: $base->otGraceMinutes,
+            halfDayLateMinutes: $base->halfDayLateMinutes,
+        );
+    }
+
+    /** @param  array<string, mixed>  $settings */
+    public function setPayGroupSettings(PayGroup $group, array $settings, string $from): PayGroupSetting
+    {
+        Gate::authorize('payroll.config');
+        $this->assertFirstOfMonth($from);
+        $this->assertNotInLockedPeriod($from);
+        $validated = $this->validatePayGroupSettings($settings);
+
+        return EffectiveDating::insert(new PayGroupSetting([
+            'pay_group_id' => $group->id,
+            ...$validated,
+            'effective_from' => $from,
+            'effective_to' => null,
+        ]));
+    }
+
+    /** @param  array<string, mixed>  $settings */
+    public function updateOpenPayGroupSettings(PayGroupSetting $setting, array $settings): PayGroupSetting
+    {
+        Gate::authorize('payroll.config');
+
+        if ($setting->effective_to !== null) {
+            throw new InvalidPayRule('A closed pay group setting cannot be edited.');
+        }
+
+        $this->assertNotInLockedPeriod($setting->effective_from->toDateString());
+        $validated = $this->validatePayGroupSettings($settings);
+        $setting->update($validated);
+
+        return $setting->fresh();
+    }
+
+    public function closePayGroupSettings(PayGroupSetting $setting, string $on): void
+    {
+        Gate::authorize('payroll.config');
+
+        if ($setting->effective_to !== null) {
+            throw new InvalidPayRule('This pay group setting is already closed.');
+        }
+
+        $this->assertNotInLockedPeriod($on);
+
+        try {
+            EffectiveDating::close(PayGroupSetting::class, (int) $setting->pay_group_id, $on);
+        } catch (EffectiveDateConflict $e) {
+            throw new InvalidPayRule($e->getMessage());
+        }
     }
 
     public function setStatutoryRate(string $code, string $percent, string $from): StatutoryRate
@@ -157,13 +313,20 @@ final class PayRuleService
         });
     }
 
-    public function setTier(string $code, string $name, string $base, string $perDay, string $from): AttendanceAllowanceTier
-    {
+    public function setTier(
+        string $code,
+        string $name,
+        string $base,
+        string $perDay,
+        string $from,
+        string $deductPerAbsentDay = '0.00',
+        string $maxAbsentDays = '3.00',
+    ): AttendanceAllowanceTier {
         Gate::authorize('payroll.config');
         $this->assertFirstOfMonth($from);
         $this->assertNotInLockedPeriod($from);
 
-        return DB::transaction(function () use ($code, $name, $base, $perDay, $from) {
+        return DB::transaction(function () use ($code, $name, $base, $perDay, $from, $maxAbsentDays) {
             $this->assertAppendOnly(AttendanceAllowanceTier::query()->where('code', $code), $from, 'code');
 
             $open = AttendanceAllowanceTier::query()
@@ -183,9 +346,33 @@ final class PayRuleService
                 'name' => $name,
                 'base_amount' => $base,
                 'per_day_rate' => $perDay,
+                'deduct_per_absent_day' => $perDay,
+                'max_absent_days' => $maxAbsentDays,
                 'effective_from' => $from,
                 'effective_to' => null,
             ]);
+        });
+    }
+
+    public function updateTier(
+        AttendanceAllowanceTier $tier,
+        string $name,
+        string $base,
+        string $perDay,
+        string $maxAbsentDays = '3.00',
+    ): AttendanceAllowanceTier {
+        Gate::authorize('payroll.config');
+
+        return DB::transaction(function () use ($tier, $name, $base, $perDay, $maxAbsentDays) {
+            $tier->update([
+                'name' => $name,
+                'base_amount' => $base,
+                'per_day_rate' => $perDay,
+                'deduct_per_absent_day' => $perDay,
+                'max_absent_days' => $maxAbsentDays,
+            ]);
+
+            return $tier->fresh();
         });
     }
 
@@ -255,6 +442,68 @@ final class PayRuleService
             ->orderBy('level')
             ->orderBy('name')
             ->get();
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     * @return array<string, mixed>
+     */
+    private function validatePayGroupSettings(array $settings): array
+    {
+        $minFull = (float) ($settings['min_full_days'] ?? 0);
+        if ($minFull <= 0 || $minFull > 31) {
+            throw new InvalidPayRule('Minimum full days must be between 0 and 31.');
+        }
+
+        foreach (['absence_divisor', 'extra_day_divisor', 'holiday_work_divisor', 'ot_hours_divisor'] as $key) {
+            if ((int) ($settings[$key] ?? 0) <= 0) {
+                throw new InvalidPayRule('Divisors must be greater than 0.');
+            }
+        }
+
+        $lateDay = $settings['late_day_divisor'] ?? null;
+        $lateMonth = $settings['late_hours_per_month'] ?? null;
+        $lateDay = $lateDay === '' || $lateDay === null ? null : (int) $lateDay;
+        $lateMonth = $lateMonth === '' || $lateMonth === null ? null : (int) $lateMonth;
+        if (($lateDay === null || $lateDay <= 0) && ($lateMonth === null || $lateMonth <= 0)) {
+            throw new InvalidPayRule('Set a late day divisor or a late hours-per-month divisor.');
+        }
+
+        $lateHoursDay = $settings['late_hours_per_day'] ?? null;
+        $lateHoursDay = $lateHoursDay === '' || $lateHoursDay === null ? null : (int) $lateHoursDay;
+        if ($lateDay !== null && ($lateHoursDay === null || $lateHoursDay < 1)) {
+            throw new InvalidPayRule('Late hours per day must be between 1 and 12.');
+        }
+
+        $mult = (float) ($settings['extra_day_multiplier'] ?? 0);
+        $ot = (float) ($settings['ot_multiplier'] ?? 0);
+        if ($mult < 1.0 || $mult > 3.0 || $ot < 1.0 || $ot > 3.0) {
+            throw new InvalidPayRule('Multipliers must be between 1.00 and 3.00.');
+        }
+
+        $limit = $settings['bonus_package_limit'] ?? null;
+        if ($limit === '') {
+            $limit = null;
+        }
+
+        return [
+            'min_full_days' => $settings['min_full_days'],
+            'absence_divisor' => (int) $settings['absence_divisor'],
+            'extra_day_divisor' => (int) $settings['extra_day_divisor'],
+            'extra_day_multiplier' => $settings['extra_day_multiplier'],
+            'extra_day_epf_liable' => (bool) ($settings['extra_day_epf_liable'] ?? false),
+            'bonus_package_limit' => $limit,
+            'late_day_divisor' => $lateDay,
+            'late_hours_per_day' => $lateHoursDay,
+            'late_hours_per_month' => $lateMonth,
+            'late_cap_minutes' => (int) ($settings['late_cap_minutes'] ?? 120),
+            'late_grace_minutes' => (int) ($settings['late_grace_minutes'] ?? 0),
+            'holiday_work_divisor' => (int) $settings['holiday_work_divisor'],
+            'ot_hours_divisor' => (int) $settings['ot_hours_divisor'],
+            'ot_multiplier' => $settings['ot_multiplier'],
+            'ot_grace_minutes' => (int) ($settings['ot_grace_minutes'] ?? 30),
+            'half_day_late_minutes' => (int) ($settings['half_day_late_minutes'] ?? 120),
+        ];
     }
 
     private function statutoryOn(string $code, string $day): ?StatutoryRate

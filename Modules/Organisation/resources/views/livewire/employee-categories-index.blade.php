@@ -88,11 +88,6 @@
                         @error('level') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
-                        <label class="mb-1 block text-xs font-medium text-slate-600">Code</label>
-                        <input type="text" wire:model="code" class="w-full rounded border px-3 py-2 text-sm">
-                        @error('code') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">Name</label>
                         <input type="text" wire:model="name" class="w-full rounded border px-3 py-2 text-sm">
                         @error('name') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
@@ -109,6 +104,15 @@
                     <label class="flex items-center gap-2 text-sm text-slate-700">
                         <input type="checkbox" wire:model="eveningLate" class="rounded border"> Early
                     </label>
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Pay group</label>
+                        <select wire:model="payGroupId" class="w-full rounded border px-3 py-2 text-sm">
+                            <option value="">Use employee pay group</option>
+                            @foreach ($payGroups as $payGroup)
+                                <option value="{{ $payGroup->id }}">{{ $payGroup->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                     <div>
                         <div class="mb-2 flex items-center justify-between">
                             <span class="text-xs font-medium text-slate-600">Breaks</span>

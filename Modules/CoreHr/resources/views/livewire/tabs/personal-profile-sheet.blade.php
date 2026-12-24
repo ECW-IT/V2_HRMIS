@@ -43,16 +43,16 @@
                 @error('fullName')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
             </x-profile-field>
             <x-profile-field label="Calling name">
-                <input wire:model="callingName" type="text" maxlength="100" @disabled(! $canEdit) class="{{ $ctrl }}" />
+                <input wire:model.blur="callingName" type="text" maxlength="100" @disabled(! $canEdit) class="{{ $ctrl }}" />
             </x-profile-field>
             <x-profile-field label="Name with initials" :required="true">
-                <input wire:model="nameWithInitials" type="text" maxlength="150" @disabled(! $canEdit)
-                    class="{{ $ctrl }} @error('nameWithInitials') border-red-400 @enderror" />
+                <input wire:model="nameWithInitials" type="text" maxlength="150" disabled
+                    class="{{ $ctrl }} cursor-not-allowed bg-slate-100 @error('nameWithInitials') border-red-400 @enderror" />
                 @error('nameWithInitials')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
             </x-profile-field>
 
             <x-profile-field label="Gender" :required="true">
-                <select wire:model="gender" @disabled(! $canEdit) class="{{ $ctrl }} @error('gender') border-red-400 @enderror">
+                <select wire:model.live="gender" @disabled(! $canEdit) class="{{ $ctrl }} @error('gender') border-red-400 @enderror">
                     <option value="">— Select —</option>
                     @foreach($genders as $option)
                         <option value="{{ $option->value }}">{{ ucfirst(strtolower($option->value)) }}</option>
@@ -70,7 +70,7 @@
             </x-profile-field>
 
             <x-profile-field label="Date of birth" :required="true">
-                <input wire:model="dateOfBirth" type="date" @disabled(! $canEdit)
+                <input wire:model.blur="dateOfBirth" type="date" @disabled(! $canEdit)
                     class="{{ $ctrl }} @error('dateOfBirth') border-red-400 @enderror" />
                 @error('dateOfBirth')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
             </x-profile-field>
@@ -82,7 +82,7 @@
             </x-profile-field>
 
             <x-profile-field label="Marital status">
-                <select wire:model="maritalStatus" @disabled(! $canEdit) class="{{ $ctrl }}">
+                <select wire:model.live="maritalStatus" @disabled(! $canEdit) class="{{ $ctrl }}">
                     <option value="">— Select —</option>
                     @foreach($maritalStatuses as $status)
                         <option value="{{ $status->value }}">{{ ucfirst(strtolower($status->value)) }}</option>
@@ -90,7 +90,7 @@
                 </select>
             </x-profile-field>
             <x-profile-field label="Region">
-                <select wire:model="region" @disabled(! $canEdit) class="{{ $ctrl }} @error('region') border-red-400 @enderror">
+                <select wire:model.live="region" @disabled(! $canEdit) class="{{ $ctrl }} @error('region') border-red-400 @enderror">
                     <option value="">— Select —</option>
                     @foreach($regions as $option)
                         <option value="{{ $option }}">{{ $option }}</option>
@@ -99,11 +99,11 @@
                 @error('region')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
             </x-profile-field>
             <x-profile-field label="Nationality">
-                <input wire:model="nationality" type="text" maxlength="50" @disabled(! $canEdit) class="{{ $ctrl }}" />
+                <input wire:model.blur="nationality" type="text" maxlength="50" @disabled(! $canEdit) class="{{ $ctrl }}" />
             </x-profile-field>
 
             <x-profile-field label="Arrive work from">
-                <select wire:model="arriveWorkFrom" @disabled(! $canEdit) class="{{ $ctrl }}">
+                <select wire:model.live="arriveWorkFrom" @disabled(! $canEdit) class="{{ $ctrl }}">
                     <option value="">— Select —</option>
                     @foreach($arriveWorkFromOptions as $option)
                         <option value="{{ $option->value }}">{{ $option->label() }}</option>
@@ -111,19 +111,19 @@
                 </select>
             </x-profile-field>
             <x-profile-field label="Driving licence no.">
-                <input wire:model="drivingLicenceNo" type="text" maxlength="50" @disabled(! $canEdit) class="{{ $ctrl }}" />
+                <input wire:model.blur="drivingLicenceNo" type="text" maxlength="50" @disabled(! $canEdit) class="{{ $ctrl }}" />
             </x-profile-field>
             <x-profile-field label="Mobile">
-                <input wire:model="mobile" type="text" maxlength="10" inputmode="tel" placeholder="07XXXXXXXX" @disabled(! $canEdit)
+                <input wire:model.blur="mobile" type="text" maxlength="10" inputmode="tel" placeholder="07XXXXXXXX" @disabled(! $canEdit)
                     class="{{ $ctrl }} @error('mobile') border-red-400 @enderror" />
                 @error('mobile')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
             </x-profile-field>
 
             <x-profile-field label="Landline no.">
-                <input wire:model="landlineNo" type="text" maxlength="20" @disabled(! $canEdit) class="{{ $ctrl }}" />
+                <input wire:model.blur="landlineNo" type="text" maxlength="20" @disabled(! $canEdit) class="{{ $ctrl }}" />
             </x-profile-field>
             <x-profile-field label="Office no.">
-                <input wire:model="officeNo" type="text" maxlength="20" @disabled(! $canEdit) class="{{ $ctrl }}" />
+                <input wire:model.blur="officeNo" type="text" maxlength="20" @disabled(! $canEdit) class="{{ $ctrl }}" />
             </x-profile-field>
             <x-profile-field label="Email">
                 <input type="text" value="{{ collect($displayContacts)->first(fn ($c) => $c->type->value === 'EMAIL')?->value ?? '' }}" readonly class="{{ $ctrl }} bg-slate-100" placeholder="—" />
@@ -158,15 +158,15 @@
             </x-profile-field>
 
             <x-profile-field label="Distance (km)" :required="true">
-                <input wire:model="distanceKm" type="number" min="0" step="0.1" @disabled(! $canEdit)
+                <input wire:model.blur="distanceKm" type="number" min="0" step="0.1" @disabled(! $canEdit)
                     class="{{ $ctrl }} @error('distanceKm') border-red-400 @enderror" />
                 @error('distanceKm')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
             </x-profile-field>
             <x-profile-field label="Permanent address" class="profile-field--span-2">
                 <div class="flex flex-col gap-1 sm:flex-row">
-                    <input wire:model="addresses.PERMANENT.line1" type="text" maxlength="150" placeholder="Address line 1" @disabled(! $canEdit)
+                    <input wire:model.blur="addresses.PERMANENT.line1" type="text" maxlength="150" placeholder="Address line 1" @disabled(! $canEdit)
                         class="{{ $ctrl }} @error('addresses.PERMANENT.line1') border-red-400 @enderror" />
-                    <input wire:model="addresses.PERMANENT.city" type="text" maxlength="80" placeholder="City" @disabled(! $canEdit)
+                    <input wire:model.blur="addresses.PERMANENT.city" type="text" maxlength="80" placeholder="City" @disabled(! $canEdit)
                         class="{{ $ctrl }} sm:max-w-[10rem] @error('addresses.PERMANENT.city') border-red-400 @enderror" />
                 </div>
                 @error('addresses.PERMANENT.line1')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
@@ -175,291 +175,13 @@
         </div>
     </section>
 
-    {{-- Emergency contacts --}}
-    <section class="profile-section">
-        <h3 class="profile-section-title">Emergency contact details</h3>
-        <div class="overflow-x-auto bg-white">
-            <table class="w-full table-compact text-sm">
-                <thead>
-                    <tr>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Name</th>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Relation</th>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Address</th>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Contact no</th>
-                        @if($canEdit)<th class="px-3 py-2 text-right text-xs font-semibold text-white"></th>@endif
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($displayEmergencies as $contact)
-                        <tr class="border-t border-slate-200">
-                            <td class="px-3 py-2">{{ $contact->name }}</td>
-                            <td class="px-3 py-2">{{ $contact->relationship }}</td>
-                            <td class="px-3 py-2">{{ $contact->address ?: '—' }}</td>
-                            <td class="px-3 py-2">{{ $contact->phone }}</td>
-                            @if($canEdit)
-                                <td class="whitespace-nowrap px-3 py-2 text-right">
-                                    <div class="inline-flex items-center gap-1.5">
-                                        <x-action-icon-button variant="edit" wire:click="openEditEmergency({{ $contact->id }})" />
-                                        <x-action-icon-button variant="remove" wire:click="removeChild('emergency', {{ $contact->id }})" wire:confirm="Remove this emergency contact?" />
-                                    </div>
-                                </td>
-                            @endif
-                        </tr>
-                    @empty
-                        <tr><td colspan="{{ $canEdit ? 5 : 4 }}" class="px-3 py-3 text-center text-sm text-slate-500">None recorded.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-        @if($canEdit)
-            <div class="flex justify-end border-t border-slate-200 bg-white px-3 py-2">
-                <button type="button" wire:click="openAddEmergency"
-                    class="inline-flex h-8 w-8 items-center justify-center rounded bg-[var(--color-erp-accent)] text-lg font-bold text-white hover:bg-[var(--color-erp-cyan)]"
-                    title="Add emergency contact">+</button>
+    @if($relatedSectionsAtEnd)
+        @teleport('#employee-related-sections')
+            <div class="space-y-3">
+                @include('corehr::livewire.partials.person-related-sections')
             </div>
-        @endif
-        @if($canEdit && $showChildForm && $childKind === 'emergency')
-            <div class="border-t border-slate-200 bg-slate-50 p-3">
-                <div class="profile-grid">
-                    <x-profile-field label="Name" :required="true">
-                        <input wire:model="childName" type="text" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                    <x-profile-field label="Relation" :required="true">
-                        <select wire:model="childRelationship" class="{{ $ctrl }}">
-                            <option value="">— Select —</option>
-                            @foreach($relationships as $rel)
-                                <option value="{{ $rel }}">{{ $rel }}</option>
-                            @endforeach
-                        </select>
-                    </x-profile-field>
-                    <x-profile-field label="Contact no" :required="true">
-                        <input wire:model="childPhone" type="text" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                    <x-profile-field label="Address" class="profile-field--span-2">
-                        <input wire:model="childAddress" type="text" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                </div>
-                <div class="mt-2 flex justify-end gap-2">
-                    <button type="button" wire:click="closeChildForm" class="rounded border px-3 py-1.5 text-sm">Cancel</button>
-                    <button type="button" wire:click="saveChild" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Save</button>
-                </div>
-            </div>
-        @endif
-    </section>
-
-    {{-- Dependents --}}
-    <section class="profile-section">
-        <h3 class="profile-section-title">Dependents</h3>
-        <div class="overflow-x-auto bg-white">
-            <table class="w-full table-compact text-sm">
-                <thead>
-                    <tr>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Name</th>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Relation</th>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Date of birth</th>
-                        @if($canEdit)<th class="px-3 py-2 text-right text-xs font-semibold text-white"></th>@endif
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($displayDependents as $dependent)
-                        <tr class="border-t border-slate-200">
-                            <td class="px-3 py-2">
-                                {{ $dependent->name }}
-                                @if(! empty($dependent->pending))
-                                    <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Pending save</span>
-                                @endif
-                            </td>
-                            <td class="px-3 py-2">{{ $dependent->relationship }}</td>
-                            <td class="px-3 py-2">{{ $dependent->date_of_birth?->format('Y-m-d') ?? '—' }}</td>
-                            @if($canEdit)
-                                <td class="whitespace-nowrap px-3 py-2 text-right">
-                                    <div class="inline-flex items-center gap-1.5">
-                                        <x-action-icon-button variant="edit" wire:click="openEditDependent({{ $dependent->id }})" />
-                                        <x-action-icon-button variant="remove" wire:click="removeChild('dependent', {{ $dependent->id }})" wire:confirm="Remove this dependent?" />
-                                    </div>
-                                </td>
-                            @endif
-                        </tr>
-                    @empty
-                        <tr><td colspan="{{ $canEdit ? 4 : 3 }}" class="px-3 py-3 text-center text-sm text-slate-500">None recorded.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-        @if($canEdit)
-            <div class="flex justify-end border-t border-slate-200 bg-white px-3 py-2">
-                <button type="button" wire:click="openAddDependent"
-                    class="inline-flex h-8 w-8 items-center justify-center rounded bg-[var(--color-erp-accent)] text-lg font-bold text-white hover:bg-[var(--color-erp-cyan)]"
-                    title="Add dependent">+</button>
-            </div>
-        @endif
-        @if($canEdit && $showChildForm && $childKind === 'dependent')
-            <div class="border-t border-slate-200 bg-slate-50 p-3">
-                <div class="profile-grid">
-                    <x-profile-field label="Name" :required="true">
-                        <input wire:model="childName" type="text" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                    <x-profile-field label="Relation" :required="true">
-                        <select wire:model="childRelationship" class="{{ $ctrl }}">
-                            <option value="">— Select —</option>
-                            @foreach($relationships as $rel)
-                                <option value="{{ $rel }}">{{ $rel }}</option>
-                            @endforeach
-                        </select>
-                    </x-profile-field>
-                    <x-profile-field label="Date of birth">
-                        <input wire:model="childDateOfBirth" type="date" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                </div>
-                <div class="mt-2 flex justify-end gap-2">
-                    <button type="button" wire:click="closeChildForm" class="rounded border px-3 py-1.5 text-sm">Cancel</button>
-                    <button type="button" wire:click="saveChild" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Save</button>
-                </div>
-            </div>
-        @endif
-    </section>
-
-    {{-- Qualifications --}}
-    <section class="profile-section">
-        <h3 class="profile-section-title">Qualifications</h3>
-        <div class="overflow-x-auto bg-white">
-            <table class="w-full table-compact text-sm">
-                <thead>
-                    <tr>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Type</th>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Institute</th>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Title</th>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Year</th>
-                        @if($canEdit)<th class="px-3 py-2 text-right text-xs font-semibold text-white"></th>@endif
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($displayQualifications as $qualification)
-                        <tr class="border-t border-slate-200">
-                            <td class="px-3 py-2">
-                                {{ $qualification->type }}
-                                @if(! empty($qualification->pending))
-                                    <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Pending save</span>
-                                @endif
-                            </td>
-                            <td class="px-3 py-2">{{ $qualification->institute }}</td>
-                            <td class="px-3 py-2">{{ $qualification->title }}</td>
-                            <td class="px-3 py-2">{{ $qualification->year ?? '—' }}</td>
-                            @if($canEdit)
-                                <td class="whitespace-nowrap px-3 py-2 text-right">
-                                    <div class="inline-flex items-center gap-1.5">
-                                        <x-action-icon-button variant="edit" wire:click="openEditQualification({{ $qualification->id }})" />
-                                        <x-action-icon-button variant="remove" wire:click="removeChild('qualification', {{ $qualification->id }})" wire:confirm="Remove this qualification?" />
-                                    </div>
-                                </td>
-                            @endif
-                        </tr>
-                    @empty
-                        <tr><td colspan="{{ $canEdit ? 5 : 4 }}" class="px-3 py-3 text-center text-sm text-slate-500">None recorded.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-        @if($canEdit)
-            <div class="flex justify-end border-t border-slate-200 bg-white px-3 py-2">
-                <button type="button" wire:click="openAddQualification"
-                    class="inline-flex h-8 w-8 items-center justify-center rounded bg-[var(--color-erp-accent)] text-lg font-bold text-white hover:bg-[var(--color-erp-cyan)]"
-                    title="Add qualification">+</button>
-            </div>
-        @endif
-        @if($canEdit && $showChildForm && $childKind === 'qualification')
-            <div class="border-t border-slate-200 bg-slate-50 p-3">
-                <div class="profile-grid">
-                    <x-profile-field label="Type" :required="true">
-                        <input wire:model="childType" type="text" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                    <x-profile-field label="Institute" :required="true">
-                        <input wire:model="childInstitute" type="text" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                    <x-profile-field label="Title" :required="true">
-                        <input wire:model="childTitle" type="text" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                    <x-profile-field label="Year">
-                        <input wire:model="childYear" type="number" min="1900" max="2100" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                </div>
-                <div class="mt-2 flex justify-end gap-2">
-                    <button type="button" wire:click="closeChildForm" class="rounded border px-3 py-1.5 text-sm">Cancel</button>
-                    <button type="button" wire:click="saveChild" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Save</button>
-                </div>
-            </div>
-        @endif
-    </section>
-
-    {{-- Experience --}}
-    <section class="profile-section">
-        <h3 class="profile-section-title">Experience</h3>
-        <div class="overflow-x-auto bg-white">
-            <table class="w-full table-compact text-sm">
-                <thead>
-                    <tr>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Employer</th>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">Job title</th>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">From</th>
-                        <th class="px-3 py-2 text-left text-xs font-semibold text-white">To</th>
-                        @if($canEdit)<th class="px-3 py-2 text-right text-xs font-semibold text-white"></th>@endif
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($displayExperiences as $experience)
-                        <tr class="border-t border-slate-200">
-                            <td class="px-3 py-2">
-                                {{ $experience->employer }}
-                                @if(! empty($experience->pending))
-                                    <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Pending save</span>
-                                @endif
-                            </td>
-                            <td class="px-3 py-2">{{ $experience->job_title }}</td>
-                            <td class="px-3 py-2">{{ $experience->from_date?->format('Y-m-d') ?? '—' }}</td>
-                            <td class="px-3 py-2">{{ $experience->to_date?->format('Y-m-d') ?? 'Present' }}</td>
-                            @if($canEdit)
-                                <td class="whitespace-nowrap px-3 py-2 text-right">
-                                    <div class="inline-flex items-center gap-1.5">
-                                        <x-action-icon-button variant="edit" wire:click="openEditExperience({{ $experience->id }})" />
-                                        <x-action-icon-button variant="remove" wire:click="removeChild('experience', {{ $experience->id }})" wire:confirm="Remove this experience?" />
-                                    </div>
-                                </td>
-                            @endif
-                        </tr>
-                    @empty
-                        <tr><td colspan="{{ $canEdit ? 5 : 4 }}" class="px-3 py-3 text-center text-sm text-slate-500">None recorded.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-        @if($canEdit)
-            <div class="flex justify-end border-t border-slate-200 bg-white px-3 py-2">
-                <button type="button" wire:click="openAddExperience"
-                    class="inline-flex h-8 w-8 items-center justify-center rounded bg-[var(--color-erp-accent)] text-lg font-bold text-white hover:bg-[var(--color-erp-cyan)]"
-                    title="Add experience">+</button>
-            </div>
-        @endif
-        @if($canEdit && $showChildForm && $childKind === 'experience')
-            <div class="border-t border-slate-200 bg-slate-50 p-3">
-                <div class="profile-grid">
-                    <x-profile-field label="Employer" :required="true">
-                        <input wire:model="childEmployer" type="text" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                    <x-profile-field label="Job title" :required="true">
-                        <input wire:model="childJobTitle" type="text" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                    <x-profile-field label="From" :required="true">
-                        <input wire:model="childFromDate" type="date" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                    <x-profile-field label="To">
-                        <input wire:model="childToDate" type="date" class="{{ $ctrl }}" />
-                    </x-profile-field>
-                </div>
-                <div class="mt-2 flex justify-end gap-2">
-                    <button type="button" wire:click="closeChildForm" class="rounded border px-3 py-1.5 text-sm">Cancel</button>
-                    <button type="button" wire:click="saveChild" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Save</button>
-                </div>
-            </div>
-        @endif
-    </section>
+        @endteleport
+    @else
+        @include('corehr::livewire.partials.person-related-sections')
+    @endif
 </div>

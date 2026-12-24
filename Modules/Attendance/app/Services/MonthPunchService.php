@@ -225,6 +225,79 @@ final class MonthPunchService
     }
 
     /**
+     * @param  list<array{
+     *     employment_id: int,
+     *     employee_no: string,
+     *     date: string,
+     *     in: string,
+     *     out: string,
+     *     in_id: int|null,
+     *     out_id: int|null,
+     *     in_original: string,
+     *     out_original: string
+     * }>  $rows
+     */
+    public function saveIncomplete(array $rows, User $by): string
+    {
+        if ($rows === []) {
+            throw new InvalidPunch('Load incomplete attendance before saving.');
+        }
+
+        $pending = 0;
+        $problems = [];
+
+        foreach ($rows as $row) {
+            $employment = Employment::query()->find($row['employment_id']);
+            if ($employment === null) {
+                continue;
+            }
+
+            $date = (string) ($row['date'] ?? '');
+
+            try {
+                if (! $employment->isAttendanceActiveOn($date)) {
+                    $inChanged = $this->normalize((string) ($row['in'] ?? '')) !== $this->normalize((string) ($row['in_original'] ?? ''));
+                    $outChanged = $this->normalize((string) ($row['out'] ?? '')) !== $this->normalize((string) ($row['out_original'] ?? ''));
+                    if ($inChanged || $outChanged) {
+                        throw new AttendanceNotActive('Attendance is not active for this employee on this date.');
+                    }
+
+                    continue;
+                }
+
+                $pending += $this->applySlot(
+                    $employment,
+                    $date,
+                    $row['in_id'] ?? null,
+                    (string) ($row['in_original'] ?? ''),
+                    (string) ($row['in'] ?? ''),
+                    $by,
+                );
+                $pending += $this->applySlot(
+                    $employment,
+                    $date,
+                    $row['out_id'] ?? null,
+                    (string) ($row['out_original'] ?? ''),
+                    (string) ($row['out'] ?? ''),
+                    $by,
+                );
+            } catch (InvalidPunch|AttendanceNotActive|InvalidAdjustment|AuthorizationException $e) {
+                $problems[] = $row['employee_no'].' '.$date.': '.$e->getMessage();
+            }
+        }
+
+        $message = 'Incomplete attendance saved.';
+        if ($pending > 0) {
+            $message .= ' '.$pending.' '.($pending === 1 ? 'adjustment' : 'adjustments').' submitted for approval.';
+        }
+        if ($problems !== []) {
+            $message .= ' '.implode(' ', $problems);
+        }
+
+        return $message;
+    }
+
+    /**
      * @param  array<string, string>  $holidayNames
      * @return array{
      *     employment_id: int,

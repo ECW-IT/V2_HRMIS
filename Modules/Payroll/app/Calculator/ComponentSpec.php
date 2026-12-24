@@ -16,5 +16,7 @@ final readonly class ComponentSpec
         public bool $taxable,
         public int $displayOrder,
         public ?int $nightBaseHours = null,
+        public bool $inSalaryPackage = false,
+        public bool $isFixedAllowance = false,
     ) {}
 }

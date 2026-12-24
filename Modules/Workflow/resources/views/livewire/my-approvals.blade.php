@@ -1,7 +1,6 @@
 <div class="p-4">
     <div class="mb-4">
         <h1 class="text-lg font-semibold text-slate-800">My approvals</h1>
-        <p class="text-sm text-slate-500">Review and decide pending requests.</p>
     </div>
 
     <div class="mb-4 flex gap-2 border-b">
@@ -27,8 +26,8 @@
 
     <div class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         @foreach ([
+             'hrm' => 'HRIS',
             'attendance' => 'Attendance',
-            'hrm' => 'HRM',
             'payroll' => 'Payroll',
             'others' => 'Others',
         ] as $key => $label)
@@ -74,13 +73,21 @@
             >
                 Approve selected
             </button>
+            <button
+                type="button"
+                wire:click="openRejectSelected"
+                @disabled($selectedIds === [])
+                class="rounded border border-red-300 px-3 py-1.5 text-sm text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+                Reject selected
+            </button>
         @endif
     </div>
 
     @php($rows = $tab === 'waiting' ? $waiting : $mine)
-    @php($colspan = $tab === 'waiting' ? 9 : 8)
+    @php($colspan = $tab === 'waiting' ? 11 : 10)
 
-    <div class="overflow-hidden rounded border bg-white">
+    <div class="overflow-x-auto rounded border bg-white">
         <table class="min-w-full text-left text-sm">
             <thead class="erp-thead text-xs uppercase">
                 <tr>
@@ -97,55 +104,47 @@
                     @endif
                     <th class="px-3 py-2">Request no.</th>
                     <th class="px-3 py-2">Type</th>
-                    <th class="px-3 py-2">Requested by</th>
-                    <th class="px-3 py-2">Employee</th>
+                    <th class="px-3 py-2">Employee no.</th>
+                    <th class="px-3 py-2">Employee name</th>
                     <th class="px-3 py-2">Field</th>
                     <th class="px-3 py-2">Old value</th>
                     <th class="px-3 py-2">New value</th>
-                    <th class="px-3 py-2"></th>
+                    <th class="px-3 py-2">Reason</th>
+                    <th class="px-3 py-2">Requested by</th>
+                    <th class="px-3 py-2">Action</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse ($rows as $request)
-                    @php($summary = $summaries[$request->id])
+                    @php($display = $displays[$request->id])
                     <tr class="border-t align-top" wire:key="approval-{{ $request->id }}">
                         @if ($tab === 'waiting')
                             <td class="px-3 py-2">
-                                <input type="checkbox" wire:model="selectedIds" value="{{ $request->id }}" />
+                                <input type="checkbox" wire:model.live="selectedIds" value="{{ $request->id }}" />
                             </td>
                         @endif
-                        <td class="px-3 py-2 font-medium">#{{ $request->id }}</td>
+                        <td class="px-3 py-2 font-medium">#{{ $request->groupId() }}</td>
                         <td class="px-3 py-2">{{ $request->definition->name }}</td>
-                        <td class="px-3 py-2">{{ $request->requester?->name ?? '—' }}</td>
-                        <td class="px-3 py-2">{{ $summary['employee'] }}</td>
-                        @if ($summary['hidden'])
-                            <td class="px-3 py-2" colspan="3">{{ $summary['hidden'] }}</td>
-                        @elseif ($summary['changes'] === [])
-                            <td class="px-3 py-2">—</td>
-                            <td class="px-3 py-2">—</td>
-                            <td class="px-3 py-2">—</td>
+                        <td class="px-3 py-2">{{ $display['employee_no'] }}</td>
+                        <td class="px-3 py-2">{{ $display['employee_name'] }}</td>
+                        @if ($display['hidden'])
+                            <td class="px-3 py-2" colspan="3">{{ $display['hidden'] }}</td>
                         @else
-                            <td class="px-3 py-2">
-                                @foreach ($summary['changes'] as $change)
-                                    <div class="py-0.5">{{ $change['field'] }}</div>
-                                @endforeach
-                            </td>
-                            <td class="px-3 py-2">
-                                @foreach ($summary['changes'] as $change)
-                                    <div class="py-0.5 break-words">{{ $change['old'] }}</div>
-                                @endforeach
-                            </td>
-                            <td class="px-3 py-2">
-                                @foreach ($summary['changes'] as $change)
-                                    <div class="py-0.5 break-words">{{ $change['new'] }}</div>
-                                @endforeach
-                            </td>
+                            <td class="px-3 py-2">{{ $display['field'] }}</td>
+                            <td class="px-3 py-2 break-words">{{ $display['old'] }}</td>
+                            <td class="px-3 py-2 break-words">{{ $display['new'] }}</td>
                         @endif
-                        <td class="px-3 py-2 text-right space-x-2 whitespace-nowrap">
+                        <td class="px-3 py-2 break-words">{{ $display['reason'] }}</td>
+                        <td class="px-3 py-2">{{ $request->requester?->name ?? '—' }}</td>
+                        <td class="px-3 py-2 text-right whitespace-nowrap">
                             @if ($tab === 'waiting')
-                                <button type="button" wire:click="open({{ $request->id }})" class="text-[var(--color-erp-accent)] hover:underline">Review</button>
+                                <div class="inline-flex items-center justify-end gap-1.5">
+                                    <x-action-icon-button variant="view" label="Review" wire:click="open({{ $request->id }})" />
+                                    <x-action-icon-button variant="approve" label="Approve" wire:click="approveRow({{ $request->id }})" />
+                                    <x-action-icon-button variant="refuse" label="Reject" wire:click="openReject({{ $request->id }})" />
+                                </div>
                             @elseif ($request->status->value === 'PENDING')
-                                <button type="button" wire:click="cancel({{ $request->id }})" class="text-slate-600 hover:underline">Cancel</button>
+                                <x-action-icon-button variant="cancel" label="Cancel" wire:click="cancel({{ $request->id }})" />
                             @else
                                 <span class="text-xs text-slate-500">{{ $request->status->value }}</span>
                             @endif
@@ -207,6 +206,25 @@
                     <x-action-icon-button variant="close" wire:click="close" />
                     <button type="button" wire:click="reject" class="rounded border border-red-300 px-3 py-1.5 text-sm text-red-700">Reject</button>
                     <button type="button" wire:click="approve" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Approve</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($rejectOpen)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+            <div class="w-full max-w-md rounded-lg bg-white p-4 shadow-xl">
+                <h2 class="text-base font-semibold text-slate-800">
+                    {{ $rejectBulk ? 'Reject selected requests' : 'Reject request #'.($rejectIds[0] ?? '') }}
+                </h2>
+                <div class="mt-3">
+                    <label class="mb-1 block text-xs font-medium text-slate-600">Remarks</label>
+                    <textarea wire:model="remarks" rows="2" class="w-full rounded border px-3 py-2 text-sm"></textarea>
+                    @error('remarks') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                </div>
+                <div class="mt-4 flex justify-end gap-2">
+                    <button type="button" wire:click="closeReject" class="rounded border px-3 py-1.5 text-sm text-slate-600">Cancel</button>
+                    <button type="button" wire:click="confirmReject" class="rounded border border-red-300 px-3 py-1.5 text-sm text-red-700">Reject</button>
                 </div>
             </div>
         </div>

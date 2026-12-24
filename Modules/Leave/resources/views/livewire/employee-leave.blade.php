@@ -38,7 +38,7 @@
         <div class="overflow-hidden rounded bg-white shadow">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
                 <h4 class="text-sm font-semibold text-slate-700">{{ $line['type'] }} · {{ $periodLabel }}</h4>
-                <p class="text-sm text-slate-700">Balance {{ $line['balance'] }}</p>
+                <p class="text-sm text-slate-700">Granted · Balance {{ $line['balance'] }}</p>
             </div>
             <table class="min-w-full text-sm">
                 <thead class="erp-thead text-left text-xs uppercase tracking-wide">

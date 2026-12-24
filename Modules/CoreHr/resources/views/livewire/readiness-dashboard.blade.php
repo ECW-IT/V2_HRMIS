@@ -2,7 +2,6 @@
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Payroll readiness</h1>
-            <p class="text-sm text-slate-500">Active employees with missing or overdue data as of the date below.</p>
         </div>
         <div>
             <label class="mb-1 block text-xs font-medium text-slate-500" for="asOf">As of</label>

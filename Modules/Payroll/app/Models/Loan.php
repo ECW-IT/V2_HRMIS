@@ -34,6 +34,8 @@ class Loan extends Model
         'approval_request_id',
         'paid_on',
         'payment_reference',
+        'cashier_code',
+        'cashier_cash_movement_id',
         'document_path',
         'created_by',
     ];
@@ -46,6 +48,7 @@ class Loan extends Model
             'first_month' => 'date',
             'status' => LoanStatus::class,
             'paid_on' => 'date',
+            'cashier_cash_movement_id' => 'integer',
         ];
     }
 

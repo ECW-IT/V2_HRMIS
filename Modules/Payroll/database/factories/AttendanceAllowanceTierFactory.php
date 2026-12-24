@@ -19,6 +19,8 @@ class AttendanceAllowanceTierFactory extends Factory
             'name' => 'Tier 1',
             'base_amount' => '5000.00',
             'per_day_rate' => '1000.00',
+            'deduct_per_absent_day' => '0.00',
+            'max_absent_days' => '3.00',
             'effective_from' => '2026-01-01',
             'effective_to' => null,
         ];

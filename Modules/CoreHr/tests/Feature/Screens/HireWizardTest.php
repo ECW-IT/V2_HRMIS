@@ -789,6 +789,20 @@ class HireWizardTest extends TestCase
             ->assertHasErrors(['nic']);
     }
 
+    public function test_nic_is_required_even_when_passport_is_set(): void
+    {
+        $c = $this->company();
+        $this->loginAs('hr-manager', $c);
+
+        Livewire::test(HireWizard::class)
+            ->set('companyId', $c->id)
+            ->set('nic', '')
+            ->set('passportNo', 'N1234567')
+            ->call('next')
+            ->assertSet('step', 1)
+            ->assertHasErrors(['nic']);
+    }
+
     public function test_user_without_create_permission_cannot_hire(): void
     {
         $c = $this->company();
@@ -1154,10 +1168,14 @@ class HireWizardTest extends TestCase
             ->assertSet('breakfastAmount', '300.00')
             ->assertSet('lunchAmount', '400.00')
             ->assertSet('dinnerAmount', '')
+            ->assertSet('mealsAmount', '700.00')
+            ->assertSee('Meals')
+            ->assertSee('700.00')
             ->call('next')
             ->assertSet('step', 5)
             ->assertSee('300.00')
             ->assertSee('400.00')
+            ->assertSee('700.00')
             ->call('hire')
             ->assertHasNoErrors()
             ->assertRedirect();

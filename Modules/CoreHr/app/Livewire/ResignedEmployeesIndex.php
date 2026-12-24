@@ -2,10 +2,20 @@
 
 namespace Modules\CoreHr\Livewire;
 
+use Livewire\Attributes\Url;
+
 class ResignedEmployeesIndex extends EmployeesIndex
 {
     /** ACTIVE, SUSPENDED, EXITED or ALL. */
+    #[Url(as: 'status', except: 'ALL')]
     public string $status = 'ALL';
+
+    public static function listUrl(): string
+    {
+        $query = session('employees.list.resigned', []);
+
+        return route('employees.resigned', is_array($query) ? $query : []);
+    }
 
     protected function hrmisActiveFilter(): bool
     {
@@ -33,6 +43,11 @@ class ResignedEmployeesIndex extends EmployeesIndex
     }
 
     protected function showFingerprintActions(): bool
+    {
+        return false;
+    }
+
+    protected function showExportDataActions(): bool
     {
         return false;
     }

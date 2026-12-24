@@ -15,6 +15,8 @@ return [
          *
          * @var array<int|string, int>
          */
-        'branch_by_company' => [],
+        'branch_by_company' => [
+            1 => 1, // CO1 Nittambuwa => ERP cashier branch 1
+        ],
     ],
 ];

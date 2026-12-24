@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\AccessControl\Support\PageAccess;
 use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Enums\TimecardException;
 use Modules\Attendance\Models\Punch;
@@ -97,7 +98,7 @@ class Exceptions extends Component
 
     public function render(): View
     {
-        $this->authorize('attendance.adjust');
+        PageAccess::authorizeAny(['timecard.view', 'attendance.adjust']);
         $period = $this->periodId ? PayPeriod::query()->find($this->periodId) : null;
         $counts = $this->counts($period);
 
@@ -106,6 +107,7 @@ class Exceptions extends Component
             'period' => $period,
             'counts' => $counts,
             'rows' => $period === null ? collect() : $this->rows($period),
+            'canManage' => auth()->user()?->can('attendance.adjust') ?? false,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Time',
             'title' => 'Exceptions',

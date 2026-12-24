@@ -79,7 +79,7 @@
         'NIC' => $person->nic_as_entered ?: $person->nic ?: '—',
         'Passport number' => $dash($person->passport_no),
         'Date of birth' => $person->date_of_birth?->format('Y-m-d') ?? '—',
-        'Date of joining' => $employment->hire_date->format('Y-m-d'),
+        'Hire date / join date' => $employment->hire_date->format('Y-m-d'),
         'Date of appointment' => ($employment->appointment_date ?? $employment->hire_date)->format('Y-m-d'),
         'Marital status' => $person->marital_status ? ucfirst(strtolower($person->marital_status->value)) : '—',
         'Region' => $dash($person->region),
@@ -105,7 +105,7 @@
     $employmentRows = $sheetRows(array_filter([
         // 'Employee no.' => $employment->employee_no,
         // 'EPF' => $employment->epf_no ?: '—',
-        // 'Device user ID' => $enrolment?->device_user_id ?: '—',
+        'Fingerprint' => $enrolment?->device_user_id ?: '—',
         'Employment type' => ucfirst(strtolower($employment->type->value)),
         'Employee category' => $employment->employeeCategory?->name ?? '—',
         'Designation' => $assignment?->designation?->name ?? '—',
@@ -144,14 +144,14 @@
       
     ]);
 
-    // $moduleRows = $sheetRows([
-    //     'HRMIS active' => $employment->hrmis_active ? 'Yes' : 'No',
-    //     'Attendance active' => $employment->attendance_active ? 'Yes' : 'No',
-    //     'Payroll active' => $employment->payroll_active ? 'Yes' : 'No',
-    //     'Attendance off from' => (! $employment->attendance_active && $employment->attendance_inactive_from)
-    //         ? $employment->attendance_inactive_from->format('Y-m-d')
-    //         : '—',
-    // ]);
+    $moduleRows = $sheetRows([
+        'HRMIS active' => $employment->hrmis_active ? 'Yes' : 'No',
+        'Attendance active' => $employment->attendance_active ? 'Yes' : 'No',
+        'Payroll active' => $employment->payroll_active ? 'Yes' : 'No',
+        'Attendance off from' => (! $employment->attendance_active && $employment->attendance_inactive_from)
+            ? $employment->attendance_inactive_from->format('Y-m-d')
+            : '—',
+    ]);
 
     $salaryFields = [];
     if ($canViewCompensation) {
@@ -200,7 +200,7 @@
         'Employment details' => $employmentRows,
         'General Details' => $timeRows,
         // 'EPF, hostel and meals' => $epfRows,
-        // 'Module flags' => $moduleRows,
+        'Module flags' => $moduleRows,
     ] as $title => $rows)
         <div class="sheet-section">
             <h3 class="sheet-title">{{ $title }}</h3>
@@ -216,6 +216,133 @@
             </table>
         </div>
     @endforeach
+
+    @if($editable && auth()->user()?->can('employee.update'))
+        <div class="sheet-section">
+            <h3 class="sheet-title">Employment Regulations</h3>
+            <div class="bg-white px-3 py-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <select wire:model="staffWorkCategoryId" class="rounded border border-gray-300 px-2 py-1 text-sm">
+                        <option value="">None</option>
+                        @foreach ($staffWorkCategories as $category)
+                            <option value="{{ $category->id }}">{{ $category->name }} ({{ $category->code }})</option>
+                        @endforeach
+                    </select>
+                    <button type="button" wire:click="saveStaffWorkCategory" class="text-xs text-[var(--color-erp-accent)] hover:underline">Save</button>
+                </div>
+                @error('staffWorkCategoryId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                @if ($staffWorkMessage !== '')
+                    <p class="mt-1 text-xs text-emerald-600">{{ $staffWorkMessage }}</p>
+                @endif
+            </div>
+        </div>
+    @endif
+
+    @if($salaryRows !== [])
+        <div class="sheet-section">
+            <h3 class="sheet-title">Salary details</h3>
+            <table class="sheet-grid">
+                @foreach ($salaryRows as $row)
+                    <tr>
+                        @foreach ($row as $cell)
+                            <td class="sheet-label">{{ $cell['label'] }}</td>
+                            <td class="sheet-value">@include('corehr::partials.sheet-value', ['value' => $cell['value']])</td>
+                        @endforeach
+                    </tr>
+                @endforeach
+            </table>
+        </div>
+    @endif
+
+    {{-- <div class="sheet-section">
+        <h3 class="sheet-title">Readiness today</h3>
+        @if($issues->isEmpty())
+            <table class="sheet-grid">
+                <tr>
+                    <td class="sheet-label">Status</td>
+                    <td class="sheet-value"><span class="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">Ready</span></td>
+                    <td class="sheet-label"></td>
+                    <td class="sheet-value"></td>
+                    <td class="sheet-label"></td>
+                    <td class="sheet-value"></td>
+                    <td class="sheet-label"></td>
+                    <td class="sheet-value"></td>
+                </tr>
+            </table>
+        @else
+            <table class="sheet-list">
+                <thead>
+                    <tr>
+                        <th style="width: 6rem;">Code</th>
+                        <th>Issue</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($issues as $issue)
+                        <tr>
+                            <td>
+                                <span @class([
+                                    'rounded px-2 py-0.5 text-xs font-medium',
+                                    'bg-red-100 text-red-700' => $issue->severity === \Modules\CoreHr\Readiness\Severity::BLOCKER,
+                                    'bg-yellow-100 text-yellow-700' => $issue->severity !== \Modules\CoreHr\Readiness\Severity::BLOCKER,
+                                ])>{{ $issue->code }}</span>
+                            </td>
+                            <td>{{ $issue->title }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+    </div> --}}
+
+    @if($employment->exit_date)
+        <div class="sheet-section">
+            <h3 class="sheet-title">Exit</h3>
+            <table class="sheet-grid">
+                @foreach ($sheetRows([
+                    'Left on' => $employment->exit_date->format('Y-m-d'),
+                    'Reason for leaving' => $employment->exit_reason
+                        ? ucfirst(strtolower(str_replace('_', ' ', $employment->exit_reason->value)))
+                        : '—',
+                ]) as $row)
+                    <tr>
+                        @foreach ($row as $cell)
+                            <td class="sheet-label">{{ $cell['label'] }}</td>
+                            <td class="sheet-value">{{ $cell['value'] }}</td>
+                        @endforeach
+                    </tr>
+                @endforeach
+            </table>
+        </div>
+    @endif
+
+    @if($others->isNotEmpty())
+        <div class="sheet-section">
+            <h3 class="sheet-title">Other employments</h3>
+            <table class="sheet-list">
+                <thead>
+                    <tr>
+                        <th>Company</th>
+                        <th>Employee no.</th>
+                        <th>From</th>
+                        <th>To</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($others as $other)
+                        <tr>
+                            <td>{{ $other->company->name }}</td>
+                            <td class="font-mono text-xs">
+                                <a href="{{ route('employees.show', $other) }}" class="text-blue-600 hover:underline">{{ $other->employee_no }}</a>
+                            </td>
+                            <td>{{ $other->hire_date->format('Y-m-d') }}</td>
+                            <td>{{ $other->exit_date?->format('Y-m-d') ?? 'Present' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
 
     <div class="sheet-section">
         <h3 class="sheet-title">Emergency contact details</h3>
@@ -327,109 +454,4 @@
         </table>
     </div>
 
-    @if($salaryRows !== [])
-        <div class="sheet-section">
-            <h3 class="sheet-title">Salary details</h3>
-            <table class="sheet-grid">
-                @foreach ($salaryRows as $row)
-                    <tr>
-                        @foreach ($row as $cell)
-                            <td class="sheet-label">{{ $cell['label'] }}</td>
-                            <td class="sheet-value">@include('corehr::partials.sheet-value', ['value' => $cell['value']])</td>
-                        @endforeach
-                    </tr>
-                @endforeach
-            </table>
-        </div>
-    @endif
-
-    {{-- <div class="sheet-section">
-        <h3 class="sheet-title">Readiness today</h3>
-        @if($issues->isEmpty())
-            <table class="sheet-grid">
-                <tr>
-                    <td class="sheet-label">Status</td>
-                    <td class="sheet-value"><span class="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">Ready</span></td>
-                    <td class="sheet-label"></td>
-                    <td class="sheet-value"></td>
-                    <td class="sheet-label"></td>
-                    <td class="sheet-value"></td>
-                    <td class="sheet-label"></td>
-                    <td class="sheet-value"></td>
-                </tr>
-            </table>
-        @else
-            <table class="sheet-list">
-                <thead>
-                    <tr>
-                        <th style="width: 6rem;">Code</th>
-                        <th>Issue</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($issues as $issue)
-                        <tr>
-                            <td>
-                                <span @class([
-                                    'rounded px-2 py-0.5 text-xs font-medium',
-                                    'bg-red-100 text-red-700' => $issue->severity === \Modules\CoreHr\Readiness\Severity::BLOCKER,
-                                    'bg-yellow-100 text-yellow-700' => $issue->severity !== \Modules\CoreHr\Readiness\Severity::BLOCKER,
-                                ])>{{ $issue->code }}</span>
-                            </td>
-                            <td>{{ $issue->title }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        @endif
-    </div> --}}
-
-    @if($employment->exit_date)
-        <div class="sheet-section">
-            <h3 class="sheet-title">Exit</h3>
-            <table class="sheet-grid">
-                @foreach ($sheetRows([
-                    'Left on' => $employment->exit_date->format('Y-m-d'),
-                    'Reason for leaving' => $employment->exit_reason
-                        ? ucfirst(strtolower(str_replace('_', ' ', $employment->exit_reason->value)))
-                        : '—',
-                ]) as $row)
-                    <tr>
-                        @foreach ($row as $cell)
-                            <td class="sheet-label">{{ $cell['label'] }}</td>
-                            <td class="sheet-value">{{ $cell['value'] }}</td>
-                        @endforeach
-                    </tr>
-                @endforeach
-            </table>
-        </div>
-    @endif
-
-    @if($others->isNotEmpty())
-        <div class="sheet-section">
-            <h3 class="sheet-title">Other employments</h3>
-            <table class="sheet-list">
-                <thead>
-                    <tr>
-                        <th>Company</th>
-                        <th>Employee no.</th>
-                        <th>From</th>
-                        <th>To</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($others as $other)
-                        <tr>
-                            <td>{{ $other->company->name }}</td>
-                            <td class="font-mono text-xs">
-                                <a href="{{ route('employees.show', $other) }}" class="text-blue-600 hover:underline">{{ $other->employee_no }}</a>
-                            </td>
-                            <td>{{ $other->hire_date->format('Y-m-d') }}</td>
-                            <td>{{ $other->exit_date?->format('Y-m-d') ?? 'Present' }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    @endif
 </div>

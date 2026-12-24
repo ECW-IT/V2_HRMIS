@@ -17,6 +17,8 @@ class AttendanceAllowanceTier extends Model
         'name',
         'base_amount',
         'per_day_rate',
+        'deduct_per_absent_day',
+        'max_absent_days',
         'effective_from',
         'effective_to',
     ];
@@ -26,6 +28,8 @@ class AttendanceAllowanceTier extends Model
         return [
             'base_amount' => 'decimal:2',
             'per_day_rate' => 'decimal:2',
+            'deduct_per_absent_day' => 'decimal:2',
+            'max_absent_days' => 'decimal:2',
             'effective_from' => 'date',
             'effective_to' => 'date',
         ];

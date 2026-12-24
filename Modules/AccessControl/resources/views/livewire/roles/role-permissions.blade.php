@@ -12,7 +12,6 @@
     <div class="mb-4 flex items-center justify-between gap-3">
         <div>
             <h2 class="text-lg font-semibold text-slate-800">Permissions</h2>
-            <p class="text-xs text-slate-500">Navbar tabs first, then system permissions.</p>
         </div>
         @if ($canManage)
             <button

@@ -6,6 +6,7 @@ use Modules\Payroll\Enums\CalcMethod;
 use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Enums\ExtraDayMethod;
 use Modules\Payroll\Exceptions\PayCalculationError;
+use Modules\Payroll\Rules\PayRules;
 use Modules\Payroll\Support\Money;
 
 final class PayCalculator
@@ -35,6 +36,7 @@ final class PayCalculator
         $this->addBasic($lines, $in, $B, $E, $C);
         $this->addOt($lines, $in, $nightHoursHundredths);
         $this->addExtraDay($lines, $in, $B, $E, $X);
+        $this->addHolidayWork($lines, $in, $B);
         $this->addAttendance($lines, $in, $E, $C);
         $this->addItems($lines, $in, $E, $C);
 
@@ -119,13 +121,46 @@ final class PayCalculator
             return;
         }
 
-        $amount = ($E > 0 && $C < $E) ? Money::ratio($B, $C, $E) : $B;
+        $amount = $in->rules->usePayGroup
+            ? max(0, $B - $this->absenceReduction($in, $C, $B))
+            : (($E > 0 && $C < $E) ? Money::ratio($B, $C, $E) : $B);
         if ($amount === 0) {
             return;
         }
 
         $spec = $in->components['BASIC'];
         $lines[] = $this->line($spec, Money::fromCents($C), Money::fromCents($B), Money::fromCents($amount));
+    }
+
+    private function absenceReduction(PayInput $in, int $C, int $baseCents): int
+    {
+        if (! $in->rules->usePayGroup || $baseCents <= 0) {
+            return 0;
+        }
+
+        if ($C >= $this->fullPayThreshold($in)) {
+            return 0;
+        }
+
+        $absent = Money::toHundredths($in->absentDays);
+        if ($absent <= 0) {
+            return 0;
+        }
+
+        $divisor = max(1, $in->rules->absenceDivisor);
+
+        return min($baseCents, Money::ratio($baseCents, $absent, $divisor * 100));
+    }
+
+    private function fullPayThreshold(PayInput $in): int
+    {
+        $min = Money::toHundredths($in->rules->minFullDays);
+        $expected = Money::toHundredths($in->expectedDays);
+        if ($expected > 0 && $expected < $min) {
+            return $expected;
+        }
+
+        return $min;
     }
 
     /** @param  list<PayLine>  $lines */
@@ -159,6 +194,23 @@ final class PayCalculator
         $spec = $in->components['EXTRA_DAY'];
         $rules = $in->rules;
 
+        if ($rules->useExtraDayPayGroup || $rules->usePayGroup) {
+            if ($this->bonusBlocked($in)) {
+                return;
+            }
+            if ($B === 0) {
+                return;
+            }
+            $mult = Money::toCents($rules->extraDayMultiplier);
+            $amount = Money::ratio($B * $X * $mult, 1, max(1, $rules->extraDayDivisor) * 100 * 100);
+            if ($amount === 0) {
+                return;
+            }
+            $lines[] = $this->line($spec, Money::fromCents($X), null, Money::fromCents($amount));
+
+            return;
+        }
+
         if ($B === 0) {
             $amount = Money::ratio(Money::toCents($in->otRate) * $rules->hoursPerDay, $X, 100);
         } elseif ($in->extraDayMethod === null) {
@@ -187,9 +239,50 @@ final class PayCalculator
     }
 
     /** @param  list<PayLine>  $lines */
+    private function addHolidayWork(array &$lines, PayInput $in, int $B): void
+    {
+        if (! $in->rules->usePayGroup || $B === 0) {
+            return;
+        }
+
+        $days = Money::toHundredths($in->holidayDaysWorked);
+        if ($days <= 0) {
+            return;
+        }
+
+        $amount = Money::ratio($B, $days, max(1, $in->rules->holidayWorkDivisor) * 100);
+        if ($amount === 0) {
+            return;
+        }
+
+        $spec = $in->components['HOLIDAY_WORK'] ?? null;
+        if ($spec === null) {
+            throw new PayCalculationError('Unknown pay component: HOLIDAY_WORK');
+        }
+
+        $lines[] = $this->line($spec, $in->holidayDaysWorked, null, Money::fromCents($amount));
+    }
+
+    private function bonusBlocked(PayInput $in): bool
+    {
+        $limit = $in->rules->bonusPackageLimit;
+        if ($limit === null || $limit === '') {
+            return false;
+        }
+
+        return Money::toCents($in->fixedPackageAmount) >= Money::toCents($limit);
+    }
+
+    /** @param  list<PayLine>  $lines */
     private function addAttendance(array &$lines, PayInput $in, int $E, int $C): void
     {
         if ($in->tier === null) {
+            return;
+        }
+
+        if ($in->rules->usePayGroup) {
+            $this->addAttendanceByAbsence($lines, $in);
+
             return;
         }
 
@@ -208,6 +301,32 @@ final class PayCalculator
         $perDay = Money::toCents($in->tier->perDayRate);
         $diff = $whole - $E; // hundredths of a day
         $amount = $base + Money::ratio($perDay, $diff, 100);
+        if ($amount < 0) {
+            $amount = 0;
+        }
+        if ($amount === 0) {
+            return;
+        }
+
+        $spec = $in->components['ATT_ALLOW'];
+        $lines[] = $this->line($spec, null, null, Money::fromCents($amount));
+    }
+
+    /** @param  list<PayLine>  $lines */
+    private function addAttendanceByAbsence(array &$lines, PayInput $in): void
+    {
+        $absent = Money::toHundredths($in->absentDays);
+        $maxAbsent = Money::toHundredths($in->tier->maxAbsentDays);
+        if ($absent > $maxAbsent) {
+            return;
+        }
+
+        $base = Money::toCents($in->tier->baseAmount);
+        $deduct = Money::toCents($in->tier->deductPerAbsentDay);
+        $perDay = Money::toCents($in->tier->perDayRate);
+        $extra = Money::toHundredths($in->extraDays);
+
+        $amount = $base - Money::ratio($deduct, $absent, 100) + Money::ratio($perDay, $extra, 100);
         if ($amount < 0) {
             $amount = 0;
         }
@@ -254,7 +373,7 @@ final class PayCalculator
         }
 
         foreach ($otherItems as [$item, $spec]) {
-            $line = $this->itemLine($item, $spec, $E, $C);
+            $line = $this->itemLine($item, $spec, $E, $C, $in);
             if ($line !== null) {
                 $lines[] = $line;
             }
@@ -317,7 +436,7 @@ final class PayCalculator
         );
     }
 
-    private function itemLine(PayItem $item, ComponentSpec $spec, int $E, int $C): ?PayLine
+    private function itemLine(PayItem $item, ComponentSpec $spec, int $E, int $C, PayInput $in): ?PayLine
     {
         $amountCents = 0;
         $quantity = null;
@@ -325,6 +444,15 @@ final class PayCalculator
 
         switch ($spec->method) {
             case CalcMethod::FIXED:
+                if ($item->amount === null) {
+                    return null;
+                }
+                $raw = Money::toCents($item->amount);
+                $amountCents = ($in->rules->usePayGroup && $spec->inSalaryPackage)
+                    ? max(0, $raw - $this->absenceReduction($in, $C, $raw))
+                    : $raw;
+                break;
+
             case CalcMethod::ENTRY:
                 if ($item->amount === null) {
                     return null;
@@ -337,7 +465,11 @@ final class PayCalculator
                     return null;
                 }
                 $raw = Money::toCents($item->amount);
-                $amountCents = ($E > 0 && $C < $E) ? Money::ratio($raw, $C, $E) : $raw;
+                if ($in->rules->usePayGroup && $spec->inSalaryPackage) {
+                    $amountCents = max(0, $raw - $this->absenceReduction($in, $C, $raw));
+                } else {
+                    $amountCents = ($E > 0 && $C < $E) ? Money::ratio($raw, $C, $E) : $raw;
+                }
                 break;
 
             case CalcMethod::QUANTITY_RATE:
@@ -394,7 +526,11 @@ final class PayCalculator
                 $g2 += $cents;
             }
             $spec = $in->components[$line->code];
-            if ($in->epfLiable && $spec->epfLiable) {
+            $epfLiable = $spec->epfLiable;
+            if ($line->code === 'EXTRA_DAY' && ($in->rules->useExtraDayPayGroup || $in->rules->usePayGroup)) {
+                $epfLiable = $in->rules->extraDayEpfLiable && $in->hasEpfNumber;
+            }
+            if ($in->epfLiable && $epfLiable) {
                 $epf += $cents;
             }
             if ($spec->taxable) {
@@ -435,7 +571,16 @@ final class PayCalculator
             return 0;
         }
 
-        $amount = Money::ratio($B, $in->lateMinutesChargeable, $in->rules->lateDivisor);
+        $minutes = $in->lateMinutesChargeable;
+        if ($in->rules->usePayGroup) {
+            $minutes = max(0, $minutes - $in->rules->lateGraceMinutes);
+            if ($minutes <= 0) {
+                return 0;
+            }
+            $amount = $this->lateAmount($B, $minutes, $in->rules);
+        } else {
+            $amount = Money::ratio($B, $minutes, $in->rules->lateDivisor);
+        }
         if ($amount === 0) {
             return 0;
         }
@@ -448,6 +593,19 @@ final class PayCalculator
         );
 
         return $amount;
+    }
+
+    private function lateAmount(int $B, int $minutes, PayRules $rules): int
+    {
+        if ($rules->lateDayDivisor !== null && $rules->lateDayDivisor > 0) {
+            $hours = max(1, (int) $rules->lateHoursPerDay);
+
+            return Money::ratio($B, $minutes, $rules->lateDayDivisor * $hours * 60);
+        }
+
+        $monthHours = $rules->lateHoursPerMonth ?? $rules->hoursPerMonth;
+
+        return Money::ratio($B, $minutes, max(1, $monthHours) * 60);
     }
 
     /** @param  list<PayLine>  $lines */
@@ -475,21 +633,27 @@ final class PayCalculator
     /** @param  list<PayLine>  $lines */
     private function addAdvancesAndLoans(array &$lines, PayInput $in): void
     {
+        $advanceCents = 0;
+        $advanceSourceId = null;
         foreach ($in->advances as $item) {
             if ($item->amount === null) {
                 continue;
             }
             $cents = Money::toCents($item->amount);
-            if ($cents === 0) {
-                continue;
+            if ($cents !== 0) {
+                $advanceCents += $cents;
+                $advanceSourceId ??= $item->sourceId;
             }
+        }
+
+        if ($advanceCents !== 0) {
             $lines[] = $this->line(
                 $in->components['ADVANCE'],
                 null,
                 null,
-                Money::fromCents($cents),
-                $item->sourceType,
-                $item->sourceId,
+                Money::fromCents($advanceCents),
+                'salary_advance',
+                $advanceSourceId,
             );
         }
 

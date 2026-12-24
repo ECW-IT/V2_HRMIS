@@ -1,15 +1,14 @@
 <div class="p-4">
     <div class="mb-4">
         <h1 class="text-lg font-semibold text-slate-800">Payroll reports</h1>
-        <p class="text-sm text-slate-500">Pay-run reports from calculated payroll details.</p>
     </div>
 
     @if ($error)
         <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $error }}</div>
     @endif
 
-    <div class="mb-4 grid grid-cols-1 gap-3 rounded bg-white p-4 shadow md:grid-cols-2">
-        <div class="md:col-span-2">
+    <div class="mb-4 grid grid-cols-1 gap-3 rounded bg-white p-4 shadow md:grid-cols-4">
+        <div class="md:col-span-4">
             <label class="mb-1 block text-xs font-medium text-gray-600">Report type</label>
             <select wire:model.live="reportType" class="w-full rounded border px-3 py-1.5 text-sm">
                 @foreach ($reportTypes as $value => $label)
@@ -20,27 +19,16 @@
 
         @if ($reportType === 'employee_payroll')
             <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">From month</label>
+                <label class="mb-1 block text-xs font-medium text-gray-600">From month <span class="text-red-500">*</span></label>
                 <input type="month" wire:model.live="monthFrom" class="w-full rounded border px-3 py-1.5 text-sm">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">To month</label>
+                <label class="mb-1 block text-xs font-medium text-gray-600">To month <span class="text-red-500">*</span></label>
                 <input type="month" wire:model.live="monthTo" class="w-full rounded border px-3 py-1.5 text-sm">
-            </div>
-            <div class="md:col-span-2">
-                <label class="mb-1 block text-xs font-medium text-gray-600">Employee</label>
-                <x-searchable-select
-                    model="employmentId"
-                    :value="$employmentId"
-                    :options="$employees"
-                    empty-label="All employees"
-                    aria-label="Employee"
-                    search-placeholder="Search employee"
-                />
             </div>
         @else
             <div>
-                <label class="mb-1 block text-xs font-medium text-gray-600">Pay run</label>
+                <label class="mb-1 block text-xs font-medium text-gray-600">Pay run <span class="text-red-500">*</span></label>
                 <select wire:model.live="payRunId" class="w-full rounded border px-3 py-1.5 text-sm">
                     <option value="">— Select —</option>
                     @foreach ($payRuns as $run)
@@ -53,10 +41,17 @@
             </div>
         @endif
 
+        <x-report-employee-filters
+            :departments="$departments"
+            :department-id="$departmentId"
+            :employee-options="$employeeOptions"
+            :employment-id="$employmentId"
+        />
+
         @if (in_array($reportType, ['allowance', 'deduction'], true))
-            <div class="md:col-span-2">
+            <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">
-                    {{ $reportType === 'allowance' ? 'Allowance type' : 'Deduction type' }}
+                    {{ $reportType === 'allowance' ? 'Allowance type' : 'Deduction type' }} <span class="text-red-500">*</span>
                 </label>
                 <x-searchable-select
                     model="componentCode"
@@ -70,7 +65,7 @@
         @endif
 
         @if ($reportType !== 'payslips')
-            <div class="flex flex-wrap items-end gap-2 md:col-span-2">
+            <div class="flex flex-wrap items-end gap-2 md:col-span-4">
                 <button type="button" wire:click="runReport" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Run</button>
                 @if ($canExport)
                     <button type="button" wire:click="downloadExcel" class="rounded border px-3 py-1.5 text-sm">Download Excel</button>
@@ -108,7 +103,7 @@
     @endif
 
     @if ($reportType === 'payslips')
-        <div class="overflow-x-auto rounded bg-white shadow">
+        <x-report-table-scroll>
             <div class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
                 <div class="text-sm font-medium text-slate-700">Pay slips</div>
                 @if ($canExport && $payslipEmployees->isNotEmpty())
@@ -128,7 +123,7 @@
                 @endif
             </div>
             <table class="table-compact min-w-full text-left text-sm">
-                <thead class="erp-thead text-xs uppercase">
+                <thead class="erp-thead sticky top-0 z-10 text-xs uppercase">
                     <tr>
                         @if ($canExport)
                             <th class="px-3 py-2 w-10"></th>
@@ -175,12 +170,12 @@
                     @endforelse
                 </tbody>
             </table>
-        </div>
+        </x-report-table-scroll>
     @elseif ($reportTitle !== '')
-        <div class="overflow-x-auto rounded bg-white shadow">
+        <x-report-table-scroll>
             <div class="border-b px-3 py-2 text-sm font-medium text-slate-700">{{ $reportTitle }} ({{ count($rows) }})</div>
             <table class="table-compact min-w-full text-left text-sm">
-                <thead class="erp-thead text-xs uppercase">
+                <thead class="erp-thead sticky top-0 z-10 text-xs uppercase">
                     <tr>
                         @foreach ($headings as $heading)
                             <th class="px-3 py-2">{{ $heading }}</th>
@@ -201,6 +196,6 @@
                     @endforelse
                 </tbody>
             </table>
-        </div>
+        </x-report-table-scroll>
     @endif
 </div>

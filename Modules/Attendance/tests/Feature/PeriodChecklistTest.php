@@ -17,8 +17,9 @@ use Modules\Attendance\Services\TimecardService;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\Leave\Database\Seeders\LeaveSeeder;
 use Modules\Leave\Enums\LeavePortion;
+use Modules\Leave\Enums\LeaveStatus;
+use Modules\Leave\Models\LeaveRequest;
 use Modules\Leave\Models\LeaveType;
-use Modules\Leave\Services\LeaveService;
 use Tests\Support\HrFixtures;
 use Tests\Support\PeriodSummaryHelpers;
 use Tests\TestCase;
@@ -42,7 +43,7 @@ class PeriodChecklistTest extends TestCase
     {
         $e = $this->clean($this->company());
         $items = app(PeriodCloseService::class)->checklist($this->dec($e));
-        $this->assertSame(['C01', 'C02', 'C03', 'C04', 'C05', 'C06', 'C07', 'C08', 'C09', 'W01', 'W02'], array_map(fn ($i) => $i->code, $items));
+        $this->assertSame(['C01', 'C02', 'C03', 'C04', 'C05', 'C06', 'C07', 'C08', 'C09', 'C10', 'W01', 'W02'], array_map(fn ($i) => $i->code, $items));
         $this->assertSame([], array_filter($items, fn ($i) => ! $i->ok));
     }
 
@@ -108,12 +109,30 @@ class PeriodChecklistTest extends TestCase
         $this->assertSame(1, $item->count);
     }
 
+    public function test_c10_counts_undecided_late(): void
+    {
+        $e = $this->profiled('2026-01-01', profile: ['late_deduction' => true]);
+        $this->setExpected($e, 25);
+        $this->work($e, ['2026-12-01' => ['08:36', '17:00']]);
+        $item = $this->item($this->dec($e), 'C10');
+        $this->assertSame(1, $item->count);
+    }
+
     public function test_c08_counts_pending_leave(): void
     {
         $e = $this->clean($this->company());
         $officer = User::factory()->forCompanies([$e->company])->withRole('hr-officer')->create(['must_change_password' => false]);
         $typeId = (int) LeaveType::query()->where('code', 'ML')->value('id');
-        app(LeaveService::class)->request($e, $typeId, '2026-12-28', LeavePortion::FULL, $officer);
+        LeaveRequest::query()->create([
+            'company_id' => $e->company_id,
+            'employment_id' => $e->id,
+            'leave_type_id' => $typeId,
+            'date' => '2026-12-28',
+            'portion' => LeavePortion::FULL,
+            'days' => 1.0,
+            'status' => LeaveStatus::PENDING,
+            'requested_by' => $officer->id,
+        ]);
         $item = $this->item($this->dec($e), 'C08');
         $this->assertSame(1, $item->count);
     }

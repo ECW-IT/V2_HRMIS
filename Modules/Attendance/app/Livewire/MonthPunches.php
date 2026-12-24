@@ -106,7 +106,7 @@ class MonthPunches extends Component
         $this->loaded = true;
     }
 
-    public function applySameTimes(MonthPunchService $months): void
+    public function applySameTimes(): void
     {
         $this->authorize('attendance.adjust');
 
@@ -141,7 +141,8 @@ class MonthPunches extends Component
             }
         }
 
-        $this->saveMonth($months);
+        $this->notice = 'Same times applied to the loaded rows. Click Save to submit for approval.';
+        $this->noticeTone = 'success';
     }
 
     public function saveMonth(MonthPunchService $months): void

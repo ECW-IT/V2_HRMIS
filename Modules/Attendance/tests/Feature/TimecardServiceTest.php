@@ -11,6 +11,7 @@ use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Enums\TimecardException;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Timecard;
+use Modules\Attendance\Models\TimecardDecisionLog;
 use Modules\Attendance\Services\DeviceService;
 use Modules\Attendance\Services\EnrolmentService;
 use Modules\Attendance\Services\PunchIngestService;
@@ -62,7 +63,7 @@ class TimecardServiceTest extends TestCase
 
         $t = app(TimecardService::class)->compute($e, '2026-12-01');
 
-        $this->assertSame([DayType::FULL, '1.00', 5, 90, 2, null], [$t->day_type, $t->day_value, $t->late_in_minutes, $t->ot_evening_minutes, $t->punch_count, $t->exception]);
+        $this->assertSame([DayType::FULL, '1.00', 4, 90, 2, null], [$t->day_type, $t->day_value, $t->late_in_minutes, $t->ot_evening_minutes, $t->punch_count, $t->exception]);
         $this->assertSame('2026-12-01 08:10:00', $t->first_in->format('Y-m-d H:i:s'));
         $this->assertSame($e->company_id, $t->company_id);
         $this->assertSame([2026, 12], [$t->payPeriod->year, $t->payPeriod->month]);
@@ -165,6 +166,25 @@ class TimecardServiceTest extends TestCase
         $this->assertSame(1, Timecard::where('employment_id', $e->id)->count());
     }
 
+    public function test_recompute_clears_late_waiver_when_late_minutes_change(): void
+    {
+        $e = $this->profiled('2026-01-01', profile: ['late_deduction' => true]);
+        $svc = app(TimecardService::class);
+        $this->punch($e, '2026-12-01 08:10:00');
+        $this->punch($e, '2026-12-01 17:00:00');
+        $t = $svc->compute($e, '2026-12-01');
+        $t->forceFill(['late_waived' => true])->save();
+
+        Punch::query()->where('employment_id', $e->id)->where('punched_at', '2026-12-01 08:10:00')->update([
+            'punched_at' => '2026-12-01 08:11:00',
+        ]);
+        $again = $svc->compute($e, '2026-12-01');
+
+        $this->assertSame(5, $again->late_in_minutes);
+        $this->assertFalse($again->late_waived);
+        $this->assertSame('Computed late changed', TimecardDecisionLog::query()->where('timecard_id', $again->id)->where('kind', 'LATE_RESTORED')->value('reason'));
+    }
+
     public function test_ot_approval_is_cleared_when_computed_ot_changes(): void
     {
         $e = $this->profiled('2026-01-01', profile: ['ot_mode' => 'EVENING']);
@@ -182,6 +202,27 @@ class TimecardServiceTest extends TestCase
         $this->assertSame(120, $this->tc($e, '2026-12-01')->ot_evening_minutes);
         $this->assertNull($this->tc($e, '2026-12-01')->ot_approved_minutes);
         $this->assertNull($this->tc($e, '2026-12-01')->ot_decided_at);
+    }
+
+    public function test_late_approval_is_cleared_when_computed_late_changes(): void
+    {
+        $e = $this->profiled('2026-01-01', profile: ['late_deduction' => true]);
+        $svc = app(TimecardService::class);
+        $this->punch($e, '2026-12-01 08:10:00');
+        $this->punch($e, '2026-12-01 17:00:00');
+        $t = $svc->compute($e, '2026-12-01');
+        $t->forceFill(['late_approved_minutes' => 4, 'late_decided_at' => now()])->save();
+
+        $svc->compute($e, '2026-12-01');
+        $this->assertSame(4, $this->tc($e, '2026-12-01')->late_approved_minutes);
+
+        Punch::query()->where('employment_id', $e->id)->where('punched_at', '2026-12-01 08:10:00')->update([
+            'punched_at' => '2026-12-01 08:11:00',
+        ]);
+        $svc->compute($e, '2026-12-01');
+        $this->assertSame(5, $this->tc($e, '2026-12-01')->late_in_minutes);
+        $this->assertNull($this->tc($e, '2026-12-01')->late_approved_minutes);
+        $this->assertNull($this->tc($e, '2026-12-01')->late_decided_at);
     }
 
     public function test_closed_period_remains_writable(): void

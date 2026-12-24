@@ -159,7 +159,7 @@ class PeriodCloseTest extends TestCase
         $this->assertSame(0, PeriodTimeSummary::count());
     }
 
-    public function test_current_returns_live_figures_when_open_and_stored_figures_when_closed(): void
+    public function test_current_returns_live_figures_when_open_or_closed(): void
     {
         $e = $this->profiled('2026-01-01');
         $this->setExpected($e, 25);
@@ -172,12 +172,11 @@ class PeriodCloseTest extends TestCase
         $this->assertSame(2.0, $summaries->current($e->fresh(), $period->fresh())->workedDays);
 
         $closed = app(PeriodCloseService::class)->close($period->fresh(), $this->hr($e));
-        $stored = $summaries->current($e->fresh(), $closed);
+        $this->assertSame(2.0, $summaries->current($e->fresh(), $closed)->workedDays);
         DB::table('timecards')->where('employment_id', $e->id)->update(['day_value' => 0]);
         $again = $summaries->current($e->fresh(), $closed->fresh());
 
-        $this->assertSame($stored->workedDays, $again->workedDays);
-        $this->assertSame(2.0, $again->workedDays);
+        $this->assertSame(0.0, $again->workedDays);
     }
 
     public function test_override_is_carried_into_the_stored_summary(): void

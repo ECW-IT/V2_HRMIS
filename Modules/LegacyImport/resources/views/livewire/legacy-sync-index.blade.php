@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Legacy sync</h1>
-            <p class="text-sm text-slate-500">Daily change list for hand-entry into the old HRM and payroll.</p>
         </div>
         <button type="button" wire:click="runNow" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
             Run now

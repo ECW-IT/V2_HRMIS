@@ -6,6 +6,7 @@ use App\Exceptions\Domain\DomainException;
 use App\Support\Company\CompanyContext;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\AccessControl\Support\PageAccess;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Payroll\Enums\AdvanceGroupStatus;
 use Modules\Payroll\Models\SalaryAdvanceGroup;
@@ -103,7 +104,7 @@ class AdvanceGroupsIndex extends Component
 
     public function render(): View
     {
-        $this->authorize('advance.manage');
+        PageAccess::authorizeAny(['payroll.view', 'advance.manage']);
 
         $groups = SalaryAdvanceGroup::query()
             ->with(['payPeriod', 'advances'])
@@ -117,6 +118,7 @@ class AdvanceGroupsIndex extends Component
             'open' => AdvanceGroupStatus::OPEN,
             'approved' => AdvanceGroupStatus::APPROVED,
             'paid' => AdvanceGroupStatus::PAID,
+            'canManage' => auth()->user()?->can('advance.manage') ?? false,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Payroll',
             'title' => 'Advance groups',

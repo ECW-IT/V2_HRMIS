@@ -42,6 +42,7 @@ class StaffWorkCategoryTest extends TestCase
 
         $this->assertTrue(StaffWorkCategory::query()->where('code', 'OFF')->where('name', 'Office Staff')->exists());
         $this->assertTrue(StaffWorkCategory::query()->where('code', 'SHO')->where('name', 'Shop and Office')->exists());
+        $this->assertTrue(StaffWorkCategory::query()->where('code', 'WBO')->where('name', 'Wages Board')->exists());
     }
 
     public function test_master_screen_needs_org_view_and_write_needs_manage(): void
@@ -137,7 +138,7 @@ class StaffWorkCategoryTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(Summary::class, ['employment' => $employment])
-            ->assertSee('Office / shop category')
+            ->assertSee('Employment Regulations')
             ->set('staffWorkCategoryId', $category->id)
             ->call('saveStaffWorkCategory')
             ->assertSuccessful()
@@ -148,7 +149,7 @@ class StaffWorkCategoryTest extends TestCase
         $approver = User::factory()->forCompanies([$company])->withPermissions('approval.act')->create([
             'must_change_password' => false,
         ]);
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), $approver);
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), $approver);
 
         $this->assertSame($category->id, $employment->fresh()->staff_work_category_id);
     }

@@ -130,7 +130,24 @@ final class EmploymentService
 
         $this->assertAssignmentTargets($e->company_id, $merged, $e->id);
 
-        return DB::transaction(function () use ($e, $fromDate, $merged, $reason, $fromValues, $toValues) {
+        return DB::transaction(function () use ($e, $fromDate, $merged, $reason, $fromValues, $toValues, $current) {
+            if ($this->dateString($current->effective_from) === $fromDate) {
+                $current->update([
+                    'org_unit_id' => $merged['org_unit_id'],
+                    'designation_id' => $merged['designation_id'],
+                    'location_id' => $merged['location_id'],
+                    'manager_employment_id' => $merged['manager_employment_id'],
+                    'change_reason' => $reason,
+                ]);
+
+                $this->recordEvent($e, EventType::ASSIGNMENT_CHANGE, $fromDate, [
+                    'from' => $fromValues,
+                    'to' => $toValues,
+                ]);
+
+                return $current->fresh();
+            }
+
             $assignment = new Assignment([
                 'employment_id' => $e->id,
                 'effective_from' => $fromDate,
@@ -222,7 +239,7 @@ final class EmploymentService
 
     /**
      * $data keys: epf_liable?, epf_no?, confirmation_due_date?, hostel_available?,
-     * food_breakfast?, food_lunch?, food_dinner?.
+     * food_breakfast?, food_lunch?, food_dinner?, pay_group_id?.
      */
     public function updateEmploymentDetails(Employment $e, array $data): Employment
     {
@@ -276,6 +293,9 @@ final class EmploymentService
                 'food_dinner' => array_key_exists('food_dinner', $data)
                     ? (bool) $data['food_dinner']
                     : (bool) $e->food_dinner,
+                'pay_group_id' => array_key_exists('pay_group_id', $data)
+                    ? ($data['pay_group_id'] !== null && $data['pay_group_id'] !== '' ? (int) $data['pay_group_id'] : null)
+                    : $e->pay_group_id,
             ]);
 
             return $e->fresh();

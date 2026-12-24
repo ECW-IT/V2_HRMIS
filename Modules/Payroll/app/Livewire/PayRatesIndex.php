@@ -192,4 +192,3 @@ class PayRatesIndex extends Component
         return CarbonImmutable::createFromFormat('Y-m', $month)->startOfMonth()->toDateString();
     }
 }
-

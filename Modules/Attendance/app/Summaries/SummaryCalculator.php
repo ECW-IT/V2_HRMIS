@@ -14,7 +14,10 @@ use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Services\ExpectedDaysService;
 use Modules\CoreHr\Models\Employment;
 use Modules\Leave\Enums\LeaveStatus;
+use Modules\Leave\Enums\LedgerEntryKind;
+use Modules\Leave\Models\LeaveLedgerEntry;
 use Modules\Leave\Models\LeaveRequest;
+use Modules\Leave\Services\LeavePolicyService;
 use Modules\Organisation\Models\Company;
 
 final class SummaryCalculator
@@ -22,6 +25,7 @@ final class SummaryCalculator
     public function __construct(
         private readonly ExpectedDaysService $expectedDays,
         private readonly TimeProfileService $profiles,
+        private readonly LeavePolicyService $policies,
     ) {}
 
     /**
@@ -167,16 +171,35 @@ final class SummaryCalculator
             ->where('status', LeaveStatus::APPROVED)
             ->whereDate('date', '>=', Carbon::parse($p->start_date)->toDateString())
             ->whereDate('date', '<=', Carbon::parse($p->end_date)->toDateString())
+            ->orderBy('date')
+            ->orderBy('id')
             ->get();
 
         $paid = 0.0;
         $unpaid = 0.0;
         $paidByDate = [];
+        $remaining = [];
 
         foreach ($rows as $row) {
             $days = (float) $row->days;
             $key = $row->date->toDateString();
-            if ($row->leaveType?->counts_as_credited) {
+            $type = $row->leaveType;
+
+            if ($type?->deducts_balance) {
+                $typeId = (int) $type->id;
+                $remaining[$typeId] ??= $this->allowance($e, $typeId, $p);
+                $covered = max(0.0, min($days, $remaining[$typeId]));
+                $remaining[$typeId] -= $covered;
+                $paid += $covered;
+                $unpaid += $days - $covered;
+                if ($covered > 0.0) {
+                    $paidByDate[$key] = ($paidByDate[$key] ?? 0.0) + $covered;
+                }
+
+                continue;
+            }
+
+            if ($type?->counts_as_credited) {
                 $paid += $days;
                 $paidByDate[$key] = ($paidByDate[$key] ?? 0.0) + $days;
             } else {
@@ -185,6 +208,33 @@ final class SummaryCalculator
         }
 
         return [$paid, $unpaid, $paidByDate];
+    }
+
+    /** Leave count for the period: the stored grant (or the policy when none is stored yet) plus adjustments. */
+    private function allowance(Employment $e, int $leaveTypeId, PayPeriod $p): float
+    {
+        $entries = LeaveLedgerEntry::query()
+            ->where('employment_id', $e->id)
+            ->where('leave_type_id', $leaveTypeId)
+            ->where('pay_period_id', $p->id)
+            ->whereIn('kind', [LedgerEntryKind::GRANT->value, LedgerEntryKind::ADJUSTMENT->value])
+            ->get();
+
+        $grant = $entries->first(fn (LeaveLedgerEntry $entry) => (string) $entry->kind === LedgerEntryKind::GRANT->value);
+        if ($grant !== null) {
+            $base = (float) $grant->days;
+        } else {
+            $periodStart = Carbon::parse($p->start_date)->toDateString();
+            $hire = Carbon::parse($e->hire_date)->toDateString();
+            $policy = $this->policies->resolve($e, $leaveTypeId, max($hire, $periodStart));
+            $base = (float) ($policy?->days_per_period ?? 0.0);
+        }
+
+        $adjustments = (float) $entries
+            ->filter(fn (LeaveLedgerEntry $entry) => (string) $entry->kind === LedgerEntryKind::ADJUSTMENT->value)
+            ->sum('days');
+
+        return max(0.0, $base + $adjustments);
     }
 
     private function days(float $value): float

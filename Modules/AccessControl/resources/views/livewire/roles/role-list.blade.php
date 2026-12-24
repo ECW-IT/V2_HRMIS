@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Roles</h1>
-            <p class="text-sm text-slate-500">Create roles and open the permission matrix to assign access.</p>
         </div>
         @if ($canManage)
             <button

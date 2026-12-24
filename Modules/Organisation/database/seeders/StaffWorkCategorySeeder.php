@@ -12,6 +12,7 @@ class StaffWorkCategorySeeder extends Seeder
         $rows = [
             ['code' => 'OFF', 'name' => 'Office Staff'],
             ['code' => 'SHO', 'name' => 'Shop and Office'],
+            ['code' => 'WBO', 'name' => 'Wages Board'],
         ];
 
         foreach ($rows as $row) {

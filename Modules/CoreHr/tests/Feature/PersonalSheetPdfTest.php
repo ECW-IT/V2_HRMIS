@@ -43,7 +43,7 @@ class PersonalSheetPdfTest extends TestCase
         $this->assertStringStartsWith('%PDF', $response->getContent());
         $response->assertHeader(
             'content-disposition',
-            'attachment; filename=personal-sheet-'.$e->employee_no.'.pdf'
+            'attachment; filename="personal-sheet-'.$e->employee_no.'.pdf"'
         );
     }
 
@@ -54,7 +54,7 @@ class PersonalSheetPdfTest extends TestCase
 
         $this->get(route('employees.show', $e))
             ->assertOk()
-            ->assertSee('Download personal sheet')
+            ->assertSee('Personal Sheet')
             ->assertSee(route('employees.personal-sheet', $e, absolute: false), false);
     }
 }

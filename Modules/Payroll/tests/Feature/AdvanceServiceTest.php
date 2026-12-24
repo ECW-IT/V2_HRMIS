@@ -95,19 +95,19 @@ class AdvanceServiceTest extends TestCase
         $this->assertSame(AdvanceStatus::APPROVED, $a->fresh()->status);
     }
 
-    public function test_advances_over_half_of_basic_are_refused(): void
+    public function test_any_positive_advance_amount_is_allowed_without_basic_salary_limit(): void
     {
         $e = $this->paid();
         $by = $this->user('payroll-officer', $e);
         $p = $this->december($e);
 
-        $a1 = $this->svc->request($e, $p, '20000.00', null, $by);
-        $this->approve($a1, $e);
-        $a2 = $this->svc->request($e, $p, '10000.00', null, $by);
-        $this->approve($a2, $e);
+        $a1 = $this->svc->request($e, $p, '40000.00', null, $by);
+        $a2 = $this->svc->request($e, $p, '40000.00', null, $by);
 
-        $this->expectException(InvalidAdvance::class);
-        $this->svc->request($e, $p, '0.01', null, $by);
+        $this->assertSame('40000.00', (string) $a1->amount);
+        $this->assertSame('40000.00', (string) $a2->amount);
+        $this->assertSame(AdvanceStatus::PENDING, $a1->status);
+        $this->assertSame(AdvanceStatus::PENDING, $a2->status);
     }
 
     public function test_rejected_and_cancelled_advances_do_not_count_towards_the_limit(): void

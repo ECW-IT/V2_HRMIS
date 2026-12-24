@@ -78,7 +78,7 @@ class EmployeeCategoryServiceTest extends TestCase
         sort($cols);
 
         $this->assertSame(
-            ['code', 'created_at', 'early_ot', 'evening_late', 'evening_ot', 'id', 'is_active', 'late_deduction', 'level', 'name', 'name_key', 'updated_at'],
+            ['code', 'created_at', 'early_ot', 'evening_late', 'evening_ot', 'id', 'is_active', 'late_deduction', 'level', 'name', 'name_key', 'pay_group_id', 'updated_at'],
             $cols,
         );
     }

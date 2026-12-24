@@ -2,6 +2,7 @@
 
 namespace Modules\Leave\Livewire;
 
+use App\Support\UniqueCode;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -15,6 +16,8 @@ class LeaveTypesIndex extends Component
     public string $name = '';
 
     public bool $countsAsCredited = false;
+
+    public bool $deductsBalance = false;
 
     public bool $allowsHalfDay = true;
 
@@ -44,6 +47,15 @@ class LeaveTypesIndex extends Component
     {
         $this->authorize('leave.manage');
 
+        if ($this->editingId === null && trim($this->code) === '') {
+            $this->code = UniqueCode::fromName(
+                $this->name,
+                fn (string $code): bool => LeaveType::query()->where('code', $code)->exists(),
+                10,
+                'LEAVE',
+            );
+        }
+
         $data = $this->validate([
             'code' => [
                 'required',
@@ -53,6 +65,7 @@ class LeaveTypesIndex extends Component
             ],
             'name' => 'required|string|max:100',
             'countsAsCredited' => 'boolean',
+            'deductsBalance' => 'boolean',
             'allowsHalfDay' => 'boolean',
             'enforceBalance' => 'boolean',
             'requiresDocument' => 'boolean',
@@ -63,6 +76,7 @@ class LeaveTypesIndex extends Component
             'code' => strtoupper(trim($data['code'])),
             'name' => $data['name'],
             'counts_as_credited' => $data['countsAsCredited'],
+            'deducts_balance' => $data['deductsBalance'],
             'allows_half_day' => $data['allowsHalfDay'],
             'enforce_balance' => $data['enforceBalance'],
             'requires_document' => $data['requiresDocument'],
@@ -70,7 +84,9 @@ class LeaveTypesIndex extends Component
         ];
 
         if ($this->editingId) {
-            LeaveType::query()->whereKey($this->editingId)->update($payload);
+            LeaveType::query()->whereKey($this->editingId)->update([
+                'name' => $payload['name'],
+            ]);
         } else {
             LeaveType::query()->create($payload);
         }
@@ -87,6 +103,7 @@ class LeaveTypesIndex extends Component
         $this->code = $type->code;
         $this->name = $type->name;
         $this->countsAsCredited = $type->counts_as_credited;
+        $this->deductsBalance = $type->deducts_balance;
         $this->allowsHalfDay = $type->allows_half_day;
         $this->enforceBalance = $type->enforce_balance;
         $this->requiresDocument = $type->requires_document;
@@ -112,6 +129,7 @@ class LeaveTypesIndex extends Component
         $this->code = '';
         $this->name = '';
         $this->countsAsCredited = false;
+        $this->deductsBalance = false;
         $this->allowsHalfDay = true;
         $this->enforceBalance = true;
         $this->requiresDocument = false;

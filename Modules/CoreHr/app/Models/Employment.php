@@ -58,6 +58,7 @@ class Employment extends Model
         'exit_remarks',
         'previous_employment_id',
         'employee_category_id',
+        'pay_group_id',
         'staff_work_category_id',
     ];
 

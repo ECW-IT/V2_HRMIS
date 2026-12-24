@@ -68,8 +68,8 @@
             </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Name with initials <span class="text-red-500">*</span></label>
-                <input wire:model="nameWithInitials" type="text" maxlength="150" @disabled(! $canEdit)
-                    class="w-full rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 @error('nameWithInitials') border-red-400 @enderror" />
+                <input wire:model="nameWithInitials" type="text" maxlength="150" disabled
+                    class="w-full cursor-not-allowed rounded border bg-gray-100 px-3 py-1.5 text-sm text-gray-600 focus:outline-none @error('nameWithInitials') border-red-400 @enderror" />
                 @error('nameWithInitials')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
             <div>

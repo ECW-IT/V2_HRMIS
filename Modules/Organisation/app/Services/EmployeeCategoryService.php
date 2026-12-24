@@ -32,6 +32,7 @@ final class EmployeeCategoryService
                 'evening_ot' => (bool) ($data['evening_ot'] ?? false),
                 'late_deduction' => (bool) ($data['late_deduction'] ?? false),
                 'evening_late' => (bool) ($data['evening_late'] ?? true),
+                'pay_group_id' => $data['pay_group_id'] ?? null,
             ]);
 
             if (array_key_exists('breaks', $data)) {
@@ -69,6 +70,7 @@ final class EmployeeCategoryService
                 'evening_ot' => array_key_exists('evening_ot', $data) ? (bool) $data['evening_ot'] : $category->evening_ot,
                 'late_deduction' => array_key_exists('late_deduction', $data) ? (bool) $data['late_deduction'] : $category->late_deduction,
                 'evening_late' => array_key_exists('evening_late', $data) ? (bool) $data['evening_late'] : $category->evening_late,
+                'pay_group_id' => array_key_exists('pay_group_id', $data) ? $data['pay_group_id'] : $category->pay_group_id,
             ]);
 
             if (array_key_exists('breaks', $data)) {

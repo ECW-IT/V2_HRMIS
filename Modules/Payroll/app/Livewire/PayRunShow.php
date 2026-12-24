@@ -4,16 +4,22 @@ namespace Modules\Payroll\Livewire;
 
 use App\Exceptions\Domain\DomainException;
 use App\Support\Company\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\Calendar\Models\PayPeriod;
+use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
+use Modules\Organisation\Models\Company;
 use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Payroll\Enums\PayRunEmployeeStatus;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Exceptions\PayRunBlocked;
 use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Models\PayRun;
+use Modules\Payroll\Models\PayRunEmployee;
 use Modules\Payroll\Models\PayRunOverride;
 use Modules\Payroll\Services\PayRunOverrideService;
 use Modules\Payroll\Services\PayRunService;
@@ -22,7 +28,15 @@ use Modules\Payroll\Support\PayrollNav;
 
 class PayRunShow extends Component
 {
-    public PayRun $run;
+    public ?PayRun $run = null;
+
+    public string $year = '';
+
+    public string $month = '';
+
+    public string $filterEmployeeNo = '';
+
+    public string $filterCallingName = '';
 
     public ?int $selectedEmployeeId = null;
 
@@ -40,6 +54,8 @@ class PayRunShow extends Component
 
     public ?string $notice = null;
 
+    public ?string $processingLabel = null;
+
     public bool $showCategoryPayRulesLink = false;
 
     public bool $showHowCalculated = false;
@@ -47,19 +63,46 @@ class PayRunShow extends Component
     /** @var list<string> */
     public array $selectedPayslipIds = [];
 
-    public function mount(PayRun $run): void
+    public function mount(?PayRun $run = null): void
     {
         abort_unless(PayrollNav::canSeePayRuns(), 403);
         CompanyContext::ensureSoleSelected();
-        $this->run = $run;
+
+        if ($run !== null && $run->exists) {
+            $this->showRun($run);
+
+            return;
+        }
+
+        $latest = $this->latestRun();
+        if ($latest !== null) {
+            $this->showRun($latest);
+
+            return;
+        }
+
+        $today = CarbonImmutable::now(config('app.timezone'));
+        $this->year = (string) $today->year;
+        $this->month = (string) $today->month;
+    }
+
+    public function updatedYear(): void
+    {
+        $this->loadSelectedMonth();
+    }
+
+    public function updatedMonth(): void
+    {
+        $this->loadSelectedMonth();
     }
 
     public function selectAllPayslips(): void
     {
         $this->authorize('payroll.export');
-        $this->run->loadMissing('employees');
+        $run = $this->requireRun();
+        $run->loadMissing('employees');
 
-        $this->selectedPayslipIds = $this->run->employees
+        $this->selectedPayslipIds = $run->employees
             ->filter(fn ($employee) => $employee->status === PayRunEmployeeStatus::OK)
             ->pluck('id')
             ->map(fn ($id) => (string) $id)
@@ -76,7 +119,9 @@ class PayRunShow extends Component
     {
         $this->authorize('payrun.manage');
         $this->clearMessages();
-        $this->run = $this->run->fresh();
+        $run = $this->requireRun();
+        $this->run = $run->fresh();
+        $started = microtime(true);
 
         try {
             $updated = $runs->calculate($this->run, auth()->user());
@@ -94,8 +139,12 @@ class PayRunShow extends Component
 
         $this->run = $updated;
         $this->selectedEmployeeId = null;
+        $elapsed = $this->formatDuration(microtime(true) - $started);
         if ($updated->status === PayRunStatus::DRAFT) {
             $this->notice = 'Calculation has been queued.';
+            $this->processingLabel = 'Processing time: '.$elapsed.'.';
+        } else {
+            $this->processingLabel = 'Calculated in '.$elapsed.'.';
         }
     }
 
@@ -103,7 +152,8 @@ class PayRunShow extends Component
     {
         $this->authorize('payrun.manage');
         $this->clearMessages();
-        $this->run = $this->run->fresh();
+        $run = $this->requireRun();
+        $this->run = $run->fresh();
 
         try {
             $row = $runs->recalculateEmployee($this->run, $employmentId, auth()->user());
@@ -121,7 +171,8 @@ class PayRunShow extends Component
     {
         $this->authorize('payrun.approve');
         $this->clearMessages();
-        $this->run = $this->run->fresh();
+        $run = $this->requireRun();
+        $this->run = $run->fresh();
 
         try {
             $this->run = $runs->approve($this->run, auth()->user());
@@ -135,7 +186,8 @@ class PayRunShow extends Component
         $user = auth()->user();
         abort_unless($user !== null && ($user->can('payrun.approve') || $user->can('payrun.manage')), 403);
         $this->clearMessages();
-        $this->run = $this->run->fresh();
+        $run = $this->requireRun();
+        $this->run = $run->fresh();
 
         try {
             $this->run = $runs->sendBack($this->run, $user, $this->sendBackReason);
@@ -152,7 +204,8 @@ class PayRunShow extends Component
     {
         $this->authorize('payrun.lock');
         $this->clearMessages();
-        $this->run = $this->run->fresh();
+        $run = $this->requireRun();
+        $this->run = $run->fresh();
 
         try {
             $this->run = $runs->lock($this->run, auth()->user());
@@ -171,7 +224,8 @@ class PayRunShow extends Component
 
         $this->selectedEmployeeId = $payRunEmployeeId;
         $this->showHowCalculated = false;
-        $employee = $this->run->employees()->whereKey($payRunEmployeeId)->first();
+        $run = $this->requireRun();
+        $employee = $run->employees()->whereKey($payRunEmployeeId)->first();
         if ($employee !== null) {
             $this->overrideEmploymentId = (string) $employee->employment_id;
         }
@@ -215,7 +269,8 @@ class PayRunShow extends Component
     {
         $this->ensureCanOverride();
         $this->clearMessages();
-        $this->run = $this->run->fresh();
+        $run = $this->requireRun();
+        $this->run = $run->fresh();
 
         $this->validate([
             'overrideEmploymentId' => ['required', 'integer'],
@@ -260,7 +315,8 @@ class PayRunShow extends Component
     {
         $this->ensureCanOverride();
         $this->clearMessages();
-        $this->run = $this->run->fresh();
+        $run = $this->requireRun();
+        $this->run = $run->fresh();
 
         $override = PayRunOverride::query()
             ->where('pay_run_id', $this->run->id)
@@ -285,24 +341,39 @@ class PayRunShow extends Component
     {
         abort_unless(PayrollNav::canSeePayRuns(), 403);
 
-        $run = PayRun::query()
-            ->with([
-                'payPeriod',
-                'employees' => fn ($q) => $q->orderBy('employee_no')->with(['lines' => fn ($q) => $q->orderBy('display_order')->with('payComponent')]),
-                'events' => fn ($q) => $q->orderBy('id')->with('user'),
-                'overrides' => fn ($q) => $q->whereNull('cancelled_at')->with(['payComponent', 'employment']),
-            ])
-            ->findOrFail($this->run->id);
+        $run = null;
+        $employees = collect();
+        $selectedEmployee = null;
+        $openForChange = false;
+
+        if ($this->run !== null) {
+            $run = PayRun::query()
+                ->with([
+                    'payPeriod',
+                    'employees' => fn ($q) => $q->orderBy('employee_no')->with([
+                        'employment.person',
+                        'lines' => fn ($q) => $q->orderBy('display_order')->with('payComponent'),
+                    ]),
+                    'events' => fn ($q) => $q->orderBy('id')->with('user'),
+                    'overrides' => fn ($q) => $q->whereNull('cancelled_at')->with(['payComponent', 'employment']),
+                ])
+                ->findOrFail($this->run->id);
+
+            $employees = $this->filteredEmployees($run->employees);
+            $openForChange = in_array($run->status, [PayRunStatus::DRAFT, PayRunStatus::CALCULATED], true);
+            $selectedEmployee = $this->selectedEmployeeId === null
+                ? null
+                : $run->employees->firstWhere('id', $this->selectedEmployeeId);
+        }
 
         $user = auth()->user();
-        $openForChange = in_array($run->status, [PayRunStatus::DRAFT, PayRunStatus::CALCULATED], true);
-        $selectedEmployee = $this->selectedEmployeeId === null
-            ? null
-            : $run->employees->firstWhere('id', $this->selectedEmployeeId);
 
         return view('payroll::livewire.pay-run-show', [
             'run' => $run,
+            'employees' => $employees,
             'selectedEmployee' => $selectedEmployee,
+            'years' => $this->yearOptions(),
+            'months' => $this->monthOptions(),
             'components' => PayComponent::query()->where('is_active', true)->orderBy('code')->get(),
             'explainer' => app(PayLineExplainer::class),
             'canManage' => $user?->can('payrun.manage') ?? false,
@@ -325,6 +396,150 @@ class PayRunShow extends Component
         ]);
     }
 
+    private function loadSelectedMonth(): void
+    {
+        $this->clearMessages();
+        $this->selectedEmployeeId = null;
+        $this->selectedPayslipIds = [];
+        $this->showHowCalculated = false;
+
+        $year = (int) $this->year;
+        $month = (int) $this->month;
+        if ($year < 1 || $month < 1 || $month > 12) {
+            $this->run = null;
+
+            return;
+        }
+
+        $run = $this->runForMonth($year, $month);
+        if ($run !== null) {
+            $this->showRun($run);
+
+            return;
+        }
+
+        if (! (auth()->user()?->can('payrun.manage') ?? false)) {
+            $this->run = null;
+            $this->formError = 'No pay run for this month.';
+
+            return;
+        }
+
+        $companyId = CompanyContext::id();
+        abort_unless($companyId !== null, 403);
+
+        $company = Company::query()->findOrFail($companyId);
+        $period = app(PayPeriodService::class)->ensure($company, $year, $month);
+
+        try {
+            $this->showRun(app(PayRunService::class)->open($period, auth()->user()));
+        } catch (DomainException $e) {
+            $this->run = null;
+            $this->formError = $e->getMessage();
+        }
+    }
+
+    private function showRun(PayRun $run): void
+    {
+        $run->loadMissing('payPeriod');
+        $this->run = $run;
+        $this->year = (string) $run->payPeriod->year;
+        $this->month = (string) $run->payPeriod->month;
+    }
+
+    private function latestRun(): ?PayRun
+    {
+        return PayRun::query()
+            ->select('pay_runs.*')
+            ->join('pay_periods', 'pay_periods.id', '=', 'pay_runs.pay_period_id')
+            ->with('payPeriod')
+            ->orderByDesc('pay_periods.year')
+            ->orderByDesc('pay_periods.month')
+            ->first();
+    }
+
+    private function runForMonth(int $year, int $month): ?PayRun
+    {
+        $period = PayPeriod::query()
+            ->where('year', $year)
+            ->where('month', $month)
+            ->first();
+
+        if ($period === null) {
+            return null;
+        }
+
+        return PayRun::query()->where('pay_period_id', $period->id)->first();
+    }
+
+    /** @return list<int> */
+    private function yearOptions(): array
+    {
+        $years = PayPeriod::query()
+            ->select('year')
+            ->distinct()
+            ->orderByDesc('year')
+            ->pluck('year')
+            ->map(fn ($year) => (int) $year)
+            ->all();
+
+        $current = (int) CarbonImmutable::now(config('app.timezone'))->year;
+        $selected = (int) $this->year;
+        foreach ([$current, $selected] as $year) {
+            if ($year > 0 && ! in_array($year, $years, true)) {
+                $years[] = $year;
+            }
+        }
+
+        rsort($years);
+
+        return array_values($years);
+    }
+
+    /** @return array<int, string> */
+    private function monthOptions(): array
+    {
+        $months = [];
+        for ($month = 1; $month <= 12; $month++) {
+            $months[$month] = CarbonImmutable::create(2000, $month, 1)->format('F');
+        }
+
+        return $months;
+    }
+
+    /**
+     * @param  Collection<int, PayRunEmployee>  $employees
+     * @return Collection<int, PayRunEmployee>
+     */
+    private function filteredEmployees(Collection $employees): Collection
+    {
+        $employeeNo = trim($this->filterEmployeeNo);
+        $callingName = trim($this->filterCallingName);
+
+        return $employees
+            ->filter(function (PayRunEmployee $employee) use ($employeeNo, $callingName): bool {
+                if ($employeeNo !== '' && ! str_contains(mb_strtolower((string) $employee->employee_no), mb_strtolower($employeeNo))) {
+                    return false;
+                }
+
+                if ($callingName === '') {
+                    return true;
+                }
+
+                $name = (string) ($employee->employment?->person?->calling_name ?? '');
+
+                return str_contains(mb_strtolower($name), mb_strtolower($callingName));
+            })
+            ->values();
+    }
+
+    private function requireRun(): PayRun
+    {
+        abort_unless($this->run !== null, 404);
+
+        return $this->run;
+    }
+
     private function ensureCanOverride(): void
     {
         $user = auth()->user();
@@ -338,7 +553,21 @@ class PayRunShow extends Component
     {
         $this->formError = null;
         $this->notice = null;
+        $this->processingLabel = null;
         $this->showCategoryPayRulesLink = false;
+    }
+
+    private function formatDuration(float $seconds): string
+    {
+        $total = max(0, (int) round($seconds));
+        $minutes = intdiv($total, 60);
+        $rest = $total % 60;
+
+        if ($minutes > 0) {
+            return $minutes.' min '.$rest.' sec';
+        }
+
+        return $rest.' sec';
     }
 
     private function blockedMessage(PayRunBlocked $e): string

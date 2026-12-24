@@ -15,6 +15,7 @@ use Modules\Payroll\Exceptions\InvalidPayRule;
 use Modules\Payroll\Models\PayRun;
 use Modules\Payroll\Services\AdvanceService;
 use Modules\Payroll\Services\CompensationService;
+use Modules\Payroll\Services\PayGroupResolver;
 use Modules\Payroll\Services\PayRuleService;
 use Modules\Workflow\Enums\ApprovalStatus;
 use Modules\Workflow\Models\ApprovalRequest;
@@ -28,6 +29,7 @@ final class PreRunChecker
         private readonly AdvanceService $advances,
         private readonly BankAccountService $banks,
         private readonly ReadinessService $readiness,
+        private readonly PayGroupResolver $payGroups,
     ) {}
 
     /** @return list<PreRunCheck> */
@@ -48,6 +50,7 @@ final class PreRunChecker
             $this->pr08($summaries, $end),
             $this->pr09($p),
             $this->pr10($company, $end),
+            $this->pr11($summaries, $end),
         ];
     }
 
@@ -195,6 +198,24 @@ final class PreRunChecker
         $ids = $issues->pluck('employmentId')->unique()->values()->all();
 
         return $this->check('PR10', 'Readiness issues of blocking severity', false, count($ids), $ids);
+    }
+
+    private function pr11($summaries, string $end): PreRunCheck
+    {
+        $ids = [];
+        foreach ($summaries as $s) {
+            $employment = Employment::query()->find($s->employment_id);
+            if ($employment === null) {
+                continue;
+            }
+            $lookup = $this->lookupDate($employment, $end);
+            $group = $this->payGroups->tryResolve($employment, $lookup);
+            if ($group === null || $this->payRules->payGroupSetting($group, $lookup) === null) {
+                $ids[] = (int) $employment->id;
+            }
+        }
+
+        return $this->check('PR11', 'Employees without a pay group or pay group settings', false, count($ids), $ids);
     }
 
     /** @param  list<int>  $employmentIds */

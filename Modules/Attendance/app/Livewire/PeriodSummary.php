@@ -30,6 +30,8 @@ class PeriodSummary extends Component
 
     public ?int $periodId = null;
 
+    public string $search = '';
+
     public ?int $version = null;
 
     public bool $showOverride = false;
@@ -60,6 +62,11 @@ class PeriodSummary extends Component
     {
         $this->version = null;
         $this->syncVersion();
+    }
+
+    public function updatedVersion(mixed $value): void
+    {
+        $this->version = ($value === '' || $value === null || (int) $value < 1) ? null : (int) $value;
     }
 
     public function openOverride(int $employmentId): void
@@ -135,26 +142,26 @@ class PeriodSummary extends Component
             ->map(fn ($version) => (int) $version);
 
         $stored = collect();
-        $version = $this->version ?? ($versions->max() ?: null);
-        if ($version !== null) {
+        if ($this->version !== null) {
             $stored = PeriodTimeSummary::query()
                 ->where('pay_period_id', $period->id)
-                ->where('version', $version)
+                ->where('version', $this->version)
                 ->orderBy('employment_id')
                 ->get()
                 ->keyBy('employment_id');
         }
 
-        $useStored = $stored->isNotEmpty();
+        $useStored = $this->version !== null && $stored->isNotEmpty();
         $employments = $useStored
             ? Employment::query()->with('person')->whereIn('id', $stored->keys())->orderBy('id')->get()
             : app(SummaryService::class)->employmentsIn($period)->load('person');
+        $employments = $this->filterEmployments($employments);
 
         $calculator = app(SummaryCalculator::class);
         $summaries = app(SummaryService::class);
         $rows = [];
         $totals = array_fill(0, count(PeriodSummaryColumns::headings()), 0.0);
-        $totalLabels = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+        $totalLabels = [3, 4, 5, 6, 7, 8, 9];
 
         foreach ($employments as $employment) {
             if ($useStored) {
@@ -176,23 +183,13 @@ class PeriodSummary extends Component
                 (string) $employment->employee_no,
                 (string) ($employment->person?->displayCallingName() ?? ''),
                 (string) ($category?->name ?? ''),
-                (string) $values['mode'],
-                (string) $values['employed'],
-                $this->days($values['expected']),
                 $this->days($values['worked']),
-                (string) $values['full'],
-                (string) $values['half'],
-                (string) $values['short'],
-                (string) $values['short_leave'],
                 $this->days($values['paid']),
-                $this->days($values['unpaid']),
                 $this->days($values['credited']),
                 $this->days($values['extra']),
                 $this->days($values['nopay']),
-                (string) $values['late_total'],
                 (string) $values['late_chargeable'],
                 $this->hours($values['ot_normal']),
-                $this->hours($values['ot_double']),
             ];
 
             foreach ($totalLabels as $index) {
@@ -213,7 +210,7 @@ class PeriodSummary extends Component
         }
 
         $totalRow = array_map(fn ($index) => in_array($index, $totalLabels, true)
-            ? (in_array($index, [7, 8, 9, 10, 16, 17], true) ? (string) (int) round($totals[$index]) : $this->days($totals[$index]))
+            ? (in_array($index, [8], true) ? (string) (int) round($totals[$index]) : $this->days($totals[$index]))
             : '', array_keys($totals));
         $totalRow[0] = 'Total';
 
@@ -229,6 +226,38 @@ class PeriodSummary extends Component
         ];
 
         return ['rows' => $rows, 'export' => $export, 'versions' => $versions];
+    }
+
+    /**
+     * @param  Collection<int, Employment>  $employments
+     * @return Collection<int, Employment>
+     */
+    private function filterEmployments(Collection $employments): Collection
+    {
+        $term = mb_strtolower(trim($this->search));
+        if ($term === '') {
+            return $employments;
+        }
+
+        return $employments
+            ->filter(function (Employment $employment) use ($term): bool {
+                $person = $employment->person;
+                $values = [
+                    (string) $employment->employee_no,
+                    (string) ($person?->full_name ?? ''),
+                    (string) ($person?->name_with_initials ?? ''),
+                    (string) ($person?->calling_name ?? ''),
+                ];
+
+                foreach ($values as $value) {
+                    if ($value !== '' && str_contains(mb_strtolower($value), $term)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            })
+            ->values();
     }
 
     /** @return array<string, mixed> */
@@ -304,8 +333,7 @@ class PeriodSummary extends Component
             return;
         }
 
-        $max = PeriodTimeSummary::query()->where('pay_period_id', $period->id)->max('version');
-        $this->version = $max === null ? null : (int) $max;
+        $this->version = null;
     }
 
     private function period(): PayPeriod

@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Category pay rules</h1>
-            <p class="text-sm text-slate-500">How an extra day is paid for each employee category.</p>
         </div>
         @if ($canConfigure)
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New rule</button>

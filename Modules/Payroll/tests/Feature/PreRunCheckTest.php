@@ -11,8 +11,11 @@ use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\BankAccountService;
+use Modules\Organisation\Database\Seeders\StaffWorkCategorySeeder;
 use Modules\Organisation\Models\Company;
+use Modules\Organisation\Models\StaffWorkCategory;
 use Modules\Payroll\Database\Seeders\LoanTypeSeeder;
+use Modules\Payroll\Database\Seeders\PayGroupSeeder;
 use Modules\Payroll\Database\Seeders\PayRuleSeeder;
 use Modules\Payroll\Enums\ExtraDayMethod;
 use Modules\Payroll\Enums\OtRateMode;
@@ -110,11 +113,11 @@ class PreRunCheckTest extends TestCase
         $checks = app(PreRunChecker::class)->run($period);
 
         $this->assertSame(
-            ['PR02', 'PR03', 'PR04', 'PR05', 'PR06', 'PR07', 'PR08', 'PR09', 'PR10'],
+            ['PR02', 'PR03', 'PR04', 'PR05', 'PR06', 'PR07', 'PR08', 'PR09', 'PR10', 'PR11'],
             array_map(fn (PreRunCheck $c) => $c->code, $checks),
         );
         $this->assertSame(
-            [true, true, true, true, true, false, false, false, false],
+            [true, true, true, true, true, false, false, false, false, false],
             array_map(fn (PreRunCheck $c) => $c->blocking, $checks),
         );
         $this->assertNull(collect($checks)->first(fn (PreRunCheck $c) => $c->code === 'PR01'));
@@ -396,5 +399,27 @@ class PreRunCheckTest extends TestCase
 
         $this->assertSame(PayRunStatus::CALCULATED, $calculated->status);
         $this->assertSame(1, PayRunEmployee::query()->where('pay_run_id', $run->id)->count());
+    }
+
+    public function test_pr11_employees_without_a_pay_group(): void
+    {
+        $company = $this->company();
+        $employment = $this->hired('2026-01-01', $company);
+        $period = $this->closedPeriod($company);
+        $this->summary($employment, $period);
+
+        $missing = $this->check($period, 'PR11');
+        $this->assertFalse($missing->ok);
+        $this->assertFalse($missing->blocking);
+        $this->assertSame([$employment->id], $missing->employmentIds);
+
+        $this->seed(PayGroupSeeder::class);
+        $this->seed(StaffWorkCategorySeeder::class);
+        $staff = StaffWorkCategory::query()->where('code', 'SHO')->sole();
+        $employment->update(['staff_work_category_id' => $staff->id]);
+
+        $present = $this->check($period, 'PR11');
+        $this->assertTrue($present->ok);
+        $this->assertSame(0, $present->count);
     }
 }

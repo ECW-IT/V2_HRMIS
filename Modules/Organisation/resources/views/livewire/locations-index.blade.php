@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Locations</h1>
-            <p class="text-sm text-slate-500">Worksites used on employee assignments.</p>
         </div>
         @can('org.manage')
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
@@ -65,11 +64,6 @@
             <div class="w-full max-w-lg rounded-lg bg-white p-4 shadow-xl">
                 <h2 class="text-base font-semibold text-slate-800">{{ $editingId ? 'Edit location' : 'New location' }}</h2>
                 <div class="mt-3 space-y-3">
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-slate-600">Code</label>
-                        <input type="text" wire:model="code" class="w-full rounded border px-3 py-2 text-sm">
-                        @error('code') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">Name</label>
                         <input type="text" wire:model="name" class="w-full rounded border px-3 py-2 text-sm">

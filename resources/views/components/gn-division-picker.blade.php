@@ -27,6 +27,7 @@
         :options="$options"
         :disabled="$disabled"
         :input-class="$inputClass"
+        :match-prefix="true"
         empty-label="Select GN division"
         search-placeholder="Search GN division"
         aria-label="GN division"

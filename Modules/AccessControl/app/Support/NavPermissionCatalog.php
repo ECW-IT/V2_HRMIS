@@ -55,6 +55,7 @@ final class NavPermissionCatalog
                 'label' => 'Attendance',
                 'items' => [
                     ['permission' => 'nav.attendance.board', 'label' => 'Daily board'],
+                    ['permission' => 'nav.attendance.incomplete', 'label' => 'Incomplete attendance'],
                     ['permission' => 'nav.attendance.timecards', 'label' => 'Timecards'],
                     ['permission' => 'nav.attendance.exceptions', 'label' => 'Exceptions'],
                     ['permission' => 'nav.attendance.ot', 'label' => 'OT approval'],
@@ -103,6 +104,7 @@ final class NavPermissionCatalog
                     ['permission' => 'nav.payroll.attendance-tiers', 'label' => 'Attendance tiers'],
                     ['permission' => 'nav.payroll.category-pay-rules', 'label' => 'Category pay rules'],
                     ['permission' => 'nav.payroll.company-pay-settings', 'label' => 'Company pay settings'],
+                    ['permission' => 'nav.payroll.pay-group-settings', 'label' => 'Pay group settings'],
                     ['permission' => 'nav.payroll.how-calculated', 'label' => 'How calculated'],
                     ['permission' => 'nav.payroll.pay-entries', 'label' => 'Pay entries'],
                     ['permission' => 'nav.payroll.compensation', 'label' => 'Compensation'],

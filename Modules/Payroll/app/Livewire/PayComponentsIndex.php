@@ -4,6 +4,7 @@ namespace Modules\Payroll\Livewire;
 
 use App\Exceptions\Domain\DomainException;
 use App\Support\Company\CompanyContext;
+use App\Support\UniqueCode;
 use Illuminate\View\View;
 use Livewire\Component;
 use Modules\Payroll\Enums\CalcMethod;
@@ -36,6 +37,10 @@ class PayComponentsIndex extends Component
     public bool $epf_liable = false;
 
     public bool $taxable = false;
+
+    public bool $in_salary_package = false;
+
+    public bool $is_fixed_allowance = false;
 
     public string $fund = '';
 
@@ -75,6 +80,8 @@ class PayComponentsIndex extends Component
         $this->sheet = (int) $component->sheet;
         $this->epf_liable = (bool) $component->epf_liable;
         $this->taxable = (bool) $component->taxable;
+        $this->in_salary_package = (bool) $component->in_salary_package;
+        $this->is_fixed_allowance = (bool) $component->is_fixed_allowance;
         $this->fund = $component->fund instanceof FundCode ? $component->fund->value : (string) ($component->fund ?? '');
         $this->night_base_hours = $component->night_base_hours !== null ? (string) $component->night_base_hours : '';
         $this->display_order = (int) $component->display_order;
@@ -96,6 +103,15 @@ class PayComponentsIndex extends Component
         $this->authorize('payroll.config');
         $this->formError = null;
 
+        if ($this->editingId === null && trim($this->code) === '') {
+            $this->code = UniqueCode::fromName(
+                $this->name,
+                fn (string $code): bool => PayComponent::query()->where('code', $code)->exists(),
+                20,
+                'COMP',
+            );
+        }
+
         $validated = $this->validate([
             'code' => ['required', 'string', 'max:20'],
             'name' => ['required', 'string', 'max:100'],
@@ -104,6 +120,8 @@ class PayComponentsIndex extends Component
             'sheet' => ['required', 'integer', 'in:1,2'],
             'epf_liable' => ['boolean'],
             'taxable' => ['boolean'],
+            'in_salary_package' => ['boolean'],
+            'is_fixed_allowance' => ['boolean'],
             'fund' => ['nullable', 'string'],
             'night_base_hours' => ['nullable', 'string'],
             'display_order' => ['required', 'integer', 'min:0'],
@@ -117,6 +135,8 @@ class PayComponentsIndex extends Component
             'sheet' => (int) $validated['sheet'],
             'epf_liable' => (bool) $validated['epf_liable'],
             'taxable' => (bool) $validated['taxable'],
+            'in_salary_package' => (bool) $validated['in_salary_package'],
+            'is_fixed_allowance' => (bool) $validated['is_fixed_allowance'],
             'fund' => ($validated['fund'] ?? '') !== '' ? $validated['fund'] : null,
             'night_base_hours' => ($validated['night_base_hours'] ?? '') !== '' ? $validated['night_base_hours'] : null,
             'display_order' => (int) $validated['display_order'],
@@ -126,7 +146,9 @@ class PayComponentsIndex extends Component
             if ($this->editingId === null) {
                 $components->create($payload);
             } else {
-                $components->update(PayComponent::query()->findOrFail($this->editingId), $payload);
+                $existing = PayComponent::query()->findOrFail($this->editingId);
+                $payload['code'] = $existing->code;
+                $components->update($existing, $payload);
             }
         } catch (DomainException $e) {
             $this->formError = $e->getMessage();
@@ -158,6 +180,8 @@ class PayComponentsIndex extends Component
         $this->sheet = 1;
         $this->epf_liable = false;
         $this->taxable = false;
+        $this->in_salary_package = false;
+        $this->is_fixed_allowance = false;
         $this->fund = '';
         $this->night_base_hours = '';
         $this->display_order = 0;

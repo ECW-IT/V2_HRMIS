@@ -58,7 +58,7 @@
                 <label class="mb-1 block text-xs font-medium text-gray-600">New EPF no.</label>
                 <input type="text" value="{{ $epfNoPreview }}" readonly
                     class="w-full rounded border bg-gray-100 px-3 py-1.5 font-mono text-sm focus:outline-none" />
-                <p class="mt-1 text-xs text-gray-500">Assigned automatically in the target company. Cannot be edited.</p>
+                <p class="mt-1 text-xs text-gray-500">Cannot be edited</p>
             </div>
         @endif
     </div>

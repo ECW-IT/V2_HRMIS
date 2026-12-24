@@ -37,6 +37,7 @@ final class PeriodCloseService
         private readonly TimeProfileService $profiles,
         private readonly AdjustmentService $adjustments,
         private readonly OtApprovalService $overtime,
+        private readonly LateApprovalService $lateApproval,
         private readonly LeaveService $leave,
     ) {}
 
@@ -105,6 +106,7 @@ final class PeriodCloseService
             $this->item('C07', 'All overtime is decided', true, $this->overtime->undecidedCount($p)),
             $this->item('C08', 'No leave requests are waiting', true, $this->leave->pendingCount($p)),
             $this->item('C09', 'No unidentified punches', true, $c09),
+            $this->item('C10', 'All late is decided', true, $this->lateApproval->undecidedCount($p)),
             $this->item('W01', 'Days with too little presence', false, $w01),
             $this->item('W02', 'Employees with overrides', false, $w02),
         ];

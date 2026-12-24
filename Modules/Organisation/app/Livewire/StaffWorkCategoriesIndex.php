@@ -3,6 +3,7 @@
 namespace Modules\Organisation\Livewire;
 
 use App\Exceptions\Domain\DomainException;
+use App\Support\UniqueCode;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -65,6 +66,15 @@ class StaffWorkCategoriesIndex extends Component
     {
         $this->authorize('org.manage');
 
+        if ($this->editingId === null && trim($this->code) === '') {
+            $this->code = UniqueCode::fromName(
+                $this->name,
+                fn (string $code): bool => StaffWorkCategory::query()->where('code', $code)->exists(),
+                20,
+                'SWC',
+            );
+        }
+
         $validated = $this->validate([
             'code' => ['required', 'string', 'max:20', Rule::unique('staff_work_categories', 'code')->ignore($this->editingId)],
             'name' => ['required', 'string', 'max:100'],
@@ -75,7 +85,12 @@ class StaffWorkCategoriesIndex extends Component
             if ($this->editingId === null) {
                 $service->create($validated);
             } else {
-                $service->update(StaffWorkCategory::query()->findOrFail($this->editingId), $validated);
+                $existing = StaffWorkCategory::query()->findOrFail($this->editingId);
+                $service->update($existing, [
+                    'code' => $existing->code,
+                    'name' => $validated['name'],
+                    'is_active' => $validated['is_active'],
+                ]);
             }
         } catch (ValidationException $e) {
             throw $e;

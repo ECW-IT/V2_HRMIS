@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Current earnings</h1>
-            <p class="text-sm text-slate-500">Provisional now earning for employees in the selected pay period. Works while the period is still open. Click an amount to see how it was calculated.</p>
         </div>
         <div class="max-w-xs">
             <label class="mb-1 block text-xs font-medium text-gray-600">Pay period</label>

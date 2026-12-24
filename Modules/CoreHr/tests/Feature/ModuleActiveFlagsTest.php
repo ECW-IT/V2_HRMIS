@@ -182,7 +182,7 @@ class ModuleActiveFlagsTest extends TestCase
         $this->assertTrue($e->attendance_active);
         $this->assertTrue($e->payroll_active);
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
 
         $e->refresh();
         $this->assertTrue($e->hrmis_active);
@@ -217,7 +217,7 @@ class ModuleActiveFlagsTest extends TestCase
         $this->assertTrue($e->hrmis_active);
         $this->assertTrue($e->attendance_active);
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
 
         $e->refresh();
         $this->assertTrue($e->hrmis_active);
@@ -297,7 +297,7 @@ class ModuleActiveFlagsTest extends TestCase
         $this->assertFalse($e->attendance_active);
         $this->assertTrue($e->payroll_active);
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
 
         $e->refresh();
         $this->assertFalse($e->hrmis_active);

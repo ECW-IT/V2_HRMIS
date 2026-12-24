@@ -33,4 +33,13 @@ class ApprovalRequestFactory extends Factory
             'decided_at' => null,
         ];
     }
+
+    public function configure(): static
+    {
+        return $this->afterCreating(function (ApprovalRequest $request): void {
+            if ($request->group_id === null) {
+                $request->forceFill(['group_id' => $request->id])->saveQuietly();
+            }
+        });
+    }
 }

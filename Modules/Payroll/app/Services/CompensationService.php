@@ -187,8 +187,8 @@ final class CompensationService
         }
 
         $amount = $this->money($amount);
-        if (bccomp($amount, '0.00', 2) <= 0) {
-            throw new InvalidCompensation('Component amount must be greater than zero.');
+        if (bccomp($amount, '0.00', 2) < 0) {
+            throw new InvalidCompensation('Component amount cannot be negative.');
         }
 
         $overlap = EmployeeComponent::query()
@@ -257,8 +257,8 @@ final class CompensationService
         $this->assertPeriodNotLocked($from);
 
         $amount = $this->money($amount);
-        if (bccomp($amount, '0.00', 2) <= 0) {
-            throw new InvalidCompensation('Component amount must be greater than zero.');
+        if (bccomp($amount, '0.00', 2) < 0) {
+            throw new InvalidCompensation('Component amount cannot be negative.');
         }
 
         $code = $c->payComponent?->code;
@@ -273,7 +273,7 @@ final class CompensationService
         /** @var Employment $employment */
         $employment = $c->employment ?? Employment::query()->findOrFail($c->employment_id);
 
-        return DB::transaction(function () use ($c, $from, $rowFrom, $amount, $note, $code, $employment) {
+        return DB::transaction(function () use ($c, $from, $rowFrom, $amount, $note, $employment) {
             if ($from === $rowFrom) {
                 $c->update([
                     'amount' => $amount,
@@ -286,7 +286,28 @@ final class CompensationService
             $endOn = CarbonImmutable::parse($from)->subDay()->toDateString();
             $this->endComponent($c, $endOn);
 
-            return $this->addComponent($employment, $code, $amount, $from, null, $note);
+            $overlap = EmployeeComponent::query()
+                ->where('employment_id', $employment->id)
+                ->where('pay_component_id', $c->pay_component_id)
+                ->where(function ($open) use ($from) {
+                    $open->whereNull('effective_to')
+                        ->orWhereDate('effective_to', '>=', $from);
+                })
+                ->exists();
+
+            if ($overlap) {
+                throw new InvalidCompensation(($c->payComponent?->name ?? 'Component').' is already set for those dates.');
+            }
+
+            return EmployeeComponent::query()->create([
+                'company_id' => $employment->company_id,
+                'employment_id' => $employment->id,
+                'pay_component_id' => $c->pay_component_id,
+                'amount' => $amount,
+                'effective_from' => $from,
+                'effective_to' => null,
+                'note' => $note ?? $c->note,
+            ]);
         });
     }
 

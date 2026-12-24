@@ -9,7 +9,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Compensation</h1>
-            <p class="text-sm text-slate-500">Current pay for one employee. A change is requested, and applied when you may do that directly.</p>
         </div>
         @if ($canManage)
             <div class="flex gap-2">

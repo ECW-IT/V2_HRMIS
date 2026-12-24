@@ -98,4 +98,29 @@ class PayRateServiceTest extends TestCase
         $this->assertSame('500.00', (string) $rate->amount);
         $this->assertSame($company->id, $rate->company_id);
     }
+
+    public function test_meals_total_sums_ticked_breakfast_and_lunch_rates(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(PayComponentSeeder::class);
+        $company = $this->company();
+        $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $rates = app(PayRateService::class);
+        foreach (['BREAKFAST' => '300.00', 'LUNCH' => '400.00', 'DINNER' => '500.00'] as $code => $amount) {
+            $component = PayComponent::query()->where('code', $code)->firstOrFail();
+            $rates->create([
+                'company_id' => $company->id,
+                'pay_component_id' => $component->id,
+                'amount' => $amount,
+                'effective_from' => '2026-01-01',
+                'status' => 'ACTIVE',
+            ]);
+        }
+
+        $this->assertSame('700.00', $rates->mealsTotalForFlags($company->id, true, true, false, '2026-12-31'));
+        $this->assertSame('0.00', $rates->mealsTotalForFlags($company->id, false, false, false, '2026-12-31'));
+        $this->assertSame('1200.00', $rates->mealsTotalForFlags($company->id, true, true, true, '2026-12-31'));
+    }
 }

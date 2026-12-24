@@ -71,6 +71,8 @@ final class PayComponentService
             'sheet' => $data['sheet'] ?? $c->sheet,
             'epf_liable' => array_key_exists('epf_liable', $data) ? $data['epf_liable'] : $c->epf_liable,
             'taxable' => array_key_exists('taxable', $data) ? $data['taxable'] : $c->taxable,
+            'in_salary_package' => array_key_exists('in_salary_package', $data) ? $data['in_salary_package'] : $c->in_salary_package,
+            'is_fixed_allowance' => array_key_exists('is_fixed_allowance', $data) ? $data['is_fixed_allowance'] : $c->is_fixed_allowance,
             'fund' => array_key_exists('fund', $data) ? $data['fund'] : $c->fund,
             'night_base_hours' => array_key_exists('night_base_hours', $data) ? $data['night_base_hours'] : $c->night_base_hours,
             'display_order' => $data['display_order'] ?? $c->display_order,
@@ -179,6 +181,8 @@ final class PayComponentService
             'fund' => $fund,
             'night_base_hours' => $method === CalcMethod::NIGHT_UNITS ? (int) $nightBase : null,
             'display_order' => (int) ($data['display_order'] ?? 0),
+            'in_salary_package' => (bool) ($data['in_salary_package'] ?? false),
+            'is_fixed_allowance' => (bool) ($data['is_fixed_allowance'] ?? false),
         ];
     }
 

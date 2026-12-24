@@ -11,7 +11,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\Leave\Database\Seeders\LeaveSeeder;
 use Modules\Leave\Enums\LeavePortion;
+use Modules\Leave\Enums\LeaveStatus;
 use Modules\Leave\Models\LeaveLedgerEntry;
+use Modules\Leave\Models\LeaveRequest;
 use Modules\Leave\Models\LeaveType;
 use Modules\Leave\Services\LeaveBalanceService;
 use Modules\Leave\Services\LeaveService;
@@ -79,9 +81,30 @@ class LeaveBalanceServiceTest extends TestCase
     {
         $e = $this->hired('2026-01-01');
         $p = $this->period($e, '2026-12');
+        $officer = $this->officer($e);
+        foreach ([['2026-12-15', LeavePortion::FULL, 1.0], ['2026-12-16', LeavePortion::MORNING, 0.5]] as [$date, $portion, $days]) {
+            LeaveRequest::query()->create([
+                'company_id' => $e->company_id,
+                'employment_id' => $e->id,
+                'leave_type_id' => $this->ml,
+                'date' => $date,
+                'portion' => $portion,
+                'days' => $days,
+                'status' => LeaveStatus::PENDING,
+                'requested_by' => $officer->id,
+            ]);
+        }
+        $this->assertSame(8.0, $this->svc->balance($e, $this->ml, $p));
+        $this->assertSame(6.5, $this->svc->available($e, $this->ml, $p));
+    }
+
+    public function test_saved_leave_is_taken_from_the_balance_at_once(): void
+    {
+        $e = $this->hired('2026-01-01');
+        $p = $this->period($e, '2026-12');
         app(LeaveService::class)->request($e, $this->ml, '2026-12-15', LeavePortion::FULL, $this->officer($e));
         app(LeaveService::class)->request($e, $this->ml, '2026-12-16', LeavePortion::MORNING, $this->officer($e));
-        $this->assertSame(8.0, $this->svc->balance($e, $this->ml, $p));
+        $this->assertSame(6.5, $this->svc->balance($e, $this->ml, $p));
         $this->assertSame(6.5, $this->svc->available($e, $this->ml, $p));
     }
 

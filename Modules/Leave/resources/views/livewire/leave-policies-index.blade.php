@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Leave policies</h1>
-            <p class="text-sm text-slate-500">Days granted per pay period by company, category and employment type.</p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
             <label class="text-sm text-slate-600">

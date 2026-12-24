@@ -4,6 +4,8 @@ namespace Modules\AccessControl\Providers;
 
 use Livewire\Livewire;
 use Modules\AccessControl\Livewire\Audit\AuditLogList;
+use Modules\AccessControl\Livewire\Permissions\PageRolePermissions;
+use Modules\AccessControl\Livewire\Permissions\PermissionPageList;
 use Modules\AccessControl\Livewire\Roles\RoleList;
 use Modules\AccessControl\Livewire\Roles\RolePermissions;
 use Modules\AccessControl\Livewire\Users\UserList;
@@ -46,5 +48,7 @@ class AccessControlServiceProvider extends ModuleServiceProvider
         Livewire::component('access-control.roles.role-list', RoleList::class);
         Livewire::component('access-control.roles.role-permissions', RolePermissions::class);
         Livewire::component('access-control.audit.audit-log-list', AuditLogList::class);
+        Livewire::component('access-control.permissions.permission-page-list', PermissionPageList::class);
+        Livewire::component('access-control.permissions.page-role-permissions', PageRolePermissions::class);
     }
 }

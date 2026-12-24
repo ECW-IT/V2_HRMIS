@@ -11,6 +11,7 @@ use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Exceptions\InvalidOtDecision;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\TimecardDecisionLog;
+use Modules\Attendance\Services\LateApprovalService;
 use Modules\Attendance\Services\LateWaiverService;
 use Modules\Attendance\Services\TimecardService;
 use Modules\Calendar\Services\PayPeriodService;
@@ -57,15 +58,17 @@ class LateWaiverServiceTest extends TestCase
         $this->punch($e, '2026-12-01 17:00:00');
         $t = app(TimecardService::class)->compute($e, '2026-12-01');
         $by = $this->approver($e);
-        $this->assertSame(31, LateWaiverService::chargeable($t));
+        $this->assertSame(0, LateWaiverService::chargeable($t));
+        $t = app(LateApprovalService::class)->approve($t, $by);
+        $this->assertSame(30, LateWaiverService::chargeable($t));
 
         $t = $this->svc->waive($t, $by, 'Company bus broke down');
         $this->assertTrue($t->late_waived);
-        $this->assertSame(31, $t->late_in_minutes);
+        $this->assertSame(30, $t->late_in_minutes);
         $this->assertSame(0, LateWaiverService::chargeable($t));
 
-        $this->assertSame(31, LateWaiverService::chargeable($this->svc->restore($t, $by)));
-        $this->assertSame(['LATE_WAIVED', 'LATE_RESTORED'], TimecardDecisionLog::orderBy('id')->pluck('kind')->all());
+        $this->assertSame(30, LateWaiverService::chargeable($this->svc->restore($t, $by)));
+        $this->assertSame(['LATE_APPROVED', 'LATE_WAIVED', 'LATE_RESTORED'], TimecardDecisionLog::orderBy('id')->pluck('kind')->all());
     }
 
     public function test_waiver_survives_recomputation(): void
@@ -81,7 +84,7 @@ class LateWaiverServiceTest extends TestCase
         $again = app(TimecardService::class)->compute($e, '2026-12-01');
 
         $this->assertTrue($again->late_waived);
-        $this->assertSame(31, $again->late_in_minutes);
+        $this->assertSame(30, $again->late_in_minutes);
     }
 
     public function test_day_without_late_minutes_cannot_be_waived(): void

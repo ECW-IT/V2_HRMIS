@@ -2,11 +2,12 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Devices</h1>
-            <p class="text-sm text-slate-500">Fingerprint terminals that send punches.</p>
         </div>
-        <button type="button" wire:click="openRegister" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
-            Register device
-        </button>
+        @if ($canManage)
+            <button type="button" wire:click="openRegister" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
+                Register device
+            </button>
+        @endif
     </div>
 
     @if ($newToken)
@@ -56,14 +57,16 @@
                         </td>
                         <td class="px-3 py-2">{{ $device->punches_today }}</td>
                         <td class="px-3 py-2 text-right whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1.5">
-                                <button type="button" wire:click="rotateToken({{ $device->id }})" class="text-xs text-[var(--color-erp-accent)] hover:underline">Rotate token</button>
-                                @if ($device->is_active)
-                                    <x-action-icon-button variant="deactivate" wire:click="toggleActive({{ $device->id }})" />
-                                @else
-                                    <x-action-icon-button variant="activate" wire:click="toggleActive({{ $device->id }})" />
-                                @endif
-                            </div>
+                            @if ($canManage)
+                                <div class="inline-flex items-center gap-1.5">
+                                    <button type="button" wire:click="rotateToken({{ $device->id }})" class="text-xs text-[var(--color-erp-accent)] hover:underline">Rotate token</button>
+                                    @if ($device->is_active)
+                                        <x-action-icon-button variant="deactivate" wire:click="toggleActive({{ $device->id }})" />
+                                    @else
+                                        <x-action-icon-button variant="activate" wire:click="toggleActive({{ $device->id }})" />
+                                    @endif
+                                </div>
+                            @endif
                         </td>
                     </tr>
                 @empty

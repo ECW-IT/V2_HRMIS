@@ -68,7 +68,7 @@
             </x-profile-field>
             <x-profile-field label="Amount">
                 <div class="flex items-center gap-2">
-                    <input type="text" wire:model="component_amount" inputmode="decimal"
+                    <input type="text" wire:model.blur="component_amount" inputmode="decimal"
                         class="{{ $ctrl }}" @disabled(! $canManage) />
                     @if ($canManage)
                         <button type="button" wire:click="addDraftComponent"
@@ -99,11 +99,40 @@
                         <dt>Attendance allowance</dt>
                         <dd class="font-medium tabular-nums">{{ $footerAttendanceLabel ?: '—' }}</dd>
                     </div>
+                    @php
+                        $performanceChange = collect($draftComponentChanges)->firstWhere('code', 'PERF');
+                        $performanceDraft = collect($draftComponents)->firstWhere('code', 'PERF');
+                        $performanceDisplay = $performanceChange['amount'] ?? ($performanceDraft['amount'] ?? $performanceAmount);
+                        $travelChange = collect($draftComponentChanges)->firstWhere('code', 'TRAVEL');
+                        $travelDraft = collect($draftComponents)->firstWhere('code', 'TRAVEL');
+                        $travelDisplay = $travelChange['amount'] ?? ($travelDraft['amount'] ?? $travelAmount);
+                    @endphp
+                    <div class="flex justify-between gap-3 {{ ($performanceChange || $performanceDraft) ? 'text-[var(--color-erp-accent)]' : '' }}">
+                        <dt>
+                            Performance allowance
+                            @if ($performanceChange || $performanceDraft)
+                                <span class="text-[10px] uppercase text-amber-700">(pending)</span>
+                            @endif
+                        </dt>
+                        <dd class="font-medium tabular-nums">{{ $fmt($performanceDisplay) }}</dd>
+                    </div>
+                    <div class="flex justify-between gap-3 {{ ($travelChange || $travelDraft) ? 'text-[var(--color-erp-accent)]' : '' }}">
+                        <dt>
+                            Travel allowance
+                            @if ($travelChange || $travelDraft)
+                                <span class="text-[10px] uppercase text-amber-700">(pending)</span>
+                            @endif
+                        </dt>
+                        <dd class="font-medium tabular-nums">{{ $fmt($travelDisplay) }}</dd>
+                    </div>
 
                     @foreach ($earningComponents->concat($deductionComponents) as $row)
                         @php
                             $code = $row->payComponent?->code;
                             if (in_array($code, ['PERF', 'TRAVEL'], true)) {
+                                continue;
+                            }
+                            if ($code === 'MEALS' && ($foodBreakfast || $foodLunch || $foodDinner)) {
                                 continue;
                             }
                             $pendingChange = collect($draftComponentChanges)->firstWhere('employee_component_id', $row->id);
@@ -144,6 +173,13 @@
                             </dd>
                         </div>
                     @endforeach
+
+                    @if ($foodBreakfast || $foodLunch || $foodDinner)
+                        <div class="flex justify-between gap-3">
+                            <dt>Meals</dt>
+                            <dd class="font-medium tabular-nums">{{ $mealsAmount !== '' ? $mealsAmount : 'No rate set' }}</dd>
+                        </div>
+                    @endif
                 </dl>
             </div>
 
@@ -177,6 +213,12 @@
                             <span class="font-mono text-slate-800">{{ $dinnerAmount !== '' ? $dinnerAmount : 'No rate set' }}</span>
                         @endif
                     </label>
+                    @if ($foodBreakfast || $foodLunch || $foodDinner)
+                        <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2 font-semibold">
+                            <span class="w-20">Meals</span>
+                            <span class="font-mono text-slate-800">{{ $mealsAmount !== '' ? $mealsAmount : 'No rate set' }}</span>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>

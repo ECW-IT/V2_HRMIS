@@ -10,7 +10,7 @@
     @endif
 
     <div class="mb-2 flex items-center gap-3 p-2">
-        <a href="{{ route('employees.index') }}" class="flex items-center gap-1 text-sm text-blue-600 hover:underline">&larr; Employees</a>
+        <a href="{{ \Modules\CoreHr\Livewire\EmployeesIndex::listUrl() }}" class="flex items-center gap-1 text-sm text-blue-600 hover:underline">&larr; Employees</a>
     </div>
 
     @if($pendingCount > 0)
@@ -103,23 +103,23 @@
     <div>
         @switch($tab)
             @case('summary')
-                <livewire:corehr.tabs.summary :employment="$employment" :key="'summary-'.$employment->id" />
+                <livewire:corehr.tabs.summary :employment="$employment" :editable="false" :key="'summary-'.$employment->id" />
                 @break
             @case('history')
                 <livewire:corehr.tabs.employment-history :employment="$employment" :key="'history-'.$employment->id" />
                 @break
-            {{-- @case('leave')
+            @case('leave')
                 <livewire:leave.employee-leave :employment="$employment" :key="'leave-'.$employment->id" />
-                @break --}}
+                @break
             @case('time')
                 <livewire:attendance.tabs.time-profile :employment="$employment" :key="'time-'.$employment->id" />
                 @break
-            {{-- @case('readiness')
+            @case('readiness')
                 <livewire:corehr.tabs.readiness :employment="$employment" :key="'readiness-'.$employment->id" />
                 @break
             @case('audit')
                 <livewire:corehr.tabs.audit :employment="$employment" :key="'audit-'.$employment->id" />
-                @break --}}
+                @break
         @endswitch
     </div>
 

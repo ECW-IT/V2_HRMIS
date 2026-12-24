@@ -13,13 +13,13 @@ final class PayRunSummaryReport
 {
     public function __construct(private readonly ReportAccess $access) {}
 
-    public function build(PayRun $run): array
+    public function build(PayRun $run, string $callingName = '', ?int $departmentId = null, string $employeeNo = '', string|int|null $employmentId = null): array
     {
         $user = Auth::user();
         $this->access->assertCanView($run, $user);
         $this->access->assertDraftable($run);
 
-        $employees = $this->access->okEmployees($run);
+        $employees = $this->access->okEmployees($run, null, $callingName, $departmentId, $employeeNo, $employmentId);
         $employees->loadMissing('orgUnit');
 
         $componentCodes = $this->nonZeroCodes($employees);

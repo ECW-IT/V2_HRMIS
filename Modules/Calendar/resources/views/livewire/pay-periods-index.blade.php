@@ -1,7 +1,6 @@
 <div class="p-4">
     <div class="mb-4">
         <h1 class="text-lg font-semibold text-slate-800">Pay periods</h1>
-        <p class="text-sm text-slate-500">Calendar months for the selected company. Close and reopen from the period close screen.</p>
     </div>
 
     @if ($companyId === null)

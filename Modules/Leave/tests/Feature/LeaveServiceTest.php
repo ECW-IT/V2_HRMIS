@@ -23,6 +23,7 @@ use Modules\Leave\Models\LeaveType;
 use Modules\Leave\Services\LeaveBalanceService;
 use Modules\Leave\Services\LeaveService;
 use Modules\Organisation\Models\Company;
+use Modules\Workflow\Models\ApprovalRequest;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -63,14 +64,53 @@ class LeaveServiceTest extends TestCase
         return app(PayPeriodService::class)->ensure($e->company, $y, $m);
     }
 
-    public function test_request_is_pending_and_takes_nothing_from_the_ledger(): void
+    public function test_request_is_hr_approved_at_once_and_takes_from_the_ledger(): void
     {
         $e = $this->hired('2026-01-01');
         $r = $this->svc->request($e, $this->ml, '2026-12-15', LeavePortion::FULL, $this->officer($e), ['reason' => 'Family event']);
-        $this->assertSame([LeaveStatus::PENDING, '1.0', '2026-12-15'], [$r->status, $r->days, $r->date->toDateString()]);
-        $this->assertSame(0, LeaveLedgerEntry::where('kind', 'TAKEN')->count());
-        $this->assertSame('LEAVE_REQUEST', $r->approvalRequest->definition->code);
-        $this->assertSame($e->id, $r->approvalRequest->employment_id);
+        $this->assertSame([LeaveStatus::APPROVED, '1.0', '2026-12-15'], [$r->status, $r->days, $r->date->toDateString()]);
+        $this->assertSame(1, LeaveLedgerEntry::where('kind', 'TAKEN')->count());
+        $this->assertNull($r->approval_request_id);
+        $this->assertSame(0, ApprovalRequest::query()->count());
+    }
+
+    public function test_apply_range_gives_each_listed_employee_one_row_per_date(): void
+    {
+        $a = $this->hired('2026-01-01');
+        $b = $this->hired('2026-01-01', $a->company);
+        $c = $this->hired('2026-01-01', $a->company);
+
+        $made = $this->svc->applyRange([$a->id, $b->id], $this->ml, '2026-12-14', '2026-12-16', LeavePortion::FULL, $this->officer($a));
+
+        $this->assertCount(6, $made);
+        $this->assertSame(3, LeaveRequest::where('employment_id', $a->id)->where('status', 'APPROVED')->count());
+        $this->assertSame(3, LeaveRequest::where('employment_id', $b->id)->where('status', 'APPROVED')->count());
+        $this->assertSame(0, LeaveRequest::where('employment_id', $c->id)->count());
+    }
+
+    public function test_apply_range_is_all_or_nothing_and_names_the_employee(): void
+    {
+        $a = $this->hired('2026-01-01');
+        $b = $this->hired('2026-01-01', $a->company);
+        $o = $this->officer($a);
+        $this->svc->request($b, $this->ml, '2026-12-15', LeavePortion::FULL, $o);
+
+        try {
+            $this->svc->applyRange([$a->id, $b->id], $this->ml, '2026-12-14', '2026-12-15', LeavePortion::FULL, $o);
+            $this->fail();
+        } catch (InvalidLeaveRequest $ex) {
+            $this->assertStringContainsString($b->employee_no, $ex->getMessage());
+        }
+
+        $this->assertSame(0, LeaveRequest::where('employment_id', $a->id)->count());
+        $this->assertSame(1, LeaveRequest::where('employment_id', $b->id)->count());
+    }
+
+    public function test_apply_range_refuses_a_half_day_over_several_dates(): void
+    {
+        $e = $this->hired('2026-01-01');
+        $this->expectException(InvalidLeaveRequest::class);
+        $this->svc->applyRange([$e->id], $this->ml, '2026-12-14', '2026-12-15', LeavePortion::MORNING, $this->officer($e));
     }
 
     public function test_half_day_is_half_a_day(): void
@@ -218,7 +258,7 @@ class LeaveServiceTest extends TestCase
 
         LeavePolicy::query()->delete();
         $withoutPolicy = $this->svc->request($e2, $this->ml, '2026-12-15', LeavePortion::FULL, $o2);
-        $this->assertSame('PENDING', $withoutPolicy->status->value);
+        $this->assertSame('APPROVED', $withoutPolicy->status->value);
     }
 
     public function test_request_in_a_closed_period_is_allowed(): void
@@ -228,7 +268,7 @@ class LeaveServiceTest extends TestCase
         $pp = app(PayPeriodService::class);
         $pp->markClosed($pp->ensure($e->company, 2026, 12), null);
         $request = $this->svc->request($e, $this->ml, '2026-12-15', LeavePortion::FULL, $this->officer($e));
-        $this->assertSame('PENDING', $request->status->value);
+        $this->assertSame('APPROVED', $request->status->value);
     }
 
     public function test_user_without_leave_request_or_company_access_is_refused(): void
@@ -250,16 +290,11 @@ class LeaveServiceTest extends TestCase
         }
     }
 
-    public function test_pre_approved_needs_leave_manage_and_is_approved_at_once(): void
+    public function test_officer_request_is_approved_at_once_without_an_approval_request(): void
     {
         $e = $this->hired('2026-01-01');
-        try {
-            $this->svc->request($e, $this->ml, '2026-12-15', LeavePortion::FULL, $this->officer($e), ['pre_approved' => true]);
-            $this->fail();
-        } catch (AuthorizationException) {
-        }
 
-        $r = $this->svc->request($e, $this->ml, '2026-12-15', LeavePortion::FULL, $this->hr($e), ['pre_approved' => true]);
+        $r = $this->svc->request($e, $this->ml, '2026-12-15', LeavePortion::FULL, $this->officer($e));
         $this->assertSame(LeaveStatus::APPROVED, $r->status);
         $this->assertSame(7.0, app(LeaveBalanceService::class)->balance($e, $this->ml, $this->period($e, '2026-12')));
         $this->assertNull($r->approval_request_id);
@@ -272,7 +307,7 @@ class LeaveServiceTest extends TestCase
         $this->svc->request($e, $this->ml, '2026-12-01', LeavePortion::FULL, $hr, ['pre_approved' => true]);
         $this->svc->request($e, $this->ml, '2026-12-02', LeavePortion::MORNING, $hr, ['pre_approved' => true]);
         $this->svc->request($e, $this->ml, '2026-12-03', LeavePortion::FULL, $this->officer($e));
-        $this->assertSame([$this->ml => 1.5], $this->svc->approvedDays($e->id, $this->period($e, '2026-12')));
-        $this->assertSame(1, $this->svc->pendingCount($this->period($e, '2026-12')));
+        $this->assertSame([$this->ml => 2.5], $this->svc->approvedDays($e->id, $this->period($e, '2026-12')));
+        $this->assertSame(0, $this->svc->pendingCount($this->period($e, '2026-12')));
     }
 }

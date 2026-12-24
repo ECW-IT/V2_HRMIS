@@ -1,16 +1,27 @@
 <div class="p-4">
-    @if ($formError && ! $showForm && ! $showSchedule && ! $showBreakForm && ! $showCombineForm)
+    @if ($formError && ! $showForm && ! $showSchedule && ! $showBreakForm && ! $showCombineForm && ! $showSyncForm)
         <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
+    @endif
+    @if ($notice !== '' && ! $showSyncForm)
+        <div class="mb-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{{ $notice }}</div>
     @endif
 
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Loans</h1>
-            <p class="text-sm text-slate-500">Request a loan. Open schedule for months, paid status and grace.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            @if ($canManage)
+                <button
+                    type="button"
+                    wire:click="openSyncForm"
+                    class="rounded border border-sky-500 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-700 hover:bg-sky-100"
+                >Sync from API</button>
+            @endif
             <x-action-icon-button variant="excel" label="Download Excel" wire:click="downloadExcel" />
-            <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New loan</button>
+            @if ($canManage)
+                <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New loan</button>
+            @endif
         </div>
     </div>
 
@@ -27,11 +38,11 @@
         <div>
             <label class="mb-1 block text-xs font-medium text-gray-600">Status</label>
             <select wire:model.live="filterStatus" class="w-full rounded border px-2 py-1.5 text-sm">
-                <option value="OPEN">Active and pending</option>
+                {{-- <option value="OPEN">Active and pending</option> --}}
                 <option value="ACTIVE">Active</option>
                 <option value="PENDING">Pending</option>
-                <option value="SETTLED">Settled</option>
-                <option value="">All</option>
+                {{-- <option value="SETTLED">Settled</option> --}}
+                <option value="OPEN">All</option>
             </select>
         </div>
     </div>
@@ -63,14 +74,14 @@
                         <td class="px-3 py-2">
                             <div class="flex flex-wrap items-center justify-end gap-1">
                                 <x-action-icon-button variant="schedule" label="Schedule" wire:click="openSchedule({{ $loan->id }})" />
-                                @if ($loan->status === $pending)
+                                @if ($canManage && $loan->status === $pending)
                                     <x-action-icon-button variant="edit" label="Edit" wire:click="openEdit({{ $loan->id }})" />
                                 @endif
-                                @if ($loan->status === $active && (int) ($loan->pending_instalments ?? 0) > 0)
+                                @if ($canManage && $loan->status === $active && (int) ($loan->pending_instalments ?? 0) > 0)
                                     <x-action-icon-button variant="break" label="Break" wire:click="openBreak({{ $loan->id }})" />
                                     <x-action-icon-button variant="combine" label="Combine" wire:click="openCombine({{ $loan->id }})" />
                                 @endif
-                                @if ($loan->status === $pending || $loan->status === $approved)
+                                @if ($canManage && ($loan->status === $pending || $loan->status === $approved))
                                     <x-action-icon-button variant="cancel" label="Cancel" wire:click="cancel({{ $loan->id }})" wire:confirm="Cancel this loan?" />
                                 @endif
                             </div>
@@ -143,7 +154,7 @@
                                         @endif
                                     </td>
                                     <td class="px-3 py-2">
-                                        @if ($row->status === $due)
+                                        @if ($canManage && $row->status === $due)
                                             <label class="inline-flex items-center gap-2">
                                                 <input
                                                     type="checkbox"
@@ -176,7 +187,6 @@
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
             <div class="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-4 shadow-xl">
                 <h2 class="text-base font-semibold text-slate-800">Break loan</h2>
-                <p class="mt-1 text-sm text-slate-500">Roll selected unpaid instalments into a new active loan schedule.</p>
                 @if ($formError)
                     <div class="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
                 @endif
@@ -382,6 +392,113 @@
                 <div class="mt-4 flex justify-end gap-2">
                     <button type="button" wire:click="closeForm" class="rounded border px-3 py-1.5 text-sm">Cancel</button>
                     <button type="button" wire:click="save" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Save</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showSyncForm)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+            <div class="w-full max-w-6xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-4 shadow-xl">
+                <h2 class="text-base font-semibold text-slate-800">Sync employee loans from API</h2>
+                @if ($formError)
+                    <div class="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
+                @endif
+                @if ($notice !== '')
+                    <div class="mt-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{{ $notice }}</div>
+                @endif
+
+                <div class="mt-4 flex flex-wrap items-end gap-3">
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-gray-600">Month</label>
+                        <input type="month" wire:model="syncMonth" class="rounded border px-2 py-1.5 text-sm">
+                        @error('syncMonth') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                    </div>
+                    <button
+                        type="button"
+                        wire:click="loadCashierLoans"
+                        class="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700"
+                    >Load</button>
+                    <button
+                        type="button"
+                        wire:click="syncSelectedCashierLoans"
+                        class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+                    >Sync selected</button>
+                    <button
+                        type="button"
+                        wire:click="syncAllCashierLoans"
+                        class="rounded border px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    >Sync all</button>
+                </div>
+
+                <div class="mt-4 overflow-hidden rounded border">
+                    <table class="min-w-full text-sm">
+                        <thead class="erp-thead text-left text-xs uppercase tracking-wide">
+                            <tr>
+                                <th class="px-3 py-2 w-10"></th>
+                                <th class="px-3 py-2">Emp no</th>
+                                <th class="px-3 py-2">Name</th>
+                                <th class="px-3 py-2">Amount</th>
+                                <th class="px-3 py-2">Month</th>
+                                <th class="px-3 py-2">Code</th>
+                                <th class="px-3 py-2">Loan type</th>
+                                <th class="px-3 py-2">Instalments</th>
+                                <th class="px-3 py-2">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($syncPreview as $index => $row)
+                                <tr class="border-t" wire:key="loan-sync-{{ $row['key'] }}">
+                                    <td class="px-3 py-2">
+                                        @if (($row['status'] ?? '') === 'new')
+                                            <input type="checkbox" wire:model="selectedSyncKeys" value="{{ $row['key'] }}" />
+                                        @endif
+                                    </td>
+                                    <td class="px-3 py-2">{{ $row['employee_no'] }}</td>
+                                    <td class="px-3 py-2">{{ $row['employee_name'] ?? '—' }}</td>
+                                    <td class="px-3 py-2 font-medium">{{ $row['amount'] }}</td>
+                                    <td class="px-3 py-2">{{ $row['loan_month'] ?? '—' }}</td>
+                                    <td class="px-3 py-2">{{ $row['code'] !== '' ? $row['code'] : '—' }}</td>
+                                    <td class="px-3 py-2">
+                                        @if (($row['status'] ?? '') === 'new')
+                                            <select wire:model="syncLoanTypeCodes.{{ $index }}" class="w-full rounded border px-2 py-1 text-sm">
+                                                <option value="">Select type</option>
+                                                @foreach ($loanTypes as $type)
+                                                    <option value="{{ $type->code }}">{{ $type->name }}</option>
+                                                @endforeach
+                                            </select>
+                                        @else
+                                            —
+                                        @endif
+                                    </td>
+                                    <td class="px-3 py-2">
+                                        @if (($row['status'] ?? '') === 'new')
+                                            <input type="number" min="1" max="60" wire:model="syncInstalments.{{ $index }}" class="w-20 rounded border px-2 py-1 text-sm">
+                                        @else
+                                            —
+                                        @endif
+                                    </td>
+                                    <td class="px-3 py-2">
+                                        @if (($row['status'] ?? '') === 'new')
+                                            <span class="text-emerald-700">New</span>
+                                        @elseif (($row['status'] ?? '') === 'exists')
+                                            <span class="text-slate-500">Exists</span>
+                                        @else
+                                            <span class="text-red-600">Unmatched</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="9" class="px-3 py-6 text-center text-slate-500">Load a month to preview cashier loans.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="mt-4 flex justify-end">
+                    <x-action-icon-button variant="close" wire:click="closeSyncForm" />
                 </div>
             </div>
         </div>

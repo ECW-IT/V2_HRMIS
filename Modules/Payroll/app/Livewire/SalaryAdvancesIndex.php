@@ -7,6 +7,7 @@ use App\Support\Company\CompanyContext;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\AccessControl\Support\PageAccess;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Employment;
@@ -159,8 +160,8 @@ class SalaryAdvancesIndex extends Component
         $this->resetErrorBag();
         $this->notice = '';
 
-        if ($this->selectedApprovedAdvanceIds() === []) {
-            $this->formError = 'Select at least one approved advance to mark paid.';
+        if ($this->selectedPayableAdvanceIds() === []) {
+            $this->formError = 'Select at least one pending or approved advance to mark paid.';
 
             return;
         }
@@ -224,6 +225,11 @@ class SalaryAdvancesIndex extends Component
                 ->all();
             if ($this->syncPreview === []) {
                 $this->notice = 'No cashier advances found for this month.';
+            } else {
+                $count = count($this->syncPreview);
+                $this->notice = $count === 1
+                    ? 'Loaded 1 cashier advance successfully.'
+                    : 'Loaded '.$count.' cashier advances successfully.';
             }
         } catch (DomainException $e) {
             $this->formError = $e->getMessage();
@@ -389,9 +395,9 @@ class SalaryAdvancesIndex extends Component
         $this->formError = null;
         $this->notice = '';
 
-        $ids = $this->selectedApprovedAdvanceIds();
+        $ids = $this->selectedPayableAdvanceIds();
         if ($ids === []) {
-            $this->formError = 'Select at least one approved advance to mark paid.';
+            $this->formError = 'Select at least one pending or approved advance to mark paid.';
 
             return;
         }
@@ -423,6 +429,15 @@ class SalaryAdvancesIndex extends Component
         try {
             foreach ($ids as $advanceId) {
                 $advance = SalaryAdvance::query()->findOrFail($advanceId);
+
+                if ($advance->status === AdvanceStatus::PENDING) {
+                    $advances->markApproved(
+                        $advance,
+                        (int) ($advance->approval_request_id ?? $advance->id),
+                    );
+                    $advance = $advance->fresh();
+                }
+
                 $paid = $advances->markPaid(
                     $advance,
                     $this->paidOn,
@@ -530,7 +545,7 @@ class SalaryAdvancesIndex extends Component
 
     public function render(): View
     {
-        $this->authorize('advance.manage');
+        PageAccess::authorizeAny(['payroll.view', 'advance.manage']);
 
         $companyId = CompanyContext::id();
         $companyIds = $companyId !== null ? [$companyId] : CompanyContext::permittedIds();
@@ -605,8 +620,9 @@ class SalaryAdvancesIndex extends Component
             'employeeOptions' => $employeeOptions,
             'advanceGroups' => $groups,
             'allAdvancesSelected' => $allAdvancesSelected,
+            'canManage' => auth()->user()?->can('advance.manage') ?? false,
             'canPay' => auth()->user()?->can('advance.pay') ?? false,
-            'canConvert' => auth()->user()?->can('loan.manage') ?? false,
+            'canConvert' => (auth()->user()?->can('advance.manage') ?? false) && (auth()->user()?->can('loan.manage') ?? false),
             'pending' => AdvanceStatus::PENDING,
             'approved' => AdvanceStatus::APPROVED,
             'paid' => AdvanceStatus::PAID,
@@ -648,7 +664,7 @@ class SalaryAdvancesIndex extends Component
     }
 
     /** @return list<int> */
-    private function selectedApprovedAdvanceIds(): array
+    private function selectedPayableAdvanceIds(): array
     {
         $selected = array_map('intval', $this->selectedAdvanceIds);
         if ($selected === []) {
@@ -657,7 +673,7 @@ class SalaryAdvancesIndex extends Component
 
         return SalaryAdvance::query()
             ->whereIn('id', $selected)
-            ->where('status', AdvanceStatus::APPROVED)
+            ->whereIn('status', [AdvanceStatus::PENDING, AdvanceStatus::APPROVED])
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->all();

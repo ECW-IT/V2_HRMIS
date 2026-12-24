@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Tax slabs</h1>
-            <p class="text-sm text-slate-500">One table for a start date. The last slab has no width.</p>
         </div>
         @if ($canConfigure)
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New tax table</button>

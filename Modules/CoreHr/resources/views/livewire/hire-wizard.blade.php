@@ -51,22 +51,22 @@
         <div class="sheet-body">
             <div class="sheet-grid">
                 <div class="sheet-field">
-                    <label>NIC</label>
+                    <label>NIC <span class="text-red-500">*</span></label>
                     <input wire:model.live.debounce.400ms="nic" type="text" maxlength="12" inputmode="text" autocomplete="off"
                         class="{{ $input }} font-mono uppercase @error('nic') border-red-400 @enderror"
-                        placeholder="123456789V or 12 digits" title="Old 9+V/X, legacy 10+V/X, or new 12-digit — same person is detected as a duplicate" />
+                        placeholder="NIC" />
                     @error('nic')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
                 <div class="sheet-field">
-                    <label>Passport no. (if no NIC)</label>
+                    <label>Passport no</label>
                     <input wire:model="passportNo" type="text" maxlength="20" class="{{ $input }} @error('passportNo') border-red-400 @enderror" />
                     @error('passportNo')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
-                <div class="sheet-field flex items-end">
+                {{-- <div class="sheet-field flex items-end">
                     <button type="button" wire:click="lookupIdentity" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
                         Look up
                     </button>
-                </div>
+                </div> --}}
             </div>
 
             @if($alreadyEmployedMessage !== '')
@@ -130,8 +130,8 @@
                 </div>
                 <div class="sheet-field">
                     <label>Name with initials <span class="text-red-500">*</span></label>
-                    <input wire:model="nameWithInitials" type="text" maxlength="150" @readonly($personLocked)
-                        class="{{ $personInput }} @error('nameWithInitials') border-red-400 @enderror" />
+                    <input wire:model="nameWithInitials" type="text" maxlength="150" disabled
+                        class="{{ $input }} cursor-not-allowed bg-gray-100 @error('nameWithInitials') border-red-400 @enderror" />
                     @error('nameWithInitials')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
                 <div class="sheet-field">
@@ -264,7 +264,6 @@
                         :input-class="$personInput.($errors->has('electorateDistrict') ? ' border-red-400' : '')"
                     />
                     @if($province === '' && ! $personLocked)
-                        <p class="mt-1 text-xs text-slate-500">Select a province first.</p>
                     @endif
                     @error('electorateDistrict')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
@@ -285,92 +284,6 @@
                     @error('distanceKm')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
             </div>
-        </div>
-    </div>
-
-    <div class="sheet-section" wire:key="hire-emergency-section">
-        <h3 class="sheet-title">Emergency contact details</h3>
-        <div class="sheet-body space-y-3">
-            {{-- <p class="text-xs text-slate-500">At least one contact is required. Click + to add.</p> --}}
-            @error('emergencyContacts')<p class="text-xs text-red-500">{{ $message }}</p>@enderror
-
-            <div class="overflow-x-auto rounded border border-slate-200">
-                <table class="w-full table-compact text-sm">
-                    <thead class="erp-thead border-b">
-                        <tr>
-                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Name</th>
-                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Relationship</th>
-                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Phone</th>
-                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Address</th>
-                            <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($emergencyContacts as $index => $contact)
-                            <tr class="border-t" wire:key="emergency-row-{{ $index }}-{{ $contact['phone'] }}">
-                                <td class="px-3 py-2 text-gray-700">{{ $contact['name'] }}</td>
-                                <td class="px-3 py-2 text-gray-700">{{ $contact['relationship'] }}</td>
-                                <td class="px-3 py-2 text-gray-700">{{ $contact['phone'] }}</td>
-                                <td class="px-3 py-2 text-gray-700">{{ ($contact['address'] ?? '') !== '' ? $contact['address'] : '—' }}</td>
-                                <td class="px-3 py-2 text-right">
-                                    <x-action-icon-button variant="remove" label="Remove emergency contact" wire:click="removeEmergencyContact({{ $index }})" />
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="5" class="px-3 py-3 text-center text-sm text-gray-500">No emergency contacts added yet.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="flex justify-end">
-                <button type="button"
-                    wire:click="openAddEmergency"
-                    class="inline-flex h-8 w-8 items-center justify-center rounded bg-[var(--color-erp-accent)] text-lg font-bold text-white hover:opacity-90"
-                    title="Add emergency contact">+</button>
-            </div>
-
-            @if($showEmergencyForm)
-                <div class="rounded border border-slate-200 bg-slate-50 p-3" wire:key="hire-emergency-form">
-                    <div class="sheet-grid">
-                        <div class="sheet-field">
-                            <label>Name <span class="text-red-500">*</span></label>
-                            <input wire:model="emergencyName" type="text" maxlength="150" class="{{ $input }} @error('emergencyName') border-red-400 @enderror" />
-                            @error('emergencyName')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-                        </div>
-                        <div class="sheet-field">
-                            <label>Relationship <span class="text-red-500">*</span></label>
-                            <select wire:model="emergencyRelationship" class="{{ $input }} @error('emergencyRelationship') border-red-400 @enderror">
-                                <option value="">Select</option>
-                                @foreach($relationships as $option)
-                                    <option value="{{ $option }}">{{ $option }}</option>
-                                @endforeach
-                            </select>
-                            @error('emergencyRelationship')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-                        </div>
-                        <div class="sheet-field">
-                            <label>Phone <span class="text-red-500">*</span></label>
-                            <input wire:model="emergencyPhone" type="text" maxlength="10" inputmode="tel" class="{{ $input }} @error('emergencyPhone') border-red-400 @enderror" />
-                            @error('emergencyPhone')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-                        </div>
-                        <div class="sheet-field">
-                            <label>Address</label>
-                            <input wire:model="emergencyAddress" type="text" maxlength="255" class="{{ $input }} @error('emergencyAddress') border-red-400 @enderror" />
-                            @error('emergencyAddress')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-                        </div>
-                    </div>
-                    <div class="mt-3 flex justify-end gap-2">
-                        <button type="button" wire:click="closeEmergencyForm" class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-white">Cancel</button>
-                        <button type="button"
-                            wire:click="addEmergencyContact"
-                            wire:loading.attr="disabled"
-                            wire:target="addEmergencyContact"
-                            class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50">Save</button>
-                    </div>
-                </div>
-            @endif
         </div>
     </div>
 
@@ -413,9 +326,9 @@
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">EPF no.</label>
                     <input type="text" value="{{ $epfNoPreview }}" readonly class="{{ $input }} bg-gray-100 font-mono" />
-                    {{-- <p class="mt-1 text-xs text-gray-500">
+                    <p class="mt-1 text-xs text-gray-500">
                         {{ $isInternForEpf ? 'Not issued for intern.' : 'Issued when you save.' }}
-                    </p> --}}
+                    </p>
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">
@@ -589,7 +502,6 @@
                     <input wire:model.live.debounce.400ms="basicSalary" type="text" maxlength="25" inputmode="decimal" @readonly($type === 'INTERN')
                         class="{{ $input }} {{ $type === 'INTERN' ? 'bg-gray-100' : '' }} @error('basicSalary') border-red-400 @enderror" />
                     @if($type === 'INTERN')
-                        <p class="mt-1 text-xs text-gray-500">Interns are hired at zero basic salary.</p>
                     @endif
                     @error('basicSalary')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
@@ -720,11 +632,18 @@
                             @endif
                         </label>
                         @error('dinnerAmount')<p class="text-xs text-red-500">{{ $message }}</p>@enderror
+
+                        @if($foodBreakfast || $foodLunch || $foodDinner)
+                            <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2 text-sm font-semibold text-gray-700">
+                                <span class="w-20">Meals</span>
+                                <span class="font-mono text-slate-800">{{ $mealsAmount !== '' ? $mealsAmount : 'No rate set' }}</span>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </div>
 
-            <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Bank details</h4>
+            <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">hhtails</h4>
             <label class="mb-4 flex items-center gap-2 text-sm text-gray-700">
                 <input wire:model.live="isCash" type="checkbox" class="rounded border" /> Paid in cash (no bank account)
             </label>
@@ -773,6 +692,303 @@
         </div>
     </div>
 
+    <div class="sheet-section" wire:key="hire-emergency-section">
+        <h3 class="sheet-title">Emergency contact details</h3>
+        <div class="sheet-body space-y-3">
+            {{-- <p class="text-xs text-slate-500">At least one contact is required. Click + to add.</p> --}}
+            @error('emergencyContacts')<p class="text-xs text-red-500">{{ $message }}</p>@enderror
+
+            <div class="overflow-x-auto rounded border border-slate-200">
+                <table class="w-full table-compact text-sm">
+                    <thead class="erp-thead border-b">
+                        <tr>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Name</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Relationship</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Phone</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Address</th>
+                            <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($emergencyContacts as $index => $contact)
+                            <tr class="border-t" wire:key="emergency-row-{{ $index }}-{{ $contact['phone'] }}">
+                                <td class="px-3 py-2 text-gray-700">{{ $contact['name'] }}</td>
+                                <td class="px-3 py-2 text-gray-700">{{ $contact['relationship'] }}</td>
+                                <td class="px-3 py-2 text-gray-700">{{ $contact['phone'] }}</td>
+                                <td class="px-3 py-2 text-gray-700">{{ ($contact['address'] ?? '') !== '' ? $contact['address'] : '—' }}</td>
+                                <td class="px-3 py-2 text-right">
+                                    <x-action-icon-button variant="remove" label="Remove emergency contact" wire:click="removeEmergencyContact({{ $index }})" />
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="px-3 py-3 text-center text-sm text-gray-500">No emergency contacts added yet.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex justify-end">
+                <button type="button"
+                    wire:click="openAddEmergency"
+                    class="inline-flex h-8 w-8 items-center justify-center rounded bg-[var(--color-erp-accent)] text-lg font-bold text-white hover:opacity-90"
+                    title="Add emergency contact">+</button>
+            </div>
+
+            @if($showEmergencyForm)
+                <div class="rounded border border-slate-200 bg-slate-50 p-3" wire:key="hire-emergency-form">
+                    <div class="sheet-grid">
+                        <div class="sheet-field">
+                            <label>Name <span class="text-red-500">*</span></label>
+                            <input wire:model="emergencyName" type="text" maxlength="150" class="{{ $input }} @error('emergencyName') border-red-400 @enderror" />
+                            @error('emergencyName')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sheet-field">
+                            <label>Relationship <span class="text-red-500">*</span></label>
+                            <select wire:model="emergencyRelationship" class="{{ $input }} @error('emergencyRelationship') border-red-400 @enderror">
+                                <option value="">Select</option>
+                                @foreach($relationships as $option)
+                                    <option value="{{ $option }}">{{ $option }}</option>
+                                @endforeach
+                            </select>
+                            @error('emergencyRelationship')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sheet-field">
+                            <label>Phone <span class="text-red-500">*</span></label>
+                            <input wire:model="emergencyPhone" type="text" maxlength="10" inputmode="tel" class="{{ $input }} @error('emergencyPhone') border-red-400 @enderror" />
+                            @error('emergencyPhone')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sheet-field">
+                            <label>Address</label>
+                            <input wire:model="emergencyAddress" type="text" maxlength="255" class="{{ $input }} @error('emergencyAddress') border-red-400 @enderror" />
+                            @error('emergencyAddress')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                    </div>
+                    <div class="mt-3 flex justify-end gap-2">
+                        <button type="button" wire:click="closeEmergencyForm" class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-white">Cancel</button>
+                        <button type="button"
+                            wire:click="addEmergencyContact"
+                            wire:loading.attr="disabled"
+                            wire:target="addEmergencyContact"
+                            class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50">Save</button>
+                    </div>
+                </div>
+            @endif
+        </div>
+    </div>
+
+    <div class="sheet-section" wire:key="hire-dependents-section">
+        <h3 class="sheet-title">Dependents</h3>
+        <div class="sheet-body space-y-3">
+            <div class="overflow-x-auto rounded border border-slate-200">
+                <table class="w-full table-compact text-sm">
+                    <thead class="erp-thead border-b">
+                        <tr>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Name</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Relationship</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Date of birth</th>
+                            <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($dependents as $index => $row)
+                            <tr class="border-t" wire:key="dependent-row-{{ $index }}">
+                                <td class="px-3 py-2 text-gray-700">{{ $row['name'] }}</td>
+                                <td class="px-3 py-2 text-gray-700">{{ $row['relationship'] }}</td>
+                                <td class="px-3 py-2 text-gray-700">{{ ($row['date_of_birth'] ?? '') !== '' ? $row['date_of_birth'] : '—' }}</td>
+                                <td class="px-3 py-2 text-right">
+                                    <x-action-icon-button variant="remove" label="Remove dependent" wire:click="removeDependent({{ $index }})" />
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="4" class="px-3 py-3 text-center text-sm text-gray-500">No dependents added yet.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <div class="flex justify-end">
+                <button type="button" wire:click="openAddDependent"
+                    class="inline-flex h-8 w-8 items-center justify-center rounded bg-[var(--color-erp-accent)] text-lg font-bold text-white hover:opacity-90"
+                    title="Add dependent">+</button>
+            </div>
+            @if($relatedFormKind === 'dependent')
+                <div class="rounded border border-slate-200 bg-slate-50 p-3" wire:key="hire-dependent-form">
+                    <div class="sheet-grid">
+                        <div class="sheet-field">
+                            <label>Name <span class="text-red-500">*</span></label>
+                            <input wire:model="relatedName" type="text" maxlength="150" class="{{ $input }} @error('relatedName') border-red-400 @enderror" />
+                            @error('relatedName')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sheet-field">
+                            <label>Relationship <span class="text-red-500">*</span></label>
+                            <select wire:model="relatedRelationship" class="{{ $input }} @error('relatedRelationship') border-red-400 @enderror">
+                                <option value="">Select</option>
+                                @foreach($relationships as $option)
+                                    <option value="{{ $option }}">{{ $option }}</option>
+                                @endforeach
+                            </select>
+                            @error('relatedRelationship')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sheet-field">
+                            <label>Date of birth</label>
+                            <input wire:model="relatedDateOfBirth" type="date" class="{{ $input }} @error('relatedDateOfBirth') border-red-400 @enderror" />
+                            @error('relatedDateOfBirth')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                    </div>
+                    <div class="mt-3 flex justify-end gap-2">
+                        <button type="button" wire:click="closeRelatedForm" class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-white">Cancel</button>
+                        <button type="button" wire:click="addRelatedRow" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">Save</button>
+                    </div>
+                </div>
+            @endif
+        </div>
+    </div>
+
+    <div class="sheet-section" wire:key="hire-qualifications-section">
+        <h3 class="sheet-title">Qualifications</h3>
+        <div class="sheet-body space-y-3">
+            <div class="overflow-x-auto rounded border border-slate-200">
+                <table class="w-full table-compact text-sm">
+                    <thead class="erp-thead border-b">
+                        <tr>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Type</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Institute</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Title</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Year</th>
+                            <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($qualifications as $index => $row)
+                            <tr class="border-t" wire:key="qualification-row-{{ $index }}">
+                                <td class="px-3 py-2 text-gray-700">{{ $row['type'] }}</td>
+                                <td class="px-3 py-2 text-gray-700">{{ $row['institute'] }}</td>
+                                <td class="px-3 py-2 text-gray-700">{{ $row['title'] }}</td>
+                                <td class="px-3 py-2 text-gray-700">{{ ($row['year'] ?? '') !== '' ? $row['year'] : '—' }}</td>
+                                <td class="px-3 py-2 text-right">
+                                    <x-action-icon-button variant="remove" label="Remove qualification" wire:click="removeQualification({{ $index }})" />
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="px-3 py-3 text-center text-sm text-gray-500">No qualifications added yet.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <div class="flex justify-end">
+                <button type="button" wire:click="openAddQualification"
+                    class="inline-flex h-8 w-8 items-center justify-center rounded bg-[var(--color-erp-accent)] text-lg font-bold text-white hover:opacity-90"
+                    title="Add qualification">+</button>
+            </div>
+            @if($relatedFormKind === 'qualification')
+                <div class="rounded border border-slate-200 bg-slate-50 p-3" wire:key="hire-qualification-form">
+                    <div class="sheet-grid">
+                        <div class="sheet-field">
+                            <label>Type <span class="text-red-500">*</span></label>
+                            <input wire:model="relatedType" type="text" maxlength="50" class="{{ $input }} @error('relatedType') border-red-400 @enderror" />
+                            @error('relatedType')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sheet-field">
+                            <label>Institute <span class="text-red-500">*</span></label>
+                            <input wire:model="relatedInstitute" type="text" maxlength="150" class="{{ $input }} @error('relatedInstitute') border-red-400 @enderror" />
+                            @error('relatedInstitute')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sheet-field">
+                            <label>Title <span class="text-red-500">*</span></label>
+                            <input wire:model="relatedTitle" type="text" maxlength="150" class="{{ $input }} @error('relatedTitle') border-red-400 @enderror" />
+                            @error('relatedTitle')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sheet-field">
+                            <label>Year</label>
+                            <input wire:model="relatedYear" type="number" min="1900" max="2100" class="{{ $input }} @error('relatedYear') border-red-400 @enderror" />
+                            @error('relatedYear')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                    </div>
+                    <div class="mt-3 flex justify-end gap-2">
+                        <button type="button" wire:click="closeRelatedForm" class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-white">Cancel</button>
+                        <button type="button" wire:click="addRelatedRow" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">Save</button>
+                    </div>
+                </div>
+            @endif
+        </div>
+    </div>
+
+    <div class="sheet-section" wire:key="hire-experience-section">
+        <h3 class="sheet-title">Experience</h3>
+        <div class="sheet-body space-y-3">
+            <div class="overflow-x-auto rounded border border-slate-200">
+                <table class="w-full table-compact text-sm">
+                    <thead class="erp-thead border-b">
+                        <tr>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Employer</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Job title</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">From</th>
+                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">To</th>
+                            <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($experiences as $index => $row)
+                            <tr class="border-t" wire:key="experience-row-{{ $index }}">
+                                <td class="px-3 py-2 text-gray-700">{{ $row['employer'] }}</td>
+                                <td class="px-3 py-2 text-gray-700">{{ $row['job_title'] }}</td>
+                                <td class="px-3 py-2 text-gray-700">{{ $row['from_date'] }}</td>
+                                <td class="px-3 py-2 text-gray-700">{{ ($row['to_date'] ?? '') !== '' ? $row['to_date'] : 'Present' }}</td>
+                                <td class="px-3 py-2 text-right">
+                                    <x-action-icon-button variant="remove" label="Remove experience" wire:click="removeExperience({{ $index }})" />
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="px-3 py-3 text-center text-sm text-gray-500">No experience added yet.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <div class="flex justify-end">
+                <button type="button" wire:click="openAddExperience"
+                    class="inline-flex h-8 w-8 items-center justify-center rounded bg-[var(--color-erp-accent)] text-lg font-bold text-white hover:opacity-90"
+                    title="Add experience">+</button>
+            </div>
+            @if($relatedFormKind === 'experience')
+                <div class="rounded border border-slate-200 bg-slate-50 p-3" wire:key="hire-experience-form">
+                    <div class="sheet-grid">
+                        <div class="sheet-field">
+                            <label>Employer <span class="text-red-500">*</span></label>
+                            <input wire:model="relatedEmployer" type="text" maxlength="150" class="{{ $input }} @error('relatedEmployer') border-red-400 @enderror" />
+                            @error('relatedEmployer')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sheet-field">
+                            <label>Job title <span class="text-red-500">*</span></label>
+                            <input wire:model="relatedJobTitle" type="text" maxlength="150" class="{{ $input }} @error('relatedJobTitle') border-red-400 @enderror" />
+                            @error('relatedJobTitle')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sheet-field">
+                            <label>From <span class="text-red-500">*</span></label>
+                            <input wire:model="relatedFromDate" type="date" class="{{ $input }} @error('relatedFromDate') border-red-400 @enderror" />
+                            @error('relatedFromDate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sheet-field">
+                            <label>To</label>
+                            <input wire:model="relatedToDate" type="date" class="{{ $input }} @error('relatedToDate') border-red-400 @enderror" />
+                            @error('relatedToDate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                        </div>
+                    </div>
+                    <div class="mt-3 flex justify-end gap-2">
+                        <button type="button" wire:click="closeRelatedForm" class="rounded border px-3 py-1.5 text-sm text-gray-700 hover:bg-white">Cancel</button>
+                        <button type="button" wire:click="addRelatedRow" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">Save</button>
+                    </div>
+                </div>
+            @endif
+        </div>
+    </div>
+
     <div class="mt-4 flex flex-wrap items-center justify-end gap-3 rounded border border-slate-200 bg-white px-4 py-3 shadow-sm">
         <a href="{{ route('employees.index') }}" class="rounded border px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Cancel</a>
         <button type="button" wire:click="goToReview" wire:loading.attr="disabled" wire:target="goToReview"
@@ -790,7 +1006,7 @@
                     @foreach($fields as $label => $value)
                         <div @class([
                             'sheet-field',
-                            'sheet-span-2' => in_array($label, ['Permanent address', 'Emergency contacts', 'Earnings', 'Deductions', 'Bank', 'Branch', 'Account number'], true),
+                            'sheet-span-2' => in_array($label, ['Permanent address', 'Emergency contacts', 'Dependents', 'Qualifications', 'Experience', 'Earnings', 'Deductions', 'Bank', 'Branch', 'Account number'], true),
                             'sheet-row-start' => $label === 'Bank',
                         ])>
                             <label>{{ $label }}</label>

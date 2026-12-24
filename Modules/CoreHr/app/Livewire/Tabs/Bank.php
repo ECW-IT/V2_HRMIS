@@ -4,12 +4,16 @@ namespace Modules\CoreHr\Livewire\Tabs;
 
 use Carbon\CarbonImmutable;
 use Illuminate\View\View;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Modules\CoreHr\Livewire\Concerns\LoadsBankOptions;
 use Modules\CoreHr\Livewire\Concerns\RejectsResignedMutations;
 use Modules\CoreHr\Livewire\Concerns\SubmitsEmploymentRequests;
+use Modules\CoreHr\Models\Bank as BankModel;
+use Modules\CoreHr\Models\BankBranch;
 use Modules\CoreHr\Models\EmployeeBankAccount;
 use Modules\CoreHr\Models\Employment;
+use Modules\CoreHr\Support\EditChangePreview;
 
 class Bank extends Component
 {
@@ -19,11 +23,7 @@ class Bank extends Component
 
     public Employment $employment;
 
-    public bool $showForm = false;
-
     public string $effectiveFrom = '';
-
-    public bool $isCash = false;
 
     public string|int|null $bankId = null;
 
@@ -37,6 +37,7 @@ class Bank extends Component
     {
         $this->employment = $employment;
         $this->flashOnParent = false;
+        $this->fillFromCurrent();
     }
 
     public function placeholder(array $params = []): string
@@ -46,24 +47,74 @@ class Bank extends Component
         HTML;
     }
 
-    public function openForm(): void
+    #[On('collect-edit-preview')]
+    public function collectEditPreview(): array
     {
-        $this->authorize('employee.bank.manage');
-        $this->ensureNotResigned();
+        $this->skipRender();
+        $rows = $this->buildEditPreviewRows();
+        $this->dispatch('edit-preview-chunk', changes: $rows);
 
-        $this->reset(['isCash', 'bankId', 'bankBranchId', 'accountNo', 'message', 'errorMessage']);
-        $this->resetErrorBag();
-        $this->effectiveFrom = max(
-            CarbonImmutable::now(config('app.timezone'))->toDateString(),
-            $this->employment->hire_date->toDateString(),
-        );
-        $this->accountName = $this->employment->person->name_with_initials;
-        $this->showForm = true;
+        return $rows;
     }
 
-    public function closeForm(): void
+    /** @return list<array{field: string, label: string, old: string, new: string}> */
+    public function previewEditChanges(): array
     {
-        $this->showForm = false;
+        $this->skipRender();
+
+        return $this->buildEditPreviewRows();
+    }
+
+    #[On('save-edit-form')]
+    public function saveFromEditForm(string $reason = '', string $effectiveDate = ''): void
+    {
+        if (! auth()->user()?->can('employee.bank.manage')) {
+            return;
+        }
+
+        if ($this->buildEditPreviewRows() === []) {
+            return;
+        }
+
+        if (trim($effectiveDate) !== '') {
+            $this->effectiveFrom = trim($effectiveDate);
+        }
+
+        $this->save();
+
+        if ($this->errorMessage !== '') {
+            $this->dispatch('edit-form-error', message: $this->errorMessage);
+
+            return;
+        }
+
+        if ($this->message !== '') {
+            $this->dispatch('employment-updated', message: $this->message);
+            $this->message = '';
+        }
+    }
+
+    /** @return list<array{field: string, label: string, old: string, new: string}> */
+    private function buildEditPreviewRows(): array
+    {
+        if (! auth()->user()?->can('employee.bank.manage')) {
+            return [];
+        }
+
+        $current = $this->currentAccount();
+        $rows = [];
+        $compare = function (string $field, mixed $old, mixed $new) use (&$rows): void {
+            if (EditChangePreview::display($old) === EditChangePreview::display($new)) {
+                return;
+            }
+            $rows[] = EditChangePreview::row($field, EditChangePreview::labelFor($field), $old, $new);
+        };
+
+        $compare('bank_id', $current?->bank?->name, $this->bankId ? BankModel::query()->whereKey((int) $this->bankId)->value('name') : null);
+        $compare('bank_branch_id', $current?->branch?->name, $this->bankBranchId ? BankBranch::query()->whereKey((int) $this->bankBranchId)->value('name') : null);
+        $compare('account_no', $current && ! $current->is_cash ? $current->account_no : null, trim($this->accountNo) !== '' ? trim($this->accountNo) : null);
+
+        return $rows;
     }
 
     public function save(): void
@@ -71,56 +122,77 @@ class Bank extends Component
         $this->authorize('employee.bank.manage');
         $this->ensureNotResigned();
 
-        $rules = [
-            'effectiveFrom' => ['required', 'date_format:Y-m-d'],
-            'isCash' => ['boolean'],
-        ];
-
-        if (! $this->isCash) {
-            $rules += [
-                'bankId' => ['required', 'integer'],
-                'bankBranchId' => ['required', 'integer'],
-                'accountNo' => ['required', 'string', 'max:30'],
-                'accountName' => ['required', 'string', 'max:150'],
-            ];
+        if ($this->effectiveFrom === '') {
+            $this->effectiveFrom = max(
+                CarbonImmutable::now(config('app.timezone'))->toDateString(),
+                $this->employment->hire_date->toDateString(),
+            );
         }
+        $this->accountName = (string) $this->employment->person->name_with_initials;
 
-        $this->validate($rules);
-
-        $saved = $this->submitRequest('SET_BANK', [
-            'account' => [
-                'effective_from' => $this->effectiveFrom,
-                'is_cash' => $this->isCash,
-                'bank_id' => $this->isCash ? null : (int) $this->bankId,
-                'bank_branch_id' => $this->isCash ? null : (int) $this->bankBranchId,
-                'account_no' => $this->isCash ? null : $this->accountNo,
-                'account_name' => $this->isCash ? null : $this->accountName,
-            ],
+        $this->validate([
+            'effectiveFrom' => ['required', 'date_format:Y-m-d'],
+            'bankId' => ['required', 'integer'],
+            'bankBranchId' => ['required', 'integer'],
+            'accountNo' => ['required', 'string', 'max:30'],
+            'accountName' => ['required', 'string', 'max:150'],
         ]);
 
-        if ($saved) {
-            $this->showForm = false;
-        }
+        $this->submitRequest('SET_BANK', [
+            'account' => [
+                'effective_from' => $this->effectiveFrom,
+                'is_cash' => false,
+                'bank_id' => (int) $this->bankId,
+                'bank_branch_id' => (int) $this->bankBranchId,
+                'account_no' => $this->accountNo,
+                'account_name' => $this->accountName,
+            ],
+        ]);
     }
 
     public function render(): View
     {
         $this->authorize('employee.bank.view');
 
-        $history = EmployeeBankAccount::query()
-            ->with(['bank', 'branch'])
-            ->where('employment_id', $this->employment->id)
-            ->orderByDesc('effective_from')
-            ->get();
-
-        $today = CarbonImmutable::now(config('app.timezone'))->toDateString();
-        $current = $history->first(fn (EmployeeBankAccount $row) => $row->effective_from->toDateString() <= $today
-            && ($row->effective_to === null || $row->effective_to->toDateString() >= $today));
+        $current = $this->currentAccount();
 
         return view('corehr::livewire.tabs.bank', [
-            ...($this->showForm ? $this->bankOptions() : ['banks' => collect(), 'branches' => collect()]),
-            'history' => $history,
+            ...$this->bankOptions(),
             'current' => $current,
         ]);
+    }
+
+    private function fillFromCurrent(): void
+    {
+        $current = $this->currentAccount();
+        if ($current === null || $current->is_cash) {
+            $this->bankId = null;
+            $this->bankBranchId = null;
+            $this->accountNo = '';
+            $this->accountName = (string) $this->employment->person->name_with_initials;
+
+            return;
+        }
+
+        $this->bankId = $current->bank_id;
+        $this->bankBranchId = $current->bank_branch_id;
+        $this->accountNo = (string) $current->account_no;
+        $this->accountName = (string) ($current->account_name ?: $this->employment->person->name_with_initials);
+    }
+
+    private function currentAccount(): ?EmployeeBankAccount
+    {
+        $today = CarbonImmutable::now(config('app.timezone'))->toDateString();
+
+        return EmployeeBankAccount::query()
+            ->with(['bank', 'branch'])
+            ->where('employment_id', $this->employment->id)
+            ->whereDate('effective_from', '<=', $today)
+            ->where(function ($query) use ($today) {
+                $query->whereNull('effective_to')
+                    ->orWhereDate('effective_to', '>=', $today);
+            })
+            ->orderByDesc('effective_from')
+            ->first();
     }
 }

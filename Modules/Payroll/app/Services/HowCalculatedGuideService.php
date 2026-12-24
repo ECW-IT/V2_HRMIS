@@ -8,6 +8,8 @@ use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Payroll\Enums\ExtraDayMethod;
 use Modules\Payroll\Models\CategoryPayRule;
 use Modules\Payroll\Models\CompanyPaySetting;
+use Modules\Payroll\Models\PayGroup;
+use Modules\Payroll\Models\PayGroupSetting;
 use Modules\Payroll\Models\StatutoryRate;
 use Modules\Payroll\Support\Money;
 
@@ -141,6 +143,44 @@ final class HowCalculatedGuideService
             $common[] = $this->line(
                 'late minutes × basic salary ÷ late divisor = late deduction',
                 $lateMinutes.' × '.$this->money($basic).' ÷ '.$lateDivisor.' = '.$this->money($lateAmount),
+            );
+        }
+
+        foreach (PayGroup::query()->orderBy('name')->get() as $group) {
+            $setting = PayGroupSetting::query()->where('pay_group_id', $group->id)->effectiveOn($day)->first();
+            if ($setting === null) {
+                continue;
+            }
+            $absent = '1.00';
+            $package = $this->money($basic);
+            $absence = Money::fromCents(Money::ratio(
+                Money::toCents($package),
+                Money::toHundredths($absent),
+                max(1, (int) $setting->absence_divisor) * 100,
+            ));
+            $common[] = $this->line(
+                $group->name.': salary package ÷ absence divisor × absent days = absence deduction',
+                $package.' ÷ '.(int) $setting->absence_divisor.' × '.$absent.' = '.$this->money($absence),
+            );
+            $extra = Money::fromCents(Money::ratio(
+                Money::toCents($this->money($basic)) * Money::toHundredths($this->money($extraDays)) * Money::toCents((string) $setting->extra_day_multiplier),
+                1,
+                max(1, (int) $setting->extra_day_divisor) * 100 * 100,
+            ));
+            $common[] = $this->line(
+                $group->name.': basic ÷ extra day divisor × multiplier × extra days = extra day pay',
+                $this->money($basic).' ÷ '.(int) $setting->extra_day_divisor.' × '.$this->money((string) $setting->extra_day_multiplier)
+                    .' × '.$this->money($extraDays).' = '.$this->money($extra),
+            );
+            $otRate = Money::fromCents(Money::ratio(
+                Money::toCents($this->money($basic)) * Money::toCents((string) $setting->ot_multiplier),
+                1,
+                max(1, (int) $setting->ot_hours_divisor) * 100,
+            ));
+            $common[] = $this->line(
+                $group->name.': basic × OT multiplier ÷ OT hours divisor = OT rate',
+                $this->money($basic).' × '.$this->money((string) $setting->ot_multiplier)
+                    .' ÷ '.(int) $setting->ot_hours_divisor.' = '.$this->money($otRate),
             );
         }
 

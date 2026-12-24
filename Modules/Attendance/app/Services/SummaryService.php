@@ -7,15 +7,12 @@ use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Modules\Attendance\Enums\AttendanceMode;
 use Modules\Attendance\Enums\OverrideField;
 use Modules\Attendance\Exceptions\InvalidOverride;
 use Modules\Attendance\Models\PeriodTimeSummary;
 use Modules\Attendance\Models\SummaryOverride;
 use Modules\Attendance\Summaries\SummaryCalculator;
 use Modules\Attendance\Summaries\SummaryFigures;
-use Modules\Calendar\Enums\PeriodStatus;
-use Modules\Calendar\Exceptions\InvalidPeriodAction;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Models\Employment;
 
@@ -39,18 +36,9 @@ final class SummaryService
             ->get();
     }
 
-    /** Live figures (open period) or the latest stored version (closed period). */
+    /** Live figures from current timecards, leave and overrides. Period close does not freeze them. */
     public function current(Employment $e, PayPeriod $p): SummaryFigures
     {
-        if ($p->status === PeriodStatus::CLOSED) {
-            $row = $this->latestFor($e, $p);
-            if ($row === null) {
-                throw new InvalidPeriodAction('No stored summary for this employee.');
-            }
-
-            return $this->fromRow($row);
-        }
-
         return $this->calculator->for($e, $p);
     }
 
@@ -156,43 +144,5 @@ final class SummaryService
     private function wholeNumber(float $value): bool
     {
         return abs($value - round($value)) < 0.00001;
-    }
-
-    private function latestFor(Employment $e, PayPeriod $p): ?PeriodTimeSummary
-    {
-        return PeriodTimeSummary::query()
-            ->where('pay_period_id', $p->id)
-            ->where('employment_id', $e->id)
-            ->orderByDesc('version')
-            ->first();
-    }
-
-    private function fromRow(PeriodTimeSummary $row): SummaryFigures
-    {
-        $mode = $row->attendance_mode instanceof AttendanceMode
-            ? $row->attendance_mode
-            : AttendanceMode::from((string) $row->attendance_mode);
-
-        return new SummaryFigures(
-            categoryId: $row->employee_category_id !== null ? (int) $row->employee_category_id : null,
-            attendanceMode: $mode,
-            employedDays: (int) $row->employed_days,
-            expectedDays: (float) $row->expected_days,
-            workedDays: (float) $row->worked_days,
-            fullDays: (int) $row->full_days,
-            halfDays: (int) $row->half_days,
-            shortDays: (int) $row->short_days,
-            shortLeaveCount: (int) $row->short_leave_count,
-            paidLeaveDays: (float) $row->paid_leave_days,
-            unpaidLeaveDays: (float) $row->unpaid_leave_days,
-            creditedDays: (float) $row->credited_days,
-            extraDays: (float) $row->extra_days,
-            nopayDays: (float) $row->nopay_days,
-            lateMinutesTotal: (int) $row->late_minutes_total,
-            lateMinutesChargeable: (int) $row->late_minutes_chargeable,
-            otNormalMinutes: (int) $row->ot_normal_minutes,
-            otDoubleMinutes: (int) $row->ot_double_minutes,
-            hasOverride: (bool) $row->has_override,
-        );
     }
 }

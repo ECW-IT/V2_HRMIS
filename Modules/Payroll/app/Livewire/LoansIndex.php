@@ -12,6 +12,7 @@ use Illuminate\View\View;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\AccessControl\Support\PageAccess;
 use Modules\CoreHr\Models\Employment;
 use Modules\Payroll\Enums\InstalmentStatus;
 use Modules\Payroll\Enums\LoanStatus;
@@ -19,6 +20,7 @@ use Modules\Payroll\Exports\LoansExport;
 use Modules\Payroll\Models\Loan;
 use Modules\Payroll\Models\LoanInstalment;
 use Modules\Payroll\Models\LoanType;
+use Modules\Payroll\Services\LoanCashierSyncService;
 use Modules\Payroll\Services\LoanService;
 use Modules\Payroll\Support\PayrollNav;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -35,6 +37,8 @@ class LoansIndex extends Component
 
     public bool $showCombineForm = false;
 
+    public bool $showSyncForm = false;
+
     public bool $showGraceReason = false;
 
     public ?int $editingLoanId = null;
@@ -50,6 +54,22 @@ class LoansIndex extends Component
     public string $filterEmployee = '';
 
     public string $filterStatus = 'OPEN';
+
+    public string $syncMonth = '';
+
+    /** @var list<array<string, mixed>> */
+    public array $syncPreview = [];
+
+    /** @var list<string> */
+    public array $selectedSyncKeys = [];
+
+    /** @var array<int, string> */
+    public array $syncLoanTypeCodes = [];
+
+    /** @var array<int, string> */
+    public array $syncInstalments = [];
+
+    public string $notice = '';
 
     public string $employmentId = '';
 
@@ -195,7 +215,7 @@ class LoansIndex extends Component
 
     public function openSchedule(int $loanId): void
     {
-        $this->authorize('loan.manage');
+        PageAccess::authorizeAny(['payroll.view', 'loan.manage']);
         Loan::query()->findOrFail($loanId);
         $this->scheduleLoanId = $loanId;
         $this->showGraceReason = false;
@@ -487,9 +507,137 @@ class LoansIndex extends Component
         $this->closeCombineForm();
     }
 
-    public function downloadExcel(): BinaryFileResponse
+    public function openSyncForm(): void
     {
         $this->authorize('loan.manage');
+        $this->formError = null;
+        $this->resetErrorBag();
+        $this->notice = '';
+        $this->syncMonth = now(config('app.timezone'))->format('Y-m');
+        $this->syncPreview = [];
+        $this->selectedSyncKeys = [];
+        $this->syncLoanTypeCodes = [];
+        $this->syncInstalments = [];
+        $this->showSyncForm = true;
+    }
+
+    public function closeSyncForm(): void
+    {
+        $this->showSyncForm = false;
+        $this->syncPreview = [];
+        $this->selectedSyncKeys = [];
+        $this->syncLoanTypeCodes = [];
+        $this->syncInstalments = [];
+        $this->formError = null;
+    }
+
+    public function loadCashierLoans(LoanCashierSyncService $sync): void
+    {
+        $this->authorize('loan.manage');
+        $this->formError = null;
+        $this->notice = '';
+
+        $this->validate([
+            'syncMonth' => ['required', 'regex:/^\d{4}-\d{2}$/'],
+        ]);
+
+        $companyId = CompanyContext::id();
+        if ($companyId === null) {
+            $this->formError = 'Select a company first.';
+
+            return;
+        }
+
+        try {
+            $this->syncPreview = $sync->fetch($this->syncMonth, $companyId);
+            $this->selectedSyncKeys = [];
+            $this->syncLoanTypeCodes = [];
+            $this->syncInstalments = [];
+            foreach ($this->syncPreview as $index => $row) {
+                if (($row['status'] ?? '') === 'new') {
+                    $this->selectedSyncKeys[] = (string) $row['key'];
+                }
+                $this->syncLoanTypeCodes[$index] = '';
+                $this->syncInstalments[$index] = '1';
+            }
+            if ($this->syncPreview === []) {
+                $this->notice = 'No cashier loans found for this month.';
+            } else {
+                $count = count($this->syncPreview);
+                $this->notice = $count === 1
+                    ? 'Loaded 1 cashier loan successfully.'
+                    : 'Loaded '.$count.' cashier loans successfully.';
+            }
+        } catch (DomainException $e) {
+            $this->formError = $e->getMessage();
+            $this->syncPreview = [];
+            $this->selectedSyncKeys = [];
+            $this->syncLoanTypeCodes = [];
+            $this->syncInstalments = [];
+        }
+    }
+
+    public function syncSelectedCashierLoans(LoanCashierSyncService $sync): void
+    {
+        $this->authorize('loan.manage');
+        $this->formError = null;
+        $this->notice = '';
+
+        $companyId = CompanyContext::id();
+        if ($companyId === null) {
+            $this->formError = 'Select a company first.';
+
+            return;
+        }
+
+        $selected = array_flip(array_map('strval', $this->selectedSyncKeys));
+        $rows = [];
+        foreach ($this->syncPreview as $index => $row) {
+            if (! isset($selected[(string) ($row['key'] ?? '')])) {
+                continue;
+            }
+            $rows[] = $this->syncRowWithInputs($row, $index);
+        }
+
+        if ($rows === []) {
+            $this->formError = 'Select at least one cashier loan to sync.';
+
+            return;
+        }
+
+        $this->applySyncResults($sync, $rows, $companyId);
+    }
+
+    public function syncAllCashierLoans(LoanCashierSyncService $sync): void
+    {
+        $this->authorize('loan.manage');
+        $this->formError = null;
+        $this->notice = '';
+
+        $companyId = CompanyContext::id();
+        if ($companyId === null) {
+            $this->formError = 'Select a company first.';
+
+            return;
+        }
+
+        if ($this->syncPreview === []) {
+            $this->formError = 'Load cashier loans first.';
+
+            return;
+        }
+
+        $rows = [];
+        foreach ($this->syncPreview as $index => $row) {
+            $rows[] = $this->syncRowWithInputs($row, $index);
+        }
+
+        $this->applySyncResults($sync, $rows, $companyId);
+    }
+
+    public function downloadExcel(): BinaryFileResponse
+    {
+        PageAccess::authorizeAny(['payroll.view', 'loan.manage']);
 
         $status = $this->filterStatus !== '' ? strtolower($this->filterStatus) : 'all';
 
@@ -545,7 +693,7 @@ class LoansIndex extends Component
 
     public function render(): View
     {
-        $this->authorize('loan.manage');
+        PageAccess::authorizeAny(['payroll.view', 'loan.manage']);
 
         $loans = $this->filteredLoans();
 
@@ -602,7 +750,7 @@ class LoansIndex extends Component
         $employments = collect();
         $employeeOptions = [];
         $loanTypes = collect();
-        if ($this->showForm || $this->showBreakForm || $this->showCombineForm) {
+        if ($this->showForm || $this->showBreakForm || $this->showCombineForm || $this->showSyncForm) {
             $loanTypes = LoanType::query()->select(['id', 'code', 'name'])->where('is_active', true)->orderBy('code')->get();
         }
         if ($this->showForm && $this->editingLoanId === null) {
@@ -633,11 +781,53 @@ class LoansIndex extends Component
             'due' => InstalmentStatus::DUE,
             'recovered' => InstalmentStatus::RECOVERED,
             'moved' => InstalmentStatus::MOVED,
+            'canManage' => auth()->user()?->can('loan.manage') ?? false,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Payroll',
             'title' => 'Loans',
             'moduleNav' => PayrollNav::items('loans'),
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function syncRowWithInputs(array $row, int $index): array
+    {
+        $row['loan_type_code'] = (string) ($this->syncLoanTypeCodes[$index] ?? '');
+        $row['instalments'] = (string) ($this->syncInstalments[$index] ?? '');
+
+        return $row;
+    }
+
+    /** @param  list<array<string, mixed>>  $rows */
+    private function applySyncResults(LoanCashierSyncService $sync, array $rows, int $companyId): void
+    {
+        $results = $sync->syncAll($rows, $companyId, auth()->user());
+        $this->notice = sprintf(
+            'Synced %d, skipped %d, failed %d.',
+            $results['success_count'],
+            $results['skipped_count'],
+            $results['failed_count'],
+        );
+
+        if ($results['failed_count'] > 0 && isset($results['failed'][0]['error'])) {
+            $this->formError = (string) $results['failed'][0]['error'];
+        }
+
+        try {
+            $this->syncPreview = $sync->fetch($this->syncMonth, $companyId);
+            $this->selectedSyncKeys = [];
+            $this->syncLoanTypeCodes = [];
+            $this->syncInstalments = [];
+            foreach ($this->syncPreview as $index => $row) {
+                $this->syncLoanTypeCodes[$index] = '';
+                $this->syncInstalments[$index] = '1';
+            }
+        } catch (DomainException) {
+            // keep previous preview if reload fails
+        }
     }
 
     private function toMonthInput(?string $date): string

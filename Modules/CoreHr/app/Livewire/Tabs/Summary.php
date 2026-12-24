@@ -10,6 +10,8 @@ use Modules\Attendance\Models\BiometricEnrolment;
 use Modules\Attendance\Services\TimeProfileService;
 use Modules\CoreHr\Enums\AddressType;
 use Modules\CoreHr\Enums\ContactType;
+use Modules\CoreHr\Livewire\Concerns\RejectsResignedMutations;
+use Modules\CoreHr\Livewire\Concerns\SubmitsEmploymentRequests;
 use Modules\CoreHr\Models\EmployeeBankAccount;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Models\Person;
@@ -17,16 +19,55 @@ use Modules\CoreHr\Readiness\ReadinessService;
 use Modules\CoreHr\Support\AssignmentLookup;
 use Modules\Organisation\Enums\OrgUnitType;
 use Modules\Organisation\Models\OrgUnit;
+use Modules\Organisation\Models\StaffWorkCategory;
 use Modules\Payroll\Models\EmployeeComponent;
 use Modules\Payroll\Services\CompensationService;
 
 class Summary extends Component
 {
+    use RejectsResignedMutations;
+    use SubmitsEmploymentRequests;
+
     public Employment $employment;
 
-    public function mount(Employment $employment): void
+    public bool $editable = true;
+
+    public string|int|null $staffWorkCategoryId = null;
+
+    public string $staffWorkMessage = '';
+
+    public function mount(Employment $employment, bool $editable = true): void
     {
         $this->employment = $employment;
+        $this->editable = $editable;
+        $this->flashOnParent = true;
+        $this->staffWorkCategoryId = $employment->staff_work_category_id;
+    }
+
+    public function saveStaffWorkCategory(): void
+    {
+        $this->authorize('employee.update');
+        $this->ensureNotResigned();
+
+        $this->validate([
+            'staffWorkCategoryId' => ['nullable', 'integer', 'exists:staff_work_categories,id'],
+        ]);
+
+        $categoryId = $this->staffWorkCategoryId === null || $this->staffWorkCategoryId === ''
+            ? null
+            : (int) $this->staffWorkCategoryId;
+
+        if ($categoryId === $this->employment->staff_work_category_id) {
+            $this->staffWorkMessage = 'Nothing was changed.';
+
+            return;
+        }
+
+        if ($this->submitRequest('UPDATE_STAFF_CATEGORY', [
+            'staff_work_category_id' => $categoryId,
+        ])) {
+            $this->staffWorkMessage = $this->message;
+        }
     }
 
     public function render(ReadinessService $readiness, TimeProfileService $profiles, CompensationService $compensation): View
@@ -138,6 +179,15 @@ class Summary extends Component
             'deductionFields' => $this->componentFields($components, 'DEDUCTION'),
             'canViewBank' => $canViewBank,
             'bank' => $bank,
+            'staffWorkCategories' => StaffWorkCategory::query()
+                ->where(function ($query) use ($employment) {
+                    $query->where('is_active', true);
+                    if ($employment->staff_work_category_id !== null) {
+                        $query->orWhere('id', $employment->staff_work_category_id);
+                    }
+                })
+                ->orderBy('name')
+                ->get(['id', 'code', 'name']),
             'issues' => $readiness->forEmployment($employment, $today),
             'others' => Employment::query()
                 ->with('company')

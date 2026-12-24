@@ -154,6 +154,40 @@ class HireWizard extends Component
     /** @var list<array{name: string, relationship: string, phone: string, address: string}> */
     public array $emergencyContacts = [];
 
+    /** @var list<array{name: string, relationship: string, date_of_birth: string}> */
+    public array $dependents = [];
+
+    /** @var list<array{type: string, institute: string, title: string, year: string}> */
+    public array $qualifications = [];
+
+    /** @var list<array{employer: string, job_title: string, from_date: string, to_date: string}> */
+    public array $experiences = [];
+
+    /** One open related draft at a time: dependent|qualification|experience|''. */
+    public string $relatedFormKind = '';
+
+    public string $relatedName = '';
+
+    public string $relatedRelationship = '';
+
+    public string $relatedDateOfBirth = '';
+
+    public string $relatedType = '';
+
+    public string $relatedInstitute = '';
+
+    public string $relatedTitle = '';
+
+    public string $relatedYear = '';
+
+    public string $relatedEmployer = '';
+
+    public string $relatedJobTitle = '';
+
+    public string $relatedFromDate = '';
+
+    public string $relatedToDate = '';
+
     // Step 3: employment
     public string $type = '';
 
@@ -255,6 +289,9 @@ class HireWizard extends Component
     public string $lunchAmount = '';
 
     public string $dinnerAmount = '';
+
+    /** Read-only total of ticked breakfast, lunch and dinner pay rates. */
+    public string $mealsAmount = '';
 
     // Step 5: review
     public string $domainError = '';
@@ -502,6 +539,7 @@ class HireWizard extends Component
         $this->breakfastAmount = $this->foodBreakfast
             ? $this->payRateDisplayAmount('BREAKFAST')
             : '';
+        $this->refreshMealsAmount();
     }
 
     public function updatedFoodLunch(): void
@@ -509,6 +547,7 @@ class HireWizard extends Component
         $this->lunchAmount = $this->foodLunch
             ? $this->payRateDisplayAmount('LUNCH')
             : '';
+        $this->refreshMealsAmount();
     }
 
     public function updatedFoodDinner(): void
@@ -516,6 +555,7 @@ class HireWizard extends Component
         $this->dinnerAmount = $this->foodDinner
             ? $this->payRateDisplayAmount('DINNER')
             : '';
+        $this->refreshMealsAmount();
     }
 
     public function updatedHireDate(): void
@@ -588,6 +628,7 @@ class HireWizard extends Component
 
     public function openAddEmergency(): void
     {
+        $this->closeRelatedForm();
         $this->resetErrorBag([
             'emergencyName',
             'emergencyRelationship',
@@ -691,6 +732,164 @@ class HireWizard extends Component
         ];
 
         $this->closeEmergencyForm();
+    }
+
+    public function openAddDependent(): void
+    {
+        $this->openRelatedForm('dependent');
+    }
+
+    public function openAddQualification(): void
+    {
+        $this->openRelatedForm('qualification');
+    }
+
+    public function openAddExperience(): void
+    {
+        $this->openRelatedForm('experience');
+    }
+
+    public function closeRelatedForm(): void
+    {
+        $this->relatedFormKind = '';
+        $this->relatedName = '';
+        $this->relatedRelationship = '';
+        $this->relatedDateOfBirth = '';
+        $this->relatedType = '';
+        $this->relatedInstitute = '';
+        $this->relatedTitle = '';
+        $this->relatedYear = '';
+        $this->relatedEmployer = '';
+        $this->relatedJobTitle = '';
+        $this->relatedFromDate = '';
+        $this->relatedToDate = '';
+        $this->resetErrorBag([
+            'relatedName',
+            'relatedRelationship',
+            'relatedDateOfBirth',
+            'relatedType',
+            'relatedInstitute',
+            'relatedTitle',
+            'relatedYear',
+            'relatedEmployer',
+            'relatedJobTitle',
+            'relatedFromDate',
+            'relatedToDate',
+        ]);
+    }
+
+    public function addRelatedRow(): void
+    {
+        match ($this->relatedFormKind) {
+            'dependent' => $this->commitDependent(),
+            'qualification' => $this->commitQualification(),
+            'experience' => $this->commitExperience(),
+            default => null,
+        };
+    }
+
+    public function removeDependent(int $index): void
+    {
+        unset($this->dependents[$index]);
+        $this->dependents = array_values($this->dependents);
+    }
+
+    public function removeQualification(int $index): void
+    {
+        unset($this->qualifications[$index]);
+        $this->qualifications = array_values($this->qualifications);
+    }
+
+    public function removeExperience(int $index): void
+    {
+        unset($this->experiences[$index]);
+        $this->experiences = array_values($this->experiences);
+    }
+
+    private function openRelatedForm(string $kind): void
+    {
+        $this->closeRelatedForm();
+        $this->closeEmergencyForm();
+        $this->relatedFormKind = $kind;
+    }
+
+    private function commitDependent(): void
+    {
+        $this->relatedName = trim($this->relatedName);
+        $this->relatedRelationship = trim($this->relatedRelationship);
+        $this->relatedDateOfBirth = trim($this->relatedDateOfBirth);
+
+        $validated = $this->validate([
+            'relatedName' => ['required', 'string', 'max:150'],
+            'relatedRelationship' => ['required', 'string', 'max:50', Rule::in(Relationship::activeNames())],
+            'relatedDateOfBirth' => $this->relatedDateOfBirth === '' ? ['nullable'] : ['date'],
+        ], [
+            'relatedName.required' => 'Enter the dependent name.',
+            'relatedRelationship.required' => 'Select the dependent relationship.',
+        ]);
+
+        $this->dependents[] = [
+            'name' => $validated['relatedName'],
+            'relationship' => $validated['relatedRelationship'],
+            'date_of_birth' => $this->relatedDateOfBirth,
+        ];
+        $this->closeRelatedForm();
+    }
+
+    private function commitQualification(): void
+    {
+        $this->relatedType = trim($this->relatedType);
+        $this->relatedInstitute = trim($this->relatedInstitute);
+        $this->relatedTitle = trim($this->relatedTitle);
+        $this->relatedYear = trim($this->relatedYear);
+
+        $validated = $this->validate([
+            'relatedType' => ['required', 'string', 'max:50'],
+            'relatedInstitute' => ['required', 'string', 'max:150'],
+            'relatedTitle' => ['required', 'string', 'max:150'],
+            'relatedYear' => $this->relatedYear === '' ? ['nullable'] : ['integer', 'min:1900', 'max:2100'],
+        ], [
+            'relatedType.required' => 'Enter the qualification type.',
+            'relatedInstitute.required' => 'Enter the institute.',
+            'relatedTitle.required' => 'Enter the title.',
+        ]);
+
+        $this->qualifications[] = [
+            'type' => $validated['relatedType'],
+            'institute' => $validated['relatedInstitute'],
+            'title' => $validated['relatedTitle'],
+            'year' => $this->relatedYear,
+        ];
+        $this->closeRelatedForm();
+    }
+
+    private function commitExperience(): void
+    {
+        $this->relatedEmployer = trim($this->relatedEmployer);
+        $this->relatedJobTitle = trim($this->relatedJobTitle);
+        $this->relatedFromDate = trim($this->relatedFromDate);
+        $this->relatedToDate = trim($this->relatedToDate);
+
+        $validated = $this->validate([
+            'relatedEmployer' => ['required', 'string', 'max:150'],
+            'relatedJobTitle' => ['required', 'string', 'max:150'],
+            'relatedFromDate' => ['required', 'date'],
+            'relatedToDate' => $this->relatedToDate === ''
+                ? ['nullable']
+                : ['date', 'after_or_equal:relatedFromDate'],
+        ], [
+            'relatedEmployer.required' => 'Enter the employer.',
+            'relatedJobTitle.required' => 'Enter the job title.',
+            'relatedFromDate.required' => 'Enter the from date.',
+        ]);
+
+        $this->experiences[] = [
+            'employer' => $validated['relatedEmployer'],
+            'job_title' => $validated['relatedJobTitle'],
+            'from_date' => $validated['relatedFromDate'],
+            'to_date' => $this->relatedToDate,
+        ];
+        $this->closeRelatedForm();
     }
 
     public function addEarningComponent(): void
@@ -890,6 +1089,32 @@ class HireWizard extends Component
                     ]);
                 }
 
+                foreach ($this->dependents as $row) {
+                    $person->dependents()->create([
+                        'name' => $row['name'],
+                        'relationship' => $row['relationship'],
+                        'date_of_birth' => ($row['date_of_birth'] ?? '') !== '' ? $row['date_of_birth'] : null,
+                    ]);
+                }
+
+                foreach ($this->qualifications as $row) {
+                    $person->qualifications()->create([
+                        'type' => $row['type'],
+                        'institute' => $row['institute'],
+                        'title' => $row['title'],
+                        'year' => ($row['year'] ?? '') !== '' ? (int) $row['year'] : null,
+                    ]);
+                }
+
+                foreach ($this->experiences as $row) {
+                    $person->experience()->create([
+                        'employer' => $row['employer'],
+                        'job_title' => $row['job_title'],
+                        'from_date' => $row['from_date'],
+                        'to_date' => ($row['to_date'] ?? '') !== '' ? $row['to_date'] : null,
+                    ]);
+                }
+
                 $company = Company::query()->findOrFail((int) $this->companyId);
                 $employmentData = $this->employmentData();
                 $assignment = $this->assignmentData();
@@ -944,50 +1169,29 @@ class HireWizard extends Component
 
         $this->validate([
             'companyId' => ['required', 'integer', Rule::in($permitted)],
-            'nic' => ['nullable', 'string', 'max:20'],
+            'nic' => ['required', 'string', 'max:20'],
             'passportNo' => ['nullable', 'string', 'max:20'],
         ], [
             'companyId.required' => 'Select a company in the header first.',
             'companyId.in' => 'Select a company in the header first.',
+            'nic.required' => 'Enter the NIC number.',
         ]);
 
         $nic = trim($this->nic);
-        $passport = trim($this->passportNo);
-
-        if ($nic === '' && $passport === '') {
-            $this->addError('nic', 'Enter a NIC or a passport number.');
-
-            return;
-        }
 
         $this->alreadyEmployedMessage = '';
         $this->alreadyEmployedId = null;
         $this->pastEmployments = [];
 
-        if ($nic !== '') {
-            try {
-                $normalised = Nic::normalise($nic);
-            } catch (InvalidNic $e) {
-                $this->addError('nic', $e->getMessage());
-
-                return;
-            }
-
-            $this->applyResolvedNic($normalised, advanceStep: true);
+        try {
+            $normalised = Nic::normalise($nic);
+        } catch (InvalidNic $e) {
+            $this->addError('nic', $e->getMessage());
 
             return;
         }
 
-        $person = Person::query()->where('passport_no', $passport)->first();
-
-        if ($person === null) {
-            $this->startNewPerson(null);
-            $this->step = 2;
-
-            return;
-        }
-
-        $this->applyExistingPerson($person, advanceStep: true);
+        $this->applyResolvedNic($normalised, advanceStep: true);
     }
 
     private function nicLooksComplete(string $raw): bool
@@ -2210,9 +2414,6 @@ class HireWizard extends Component
                 'GN division' => $dash($this->gnDivision),
                 'Distance (km)' => $dash($this->distanceKm),
             ],
-            'Emergency contact details' => [
-                'Emergency contacts' => $this->emergencyContactsSummary(),
-            ],
             'Employment details' => [
                 'Employee no.' => $this->employeeNoPreview(),
                 'Type' => $this->type !== '' ? ucfirst(strtolower($this->type)) : '—',
@@ -2224,7 +2425,7 @@ class HireWizard extends Component
                 'Attendance active' => $this->attendanceActive ? 'Yes' : 'No',
                 'Payroll active' => $this->payrollActive ? 'Yes' : 'No',
                 'Employee category' => $names['employee_category'],
-                'Office / shop category' => $names['staff_work_category'],
+                'Employment Regulations' => $names['staff_work_category'],
                 'Department' => $names['department'],
                 'Section' => $names['section'],
                 'Subsection' => $names['subsection'],
@@ -2252,6 +2453,9 @@ class HireWizard extends Component
                 'Dinner' => $this->foodDinner
                     ? ($this->dinnerAmount !== '' ? $this->dinnerAmount : 'Yes')
                     : 'No',
+                'Meals' => ($this->foodBreakfast || $this->foodLunch || $this->foodDinner)
+                    ? ($this->mealsAmount !== '' ? $this->mealsAmount : '—')
+                    : 'No',
                 'Paid in cash' => $this->isCash ? 'Yes' : 'No',
                 'Bank' => $this->isCash ? '—' : $names['bank'],
                 'Branch' => $this->isCash ? '—' : $names['branch'],
@@ -2263,7 +2467,44 @@ class HireWizard extends Component
                     ? trim($this->deviceGroup).' · ID '.$this->deviceUserId
                     : ($this->attendanceActive ? 'Not set' : 'Not enrolled (attendance inactive)'),
             ],
+            'Emergency contact details' => [
+                'Emergency contacts' => $this->emergencyContactsSummary(),
+            ],
+            'Dependents' => [
+                'Dependents' => $this->listSummary(
+                    $this->dependents,
+                    static fn (array $row): string => trim($row['name'].' · '.$row['relationship']
+                        .(($row['date_of_birth'] ?? '') !== '' ? ' · '.$row['date_of_birth'] : '')),
+                ),
+            ],
+            'Qualifications' => [
+                'Qualifications' => $this->listSummary(
+                    $this->qualifications,
+                    static fn (array $row): string => trim($row['type'].' · '.$row['title'].' · '.$row['institute']
+                        .(($row['year'] ?? '') !== '' ? ' · '.$row['year'] : '')),
+                ),
+            ],
+            'Experience' => [
+                'Experience' => $this->listSummary(
+                    $this->experiences,
+                    static fn (array $row): string => trim($row['employer'].' · '.$row['job_title'].' · '.$row['from_date']
+                        .'–'.(($row['to_date'] ?? '') !== '' ? $row['to_date'] : 'Present')),
+                ),
+            ],
         ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     * @param  callable(array<string, mixed>): string  $format
+     */
+    private function listSummary(array $rows, callable $format): string
+    {
+        if ($rows === []) {
+            return '—';
+        }
+
+        return implode("\n", array_map($format, $rows));
     }
 
     /** @return array{company: string, employee_category: string, staff_work_category: string, department: string, section: string, subsection: string, designation: string, bank: string, branch: string} */
@@ -2381,6 +2622,33 @@ class HireWizard extends Component
         if ($this->foodDinner) {
             $this->dinnerAmount = $amounts['DINNER'] ?? '';
         }
+        $this->refreshMealsAmount();
+    }
+
+    private function refreshMealsAmount(): void
+    {
+        if (! $this->foodBreakfast && ! $this->foodLunch && ! $this->foodDinner) {
+            $this->mealsAmount = '';
+
+            return;
+        }
+
+        $companyId = $this->companyId === null || $this->companyId === '' ? null : (int) $this->companyId;
+        if ($companyId === null) {
+            $this->mealsAmount = '';
+
+            return;
+        }
+
+        $on = trim($this->hireDate) !== '' ? $this->hireDate : now(config('app.timezone'))->toDateString();
+        $total = app(PayRateService::class)->mealsTotalForFlags(
+            $companyId,
+            $this->foodBreakfast,
+            $this->foodLunch,
+            $this->foodDinner,
+            $on,
+        );
+        $this->mealsAmount = $this->formatMoneyDisplay($total);
     }
 
     private function payRateDisplayAmount(string $componentCode): string

@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Bank branches</h1>
-            <p class="text-sm text-slate-500">Branches for each bank.</p>
         </div>
         @can('settings.manage')
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
@@ -15,7 +14,7 @@
         <select wire:model.live="bankFilter" class="rounded border border-slate-300 px-3 py-2 text-sm">
             <option value="">All banks</option>
             @foreach ($banks as $bank)
-                <option value="{{ $bank->id }}">{{ $bank->code }} — {{ $bank->name }}</option>
+                <option value="{{ $bank->id }}">{{ $bank->name }}</option>
             @endforeach
         </select>
         <input type="search" wire:model.live.debounce.300ms="search" placeholder="Search branches" class="w-full max-w-sm rounded border border-slate-300 px-3 py-2 text-sm">
@@ -26,7 +25,6 @@
             <thead class="erp-thead text-xs uppercase">
                 <tr>
                     <th class="px-3 py-2">Bank</th>
-                    <th class="px-3 py-2">Code</th>
                     <th class="px-3 py-2">Name</th>
                     <th class="px-3 py-2">Status</th>
                     <th class="px-3 py-2"></th>
@@ -35,8 +33,7 @@
             <tbody>
                 @forelse ($branches as $branch)
                     <tr class="border-t">
-                        <td class="px-3 py-2">{{ $branch->bank?->code }} — {{ $branch->bank?->name }}</td>
-                        <td class="px-3 py-2 font-mono text-xs font-medium">{{ $branch->code }}</td>
+                        <td class="px-3 py-2">{{ $branch->bank?->name }}</td>
                         <td class="px-3 py-2">{{ $branch->name }}</td>
                         <td class="px-3 py-2">{{ $branch->is_active ? 'Active' : 'Inactive' }}</td>
                         <td class="whitespace-nowrap px-3 py-2 text-right">
@@ -53,7 +50,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">No branches found.</td></tr>
+                    <tr><td colspan="4" class="px-3 py-6 text-center text-slate-500">No branches found.</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -69,15 +66,10 @@
                         <select wire:model="bank_id" class="w-full rounded border px-3 py-2 text-sm">
                             <option value="">Select bank</option>
                             @foreach ($banks as $bank)
-                                <option value="{{ $bank->id }}">{{ $bank->code }} — {{ $bank->name }}</option>
+                                <option value="{{ $bank->id }}">{{ $bank->name }}</option>
                             @endforeach
                         </select>
                         @error('bank_id') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-slate-600">Code</label>
-                        <input type="text" wire:model="code" maxlength="3" class="w-full rounded border px-3 py-2 font-mono text-sm">
-                        @error('code') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">Name</label>

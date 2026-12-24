@@ -32,5 +32,10 @@ final readonly class PayInput
         public array $advances,
         public array $loanInstalments,
         public array $overrides = [],
+        public string $packageAmount = '0.00',
+        public string $fixedPackageAmount = '0.00',
+        public string $absentDays = '0.00',
+        public string $holidayDaysWorked = '0.00',
+        public bool $hasEpfNumber = false,
     ) {}
 }

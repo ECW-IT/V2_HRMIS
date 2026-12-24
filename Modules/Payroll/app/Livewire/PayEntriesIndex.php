@@ -8,6 +8,7 @@ use Illuminate\View\View;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\AccessControl\Support\PageAccess;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Models\Employment;
 use Modules\Payroll\Enums\PayEntryStatus;
@@ -183,7 +184,7 @@ class PayEntriesIndex extends Component
 
     public function downloadTemplate(): BinaryFileResponse
     {
-        $this->authorize('pay-entry.manage');
+        PageAccess::authorizeAny(['payroll.view', 'pay-entry.manage']);
 
         if (CompanyContext::id() === null) {
             abort(403, 'Select a company in the header first.');
@@ -299,19 +300,31 @@ class PayEntriesIndex extends Component
 
     public function render(): View
     {
-        $this->authorize('pay-entry.manage');
+        PageAccess::authorizeAny(['payroll.view', 'pay-entry.manage']);
 
         $rows = PayEntry::query()->with(['employment.person', 'payComponent'])->orderByDesc('id');
         if ($this->payPeriodId !== '') {
             $rows->where('pay_period_id', (int) $this->payPeriodId);
         }
 
+        $employments = Employment::query()->with('person')->orderBy('employee_no')->get();
+        $components = PayComponent::query()->where('is_active', true)->orderBy('code')->get();
+
         return view('payroll::livewire.pay-entries-index', [
             'entries' => $rows->get(),
-            'employments' => Employment::query()->with('person')->orderBy('employee_no')->get(),
+            'employments' => $employments,
+            'employeeOptions' => $employments->map(fn (Employment $employment) => [
+                'id' => (string) $employment->id,
+                'label' => $employment->employee_no.' — '.($employment->person?->displayCallingName() ?? ''),
+            ])->all(),
             'periods' => PayPeriod::query()->orderByDesc('start_date')->get(),
-            'components' => PayComponent::query()->where('is_active', true)->orderBy('code')->get(),
+            'components' => $components,
+            'componentOptions' => $components->map(fn (PayComponent $component) => [
+                'id' => $component->code,
+                'label' => $component->code.' — '.$component->name,
+            ])->all(),
             'active' => PayEntryStatus::ACTIVE,
+            'canManage' => auth()->user()?->can('pay-entry.manage') ?? false,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Payroll',
             'title' => 'Pay entries',

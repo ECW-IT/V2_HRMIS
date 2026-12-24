@@ -15,6 +15,8 @@ return [
         'sheet' => 1,
         'epf_liable' => false,
         'taxable' => true,
+        'in_salary_package' => true,
+        'is_fixed_allowance' => true,
         'display_order' => 100,
     ],
     [
@@ -25,6 +27,8 @@ return [
         'sheet' => 1,
         'epf_liable' => false,
         'taxable' => true,
+        'in_salary_package' => true,
+        'is_fixed_allowance' => true,
         'display_order' => 110,
     ],
     [
@@ -35,6 +39,7 @@ return [
         'sheet' => 1,
         'epf_liable' => false,
         'taxable' => true,
+        'is_fixed_allowance' => true,
         'display_order' => 120,
     ],
     [
@@ -45,6 +50,7 @@ return [
         'sheet' => 1,
         'epf_liable' => false,
         'taxable' => true,
+        'is_fixed_allowance' => true,
         'display_order' => 130,
     ],
     [
@@ -55,6 +61,7 @@ return [
         'sheet' => 1,
         'epf_liable' => false,
         'taxable' => true,
+        'is_fixed_allowance' => true,
         'display_order' => 140,
     ],
     [
@@ -65,6 +72,7 @@ return [
         'sheet' => 1,
         'epf_liable' => false,
         'taxable' => true,
+        'is_fixed_allowance' => true,
         'display_order' => 150,
     ],
     [
@@ -75,6 +83,7 @@ return [
         'sheet' => 1,
         'epf_liable' => false,
         'taxable' => true,
+        'is_fixed_allowance' => true,
         'display_order' => 160,
     ],
     [
@@ -85,6 +94,7 @@ return [
         'sheet' => 1,
         'epf_liable' => false,
         'taxable' => true,
+        'is_fixed_allowance' => true,
         'display_order' => 170,
     ],
     [
@@ -95,6 +105,7 @@ return [
         'sheet' => 1,
         'epf_liable' => false,
         'taxable' => true,
+        'is_fixed_allowance' => true,
         'display_order' => 180,
     ],
     [
@@ -105,6 +116,7 @@ return [
         'sheet' => 1,
         'epf_liable' => false,
         'taxable' => true,
+        'is_fixed_allowance' => true,
         'display_order' => 185,
     ],
     [
@@ -178,6 +190,46 @@ return [
         'epf_liable' => false,
         'taxable' => false,
         'display_order' => 600,
+    ],
+    [
+        'code' => 'MEAL_BLD',
+        'name' => 'Breakfast, lunch and dinner',
+        'kind' => ComponentKind::DEDUCTION,
+        'method' => CalcMethod::PROPORTIONAL,
+        'sheet' => 1,
+        'epf_liable' => false,
+        'taxable' => false,
+        'display_order' => 601,
+    ],
+    [
+        'code' => 'MEAL_LB',
+        'name' => 'Lunch and breakfast',
+        'kind' => ComponentKind::DEDUCTION,
+        'method' => CalcMethod::PROPORTIONAL,
+        'sheet' => 1,
+        'epf_liable' => false,
+        'taxable' => false,
+        'display_order' => 602,
+    ],
+    [
+        'code' => 'MEAL_L',
+        'name' => 'Lunch only',
+        'kind' => ComponentKind::DEDUCTION,
+        'method' => CalcMethod::PROPORTIONAL,
+        'sheet' => 1,
+        'epf_liable' => false,
+        'taxable' => false,
+        'display_order' => 603,
+    ],
+    [
+        'code' => 'MEAL_FINE',
+        'name' => 'Meal fine',
+        'kind' => ComponentKind::DEDUCTION,
+        'method' => CalcMethod::QUANTITY_RATE,
+        'sheet' => 1,
+        'epf_liable' => false,
+        'taxable' => false,
+        'display_order' => 604,
     ],
     [
         'code' => 'HOSTEL',

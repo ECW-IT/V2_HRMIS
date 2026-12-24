@@ -8,6 +8,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Attendance\Enums\AttendanceMode;
 use Modules\Attendance\Models\Timecard;
+use Modules\Attendance\Services\LateApprovalService;
 use Modules\Attendance\Services\LateWaiverService;
 use Modules\Attendance\Services\OtApprovalService;
 use Modules\Attendance\Services\SummaryService;
@@ -15,9 +16,12 @@ use Modules\Attendance\Summaries\SummaryCalculator;
 use Modules\Calendar\Services\ExpectedDaysService;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Enums\ExitReason;
+use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\EmploymentService;
 use Modules\Leave\Database\Seeders\LeaveSeeder;
 use Modules\Leave\Enums\LeavePortion;
+use Modules\Leave\Models\LeavePolicy;
+use Modules\Leave\Models\LeaveType;
 use Modules\Organisation\Models\EmployeeCategory;
 use Tests\Support\HrFixtures;
 use Tests\Support\PeriodSummaryHelpers;
@@ -70,8 +74,19 @@ class SummaryCalculatorTest extends TestCase
         foreach (range(1, 9) as $d) {
             $this->work($e, [sprintf('2026-12-%02d', $d) => ['08:36', '17:00']]);
         }
+        $this->approveLate($e);
         $f = $this->fig($e);
-        $this->assertSame([279, 39], [$f->lateMinutesTotal, $f->lateMinutesChargeable]);
+        $this->assertSame([270, 30], [$f->lateMinutesTotal, $f->lateMinutesChargeable]);
+    }
+
+    public function test_unapproved_late_minutes_are_not_counted(): void
+    {
+        $e = $this->profiled('2026-01-01', profile: ['late_deduction' => true]);
+        foreach (range(1, 9) as $d) {
+            $this->work($e, [sprintf('2026-12-%02d', $d) => ['08:36', '17:00']]);
+        }
+        $f = $this->fig($e);
+        $this->assertSame([0, 0], [$f->lateMinutesTotal, $f->lateMinutesChargeable]);
     }
 
     public function test_waived_late_minutes_are_left_out(): void
@@ -80,12 +95,13 @@ class SummaryCalculatorTest extends TestCase
         foreach (range(1, 9) as $d) {
             $this->work($e, [sprintf('2026-12-%02d', $d) => ['08:36', '17:00']]);
         }
+        $this->approveLate($e);
         $t = Timecard::where('employment_id', $e->id)->whereDate('work_date', '2026-12-01')->sole();
         Carbon::setTestNow('2026-12-20 09:00:00');
         app(LateWaiverService::class)->waive($t, $this->hr($e), 'Company bus broke down');
         Carbon::setTestNow('2027-01-05 09:00:00');
         $f = $this->fig($e);
-        $this->assertSame([248, 8], [$f->lateMinutesTotal, $f->lateMinutesChargeable]);
+        $this->assertSame([240, 0], [$f->lateMinutesTotal, $f->lateMinutesChargeable]);
     }
 
     public function test_late_minutes_within_the_grace_are_not_chargeable(): void
@@ -94,8 +110,9 @@ class SummaryCalculatorTest extends TestCase
         foreach (range(1, 5) as $d) {
             $this->work($e, [sprintf('2026-12-%02d', $d) => ['08:36', '17:00']]);
         }
+        $this->approveLate($e);
         $f = $this->fig($e);
-        $this->assertSame([155, 0], [$f->lateMinutesTotal, $f->lateMinutesChargeable]);
+        $this->assertSame([150, 0], [$f->lateMinutesTotal, $f->lateMinutesChargeable]);
     }
 
     public function test_grace_comes_from_the_company_setting(): void
@@ -105,8 +122,9 @@ class SummaryCalculatorTest extends TestCase
         foreach (range(1, 9) as $d) {
             $this->work($e, [sprintf('2026-12-%02d', $d) => ['08:36', '17:00']]);
         }
+        $this->approveLate($e);
         $f = $this->fig($e->fresh());
-        $this->assertSame([279, 179], [$f->lateMinutesTotal, $f->lateMinutesChargeable]);
+        $this->assertSame([270, 170], [$f->lateMinutesTotal, $f->lateMinutesChargeable]);
     }
 
     public function test_only_approved_ot_is_counted(): void
@@ -157,6 +175,54 @@ class SummaryCalculatorTest extends TestCase
         $this->leave($e, 'PL', ['2026-12-02'], LeavePortion::EVENING);
         $f = $this->fig($e);
         $this->assertSame([1.5, 1.5, 2.0], [$f->workedDays, $f->paidLeaveDays, $f->creditedDays]);
+    }
+
+    public function test_medical_maternity_and_company_leave_count_as_present(): void
+    {
+        $e = $this->profiled('2026-01-01');
+        $this->fullDays($e, '2026-12-01', 22);
+        $this->leave($e, 'MED', ['2026-12-23']);
+        $this->leave($e, 'MAT', ['2026-12-24']);
+        $this->leave($e, 'COMP', ['2026-12-26']);
+        $f = $this->fig($e);
+        $this->assertSame([3.0, 0.0, 25.0, 0.0], [$f->paidLeaveDays, $f->unpaidLeaveDays, $f->creditedDays, $f->nopayDays]);
+    }
+
+    public function test_day_off_counts_as_absent(): void
+    {
+        $e = $this->profiled('2026-01-01');
+        $this->fullDays($e, '2026-12-01', 22);
+        $this->leave($e, 'DO', ['2026-12-23', '2026-12-24']);
+        $f = $this->fig($e);
+        $this->assertSame([0.0, 2.0, 22.0, 3.0], [$f->paidLeaveDays, $f->unpaidLeaveDays, $f->creditedDays, $f->nopayDays]);
+    }
+
+    public function test_annual_leave_past_the_leave_count_is_absent(): void
+    {
+        $e = $this->profiled('2026-01-01');
+        $annual = LeaveType::query()->where('code', 'AL')->firstOrFail();
+        LeavePolicy::query()->create([
+            'leave_type_id' => $annual->id,
+            'company_id' => null,
+            'employee_category_id' => null,
+            'employment_type' => null,
+            'days_per_period' => 2,
+            'effective_from' => '2026-01-01',
+            'effective_to' => null,
+        ]);
+        $this->fullDays($e, '2026-12-01', 22);
+        $this->leave($e, 'AL', ['2026-12-23', '2026-12-24', '2026-12-26']);
+        $f = $this->fig($e);
+        $this->assertSame([2.0, 1.0, 24.0, 1.0], [$f->paidLeaveDays, $f->unpaidLeaveDays, $f->creditedDays, $f->nopayDays]);
+    }
+
+    public function test_casual_leave_without_a_leave_count_is_absent(): void
+    {
+        $e = $this->profiled('2026-01-01');
+        $this->fullDays($e, '2026-12-01', 22);
+        $this->leave($e, 'CL', ['2026-12-23']);
+        $f = $this->fig($e);
+        $this->assertSame([0.0, 1.0, 22.0], [$f->paidLeaveDays, $f->unpaidLeaveDays, $f->creditedDays]);
     }
 
     public function test_no_punch_employee_is_credited_expected_days_less_unpaid_leave(): void
@@ -235,5 +301,18 @@ class SummaryCalculatorTest extends TestCase
         $this->fullDays($e, '2026-12-01', 2);
         $f = $this->fig($e);
         $this->assertSame(2.0, $f->workedDays);
+    }
+
+    private function approveLate(Employment $e): void
+    {
+        Carbon::setTestNow('2026-12-20 09:00:00');
+        $approval = app(LateApprovalService::class);
+        $hr = $this->hr($e);
+        foreach (Timecard::query()->where('employment_id', $e->id)->get() as $card) {
+            if (((int) $card->late_in_minutes + (int) $card->early_out_minutes) > 0) {
+                $approval->approve($card, $hr);
+            }
+        }
+        Carbon::setTestNow('2027-01-05 09:00:00');
     }
 }

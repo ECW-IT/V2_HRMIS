@@ -12,7 +12,7 @@ final class BankListReport
 {
     public function __construct(private readonly ReportAccess $access) {}
 
-    public function build(PayRun $run): array
+    public function build(PayRun $run, string $callingName = '', ?int $departmentId = null, string $employeeNo = '', string|int|null $employmentId = null): array
     {
         $user = Auth::user();
         $this->access->assertCanView($run, $user);
@@ -26,7 +26,7 @@ final class BankListReport
         $cash = [];
         $zero = [];
 
-        foreach ($this->access->okEmployees($run) as $employee) {
+        foreach ($this->access->okEmployees($run, null, $callingName, $departmentId, $employeeNo, $employmentId) as $employee) {
             $net = $this->access->money((string) $employee->net_pay);
             if (bccomp($net, '0.00', 2) === 0) {
                 $zero[] = $this->row($employee, $ym, $net);

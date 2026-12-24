@@ -19,6 +19,8 @@ final class AttendanceNav
         foreach ([
             NavPermissionCatalog::allows('nav.attendance.board')
                 ? self::child('Daily board', 'attendance.board', 'board', $active) : null,
+            NavPermissionCatalog::allows('nav.attendance.incomplete')
+                ? self::child('Incomplete attendance', 'attendance.incomplete', 'incomplete', $active) : null,
             // NavPermissionCatalog::allows('nav.attendance.exceptions')
             //     ? self::child('Exceptions', 'attendance.exceptions', 'exceptions', $active) : null,
             // NavPermissionCatalog::allows('nav.attendance.ot')

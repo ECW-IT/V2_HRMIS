@@ -34,6 +34,8 @@ class LoanFactory extends Factory
             'approval_request_id' => null,
             'paid_on' => null,
             'payment_reference' => null,
+            'cashier_code' => null,
+            'cashier_cash_movement_id' => null,
             'created_by' => User::factory(),
         ];
     }

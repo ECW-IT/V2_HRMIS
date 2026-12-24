@@ -50,7 +50,7 @@ class EmployeeActionsTest extends TestCase
             ->assertHasNoErrors()->assertSee('Sent for approval');
 
         $this->assertSame($d1, $e->assignmentOn('2026-09-01')->designation_id);
-        $req = ApprovalRequest::sole();
+        $req = ApprovalRequest::canonical()->sole();
         $this->assertSame(['designation_id' => $d2->id], $req->payload['changes']);
     }
 
@@ -66,9 +66,9 @@ class EmployeeActionsTest extends TestCase
             ->assertHasNoErrors()->assertSee('Sent for approval');
 
         $this->assertSame($d1, $e->assignmentOn('2026-09-01')->designation_id);
-        $this->assertSame(1, ApprovalRequest::count());
+        $this->assertSame(1, ApprovalRequest::canonical()->count());
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), $this->approver($e->company));
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), $this->approver($e->company));
         $this->assertSame($d2->id, $e->assignmentOn('2026-09-01')->designation_id);
     }
 
@@ -93,7 +93,7 @@ class EmployeeActionsTest extends TestCase
             ->set('effectiveFrom', '2026-09-01')->set('reason', 'Nothing')->call('save')
             ->assertSee('Nothing was changed');
 
-        $this->assertSame(0, ApprovalRequest::count());
+        $this->assertSame(0, ApprovalRequest::canonical()->count());
     }
 
     public function test_change_before_the_hire_date_is_a_validation_error(): void
@@ -118,7 +118,7 @@ class EmployeeActionsTest extends TestCase
 
         $this->assertSame(EmploymentType::PROBATION, $e->fresh()->type);
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), $this->approver($e->company));
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), $this->approver($e->company));
         $this->assertSame(EmploymentType::PERMANENT, $e->fresh()->type);
     }
 
@@ -134,7 +134,7 @@ class EmployeeActionsTest extends TestCase
             ->assertSee('Sent for approval');
         $this->assertSame(EmploymentStatus::ACTIVE, $e->fresh()->status);
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), $this->approver($e->company));
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), $this->approver($e->company));
         $this->assertSame(EmploymentStatus::SUSPENDED, $e->fresh()->status);
 
         Livewire::test(Reinstate::class, ['employment' => $e->fresh()])
@@ -172,7 +172,7 @@ class EmployeeActionsTest extends TestCase
 
         $this->assertSame(EmploymentStatus::ACTIVE, $e->fresh()->status);
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), $this->approver($e->company));
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), $this->approver($e->company));
         $e = $e->fresh();
         $this->assertSame(EmploymentStatus::EXITED, $e->status);
         $this->assertSame(ExitReason::RESIGNATION, $e->exit_reason);
@@ -247,7 +247,7 @@ class EmployeeActionsTest extends TestCase
         $this->assertSame(EmploymentStatus::ACTIVE, $e->fresh()->status);
         $this->assertSame(0, Employment::query()->where('company_id', $b->id)->count());
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), $this->approver($a, $b));
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), $this->approver($a, $b));
 
         $new = Employment::query()->where('company_id', $b->id)->sole();
         $this->assertSame('2026-12-01', $new->hire_date->toDateString());
@@ -283,7 +283,7 @@ class EmployeeActionsTest extends TestCase
 
         $this->assertNull(app(EnrolmentService::class)->resolve('NIT', 116, '2026-11-02 08:00:00'));
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
 
         $this->assertSame($e->id, app(EnrolmentService::class)->resolve('NIT', 116, '2026-11-02 08:00:00'));
     }
@@ -320,7 +320,7 @@ class EmployeeActionsTest extends TestCase
         $this->loginAs('hr-manager', $company);
 
         Livewire::test(EmployeeProfile::class, ['employment' => $probation])
-            ->assertSee('Download personal sheet')
+            ->assertSee('Personal Sheet')
             ->assertDontSeeHtml("wire:click=\"openAction('change-assignment')\"")
             ->assertDontSeeHtml("wire:click=\"openAction('confirm')\"")
             ->assertDontSeeHtml("wire:click=\"openAction('suspend')\"")
@@ -328,7 +328,7 @@ class EmployeeActionsTest extends TestCase
             ->assertDontSeeHtml("wire:click=\"openAction('exit')\"");
 
         Livewire::test(EmployeeProfile::class, ['employment' => $permanent])
-            ->assertSee('Download personal sheet')
+            ->assertSee('Personal Sheet')
             ->assertDontSeeHtml("wire:click=\"openAction('change-assignment')\"")
             ->assertDontSeeHtml("wire:click=\"openAction('exit')\"");
     }

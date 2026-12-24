@@ -7,6 +7,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Component;
+use Modules\AccessControl\Support\PageAccess;
 use Modules\Attendance\Enums\OtMode;
 use Modules\Attendance\Models\EmploymentTimeProfile;
 use Modules\Attendance\Models\Shift;
@@ -198,7 +199,7 @@ class PeriodShiftsIndex extends Component
 
     public function render(): View
     {
-        $this->authorize('employee.update');
+        PageAccess::authorizeAny(['employee.view', 'employee.update']);
 
         CompanyContext::ensureSoleSelected();
         $companyId = CompanyContext::id();
@@ -229,6 +230,7 @@ class PeriodShiftsIndex extends Component
 
                 return EmploymentTimeProfile::query()->where('employment_id', $e->id)->effectiveOn($start)->first()?->shift;
             },
+            'canManage' => auth()->user()?->can('employee.update') ?? false,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Attendance',
             'title' => 'Pay month shifts',

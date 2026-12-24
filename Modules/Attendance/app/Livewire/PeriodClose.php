@@ -137,6 +137,7 @@ class PeriodClose extends Component
             'C07' => route('attendance.ot'),
             'C08' => route('leave.requests.index'),
             'C09' => route('attendance.unresolved.index'),
+            'C10' => route('attendance.late'),
             'W01' => route('attendance.exceptions'),
         ];
     }

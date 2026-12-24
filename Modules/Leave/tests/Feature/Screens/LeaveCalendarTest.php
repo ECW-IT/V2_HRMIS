@@ -8,7 +8,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Modules\Leave\Database\Seeders\LeaveSeeder;
 use Modules\Leave\Enums\LeavePortion;
+use Modules\Leave\Enums\LeaveStatus;
 use Modules\Leave\Livewire\LeaveCalendar;
+use Modules\Leave\Models\LeaveRequest;
 use Modules\Leave\Models\LeaveType;
 use Modules\Leave\Services\LeaveService;
 use Tests\Support\HrFixtures;
@@ -41,7 +43,16 @@ class LeaveCalendarTest extends TestCase
         $type = LeaveType::query()->where('code', 'ML')->firstOrFail();
         $leave = app(LeaveService::class);
         $leave->request($employment, $type->id, '2026-12-02', LeavePortion::FULL, $user, ['pre_approved' => true]);
-        $leave->request($employment, $type->id, '2026-12-03', LeavePortion::FULL, $user);
+        LeaveRequest::query()->create([
+            'company_id' => $employment->company_id,
+            'employment_id' => $employment->id,
+            'leave_type_id' => $type->id,
+            'date' => '2026-12-03',
+            'portion' => LeavePortion::FULL,
+            'days' => 1.0,
+            'status' => LeaveStatus::PENDING,
+            'requested_by' => $user->id,
+        ]);
         $leave->request($employment, $type->id, '2026-12-04', LeavePortion::MORNING, $user, ['pre_approved' => true]);
 
         Livewire::test(LeaveCalendar::class)

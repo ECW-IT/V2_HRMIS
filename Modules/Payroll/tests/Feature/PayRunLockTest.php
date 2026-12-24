@@ -180,7 +180,7 @@ class PayRunLockTest extends TestCase
         $this->assertSame(1, $locked->events()->where('event', 'LOCKED')->count());
 
         $advance = $advance->fresh();
-        $this->assertSame(AdvanceStatus::RECOVERED, $advance->status);
+        $this->assertSame(AdvanceStatus::PAID, $advance->status);
         $this->assertSame($run->id, (int) $advance->recovered_pay_run_id);
 
         $instalment = $instalment->fresh();
@@ -281,42 +281,23 @@ class PayRunLockTest extends TestCase
         $this->assertSame(LoanStatus::SETTLED, $loan->fresh()->status);
     }
 
-    public function test_unrecovered_advance_from_an_earlier_period_is_taken_by_this_run(): void
+    public function test_approved_advance_passes_the_payroll_and_is_marked_paid_on_lock(): void
     {
         $e = $this->paid('2026-01-01', $this->company);
         $this->hourly($e);
 
-        // Approved in December but only paid after the December run was locked.
         $advance = $this->advance($e, '10000.00', pay: false);
 
         $december = $this->closedPeriod($this->company);
         $this->summary($e, $december);
         $decemberRun = $this->locked($december);
 
-        $this->assertSame(AdvanceStatus::APPROVED, $advance->fresh()->status);
-        $this->assertNull($advance->fresh()->recovered_pay_run_id);
-        $this->assertSame('55200.00', (string) $this->row($decemberRun, $e)->net_pay);
-
-        app(AdvanceService::class)->markPaid($advance->fresh(), '2026-12-20', null, $this->officer);
-
-        $january = $this->closedPeriod($this->company, '2027-01');
-        $this->summary($e, $january);
-
-        $runs = app(PayRunService::class);
-        $run = $runs->calculate($runs->open($january, $this->officer), $this->officer);
-
-        $line = $this->row($run, $e)->lines()->where('code', 'ADVANCE')->firstOrFail();
+        $line = $this->row($decemberRun, $e)->lines()->where('code', 'ADVANCE')->firstOrFail();
         $this->assertSame('10000.00', (string) $line->amount);
-        $this->assertSame('salary_advance', $line->source_type);
         $this->assertSame($advance->id, (int) $line->source_id);
-        $this->assertSame('45200.00', (string) $this->row($run, $e)->net_pay);
-
-        $runs->approve($run->fresh(), $this->approver);
-        $runs->lock($run->fresh(), $this->officer);
-
-        $advance = $advance->fresh();
-        $this->assertSame(AdvanceStatus::RECOVERED, $advance->status);
-        $this->assertSame($run->id, (int) $advance->recovered_pay_run_id);
+        $this->assertSame('45200.00', (string) $this->row($decemberRun, $e)->net_pay);
+        $this->assertSame(AdvanceStatus::PAID, $advance->fresh()->status);
+        $this->assertSame($decemberRun->id, (int) $advance->fresh()->recovered_pay_run_id);
     }
 
     public function test_lock_is_all_or_nothing(): void

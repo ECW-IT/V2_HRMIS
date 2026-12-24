@@ -100,7 +100,7 @@
                         <tbody class="divide-y">
                             @foreach($detailGroup['rows'] as $row)
                                 <tr>
-                                    <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row->work_date->toDateString() }}</td>
+                                    <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row->work_date->format('l, Y-m-d') }}</td>
                                     <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ (int) $row->late_in_minutes }}</td>
                                     <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ (int) $row->early_out_minutes }}</td>
                                     <td class="px-3 py-1.5 text-xs">

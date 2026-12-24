@@ -61,6 +61,7 @@
                                         <span class="inline-block w-4"></span>
                                     @endif
                                     
+                                    <span class="font-medium text-slate-800">{{ $unit->code }}</span>
                                     <span class="text-slate-600">{{ $unit->name }}</span>
                                 </div>
                             </td>
@@ -97,6 +98,7 @@
                                             <x-action-icon-button variant="add" label="Add sub section" wire:click="openAddChild({{ $unit->id }})" />
                                         @endif
                                         <x-action-icon-button variant="edit" wire:click="openEdit({{ $unit->id }})" />
+                                        <x-action-icon-button variant="move" wire:click="openMove({{ $unit->id }})" />
                                         @if ($unit->is_active)
                                             <x-action-icon-button variant="deactivate" wire:click="deactivate({{ $unit->id }})" />
                                         @endif

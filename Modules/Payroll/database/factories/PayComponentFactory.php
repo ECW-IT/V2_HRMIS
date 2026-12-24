@@ -24,6 +24,8 @@ class PayComponentFactory extends Factory
             'sheet' => 1,
             'epf_liable' => false,
             'taxable' => true,
+            'in_salary_package' => false,
+            'is_fixed_allowance' => false,
             'fund' => null,
             'night_base_hours' => null,
             'is_system' => false,

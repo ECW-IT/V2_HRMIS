@@ -2,6 +2,7 @@
 
 namespace Modules\Organisation\Livewire;
 
+use App\Support\UniqueCode;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -66,6 +67,15 @@ class LocationsIndex extends Component
     {
         $this->authorize('org.manage');
 
+        if ($this->editingId === null && trim($this->code) === '') {
+            $this->code = UniqueCode::fromName(
+                $this->name,
+                fn (string $code): bool => Location::query()->where('code', $code)->exists(),
+                10,
+                'LOC',
+            );
+        }
+
         $validated = $this->validate([
             'code' => ['required', 'string', 'max:10', Rule::unique('locations', 'code')->ignore($this->editingId)],
             'name' => ['required', 'string', 'max:100'],
@@ -83,7 +93,11 @@ class LocationsIndex extends Component
         if ($this->editingId === null) {
             Location::query()->create($payload);
         } else {
-            Location::query()->findOrFail($this->editingId)->update($payload);
+            Location::query()->findOrFail($this->editingId)->update([
+                'name' => $payload['name'],
+                'address' => $payload['address'],
+                'is_active' => $payload['is_active'],
+            ]);
         }
 
         $this->closeForm();

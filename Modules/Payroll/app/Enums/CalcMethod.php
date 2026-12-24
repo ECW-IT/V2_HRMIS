@@ -7,6 +7,8 @@ enum CalcMethod: string
     case EARNED_BASIC = 'EARNED_BASIC';
     case OT = 'OT';
     case EXTRA_DAY = 'EXTRA_DAY';
+    case ABSENCE = 'ABSENCE';
+    case HOLIDAY_WORK = 'HOLIDAY_WORK';
     case ATTENDANCE_TIER = 'ATTENDANCE_TIER';
     case LATE = 'LATE';
     case EPF_EMPLOYEE = 'EPF_EMPLOYEE';

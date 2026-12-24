@@ -601,6 +601,133 @@ final class LoanService
         });
     }
 
+    /**
+     * Cashier sync: create an ACTIVE loan (cash already paid) with a repayment schedule.
+     *
+     * @param  array{
+     *   loan_type_code: string,
+     *   amount: string|float|int,
+     *   instalments: int,
+     *   first_month: string,
+     *   paid_on: string,
+     *   cashier_code?: ?string,
+     *   cashier_cash_movement_id?: ?int,
+     *   reason?: ?string,
+     *   payment_reference?: ?string
+     * }  $data
+     */
+    public function loadFromCashier(Employment $e, array $data, User $by): Loan
+    {
+        $this->authorizeManage($by, (int) $e->company_id);
+
+        $amount = $this->money($data['amount'] ?? null);
+        if (bccomp($amount, '0.00', 2) <= 0) {
+            throw new InvalidLoan('Loan amount must be greater than zero.');
+        }
+
+        $instalments = (int) ($data['instalments'] ?? 0);
+        if ($instalments < 1 || $instalments > 60) {
+            throw new InvalidLoan('Instalments must be between 1 and 60.');
+        }
+
+        $typeCode = trim((string) ($data['loan_type_code'] ?? ''));
+        if ($typeCode === '') {
+            throw new InvalidLoan('Select a loan type before syncing.');
+        }
+
+        $type = LoanType::query()->where('code', $typeCode)->where('is_active', true)->first();
+        if ($type === null) {
+            throw new InvalidLoan('Unknown loan type.');
+        }
+
+        $firstMonth = $this->dateString($data['first_month'] ?? '');
+        $parsedFirst = CarbonImmutable::parse($firstMonth);
+        if ($parsedFirst->day !== 1) {
+            throw new InvalidLoan('First month must be the first day of a month.');
+        }
+        $this->assertPeriodNotLockedForMonth($firstMonth);
+
+        $paidOn = $this->dateString($data['paid_on'] ?? '');
+        if ($paidOn === '') {
+            throw new InvalidLoan('A payment date is required.');
+        }
+
+        $code = isset($data['cashier_code']) ? trim((string) $data['cashier_code']) : '';
+        $code = $code !== '' ? $code : null;
+        $cashMovementId = isset($data['cashier_cash_movement_id']) ? (int) $data['cashier_cash_movement_id'] : 0;
+
+        if ($code !== null) {
+            $existing = Loan::query()
+                ->where('employment_id', $e->id)
+                ->where('cashier_code', $code)
+                ->where('status', '!=', LoanStatus::CANCELLED)
+                ->first();
+            if ($existing !== null) {
+                throw new InvalidLoan('A loan with this cashier code already exists for the employee.');
+            }
+        } elseif ($cashMovementId > 0) {
+            $existing = Loan::query()
+                ->where('employment_id', $e->id)
+                ->where('cashier_cash_movement_id', $cashMovementId)
+                ->where('status', '!=', LoanStatus::CANCELLED)
+                ->first();
+            if ($existing !== null) {
+                throw new InvalidLoan('A loan with this cashier movement already exists for the employee.');
+            }
+        }
+
+        $reference = isset($data['payment_reference']) ? trim((string) $data['payment_reference']) : '';
+        if ($reference === '' && $code !== null) {
+            $reference = $code;
+        }
+        if (strlen($reference) > 50) {
+            $reference = substr($reference, 0, 50);
+        }
+
+        $reason = isset($data['reason']) ? trim((string) $data['reason']) : '';
+        if ($reason === '') {
+            $reason = 'Synced from cashier';
+        }
+        if (strlen($reason) > 255) {
+            $reason = substr($reason, 0, 255);
+        }
+
+        $year = $parsedFirst->year;
+
+        return DB::transaction(function () use ($e, $type, $amount, $instalments, $firstMonth, $paidOn, $code, $cashMovementId, $reference, $reason, $by, $year) {
+            $loan = Loan::query()->create([
+                'company_id' => $e->company_id,
+                'employment_id' => $e->id,
+                'loan_type_id' => $type->id,
+                'loan_no' => $this->nextLoanNo((int) $e->company_id, $year),
+                'amount' => $amount,
+                'instalments' => $instalments,
+                'first_month' => $firstMonth,
+                'reason' => $reason,
+                'status' => LoanStatus::ACTIVE,
+                'approval_request_id' => null,
+                'paid_on' => $paidOn,
+                'payment_reference' => $reference !== '' ? $reference : null,
+                'cashier_code' => $code,
+                'cashier_cash_movement_id' => $cashMovementId > 0 ? $cashMovementId : null,
+                'created_by' => $by->id,
+            ]);
+
+            foreach ($this->schedule($amount, $instalments, $firstMonth) as $row) {
+                $loan->instalmentRows()->create([
+                    'sequence' => $row['sequence'],
+                    'due_month' => $row['due_month'],
+                    'amount' => $row['amount'],
+                    'status' => InstalmentStatus::DUE,
+                    'pay_run_id' => null,
+                    'note' => null,
+                ]);
+            }
+
+            return $loan->fresh(['instalmentRows']);
+        });
+    }
+
     public function nextLoanNo(int $companyId, int $year): string
     {
         $prefix = 'LN-'.$year.'-';

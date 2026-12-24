@@ -8,6 +8,7 @@
     'ariaLabel' => 'Select',
     'searchPlaceholder' => 'Search',
     'placement' => 'bottom',
+    'matchPrefix' => false,
 ])
 
 @php
@@ -31,7 +32,8 @@
         options: {{ \Illuminate\Support\Js::from($normalized) }},
         model: {{ \Illuminate\Support\Js::from($model) }},
         emptyLabel: {{ \Illuminate\Support\Js::from($emptyLabel) }},
-        disabled: {{ $disabled ? 'true' : 'false' }}
+        disabled: {{ $disabled ? 'true' : 'false' }},
+        matchPrefix: {{ $matchPrefix ? 'true' : 'false' }}
     })"
     class="relative"
     x-on:click.outside="close()"

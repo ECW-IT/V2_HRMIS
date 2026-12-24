@@ -28,12 +28,14 @@
         <p class="rounded bg-red-100 px-4 py-2 text-sm text-red-700">{{ $error }}</p>
     @endif
 
-    <div class="flex flex-wrap items-end gap-2">
-        <button type="button" wire:click="approveSelected" class="rounded bg-blue-600 px-3 py-1 text-xs text-white">Approve all ticked</button>
-        <button type="button" wire:click="openPartSelected" class="rounded bg-blue-600 px-3 py-1 text-xs text-white">Approve part ticked</button>
-        <button type="button" wire:click="openRefuseSelected" class="rounded bg-blue-600 px-3 py-1 text-xs text-white">Refuse ticked</button>
-        <button type="button" wire:click="resetSelected" class="rounded bg-blue-600 px-3 py-1 text-xs text-white">Reset ticked</button>
-    </div>
+    @if ($canManage)
+        <div class="flex flex-wrap items-end gap-2">
+            <button type="button" wire:click="approveSelected" class="rounded bg-blue-600 px-3 py-1 text-xs text-white">Approve all ticked</button>
+            <button type="button" wire:click="openPartSelected" class="rounded bg-blue-600 px-3 py-1 text-xs text-white">Approve part ticked</button>
+            <button type="button" wire:click="openRefuseSelected" class="rounded bg-blue-600 px-3 py-1 text-xs text-white">Refuse ticked</button>
+            <button type="button" wire:click="resetSelected" class="rounded bg-blue-600 px-3 py-1 text-xs text-white">Reset ticked</button>
+        </div>
+    @endif
 
     <div class="overflow-x-auto rounded bg-white shadow">
         <table class="w-full table-compact text-sm">
@@ -56,16 +58,18 @@
                         <td class="px-3 py-1.5"><input type="checkbox" wire:model="selected" value="{{ $row->id }}" /></td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row->employment?->employee_no }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row->employment?->person?->displayCallingName() }}</td>
-                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row->work_date->toDateString() }}</td>
+                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row->work_date->format('l, Y-m-d') }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ (int) $row->ot_morning_minutes + (int) $row->ot_evening_minutes }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row->ot_approved_minutes === null ? '' : $row->ot_approved_minutes }}</td>
                         <td class="px-3 py-1.5 text-right whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1.5">
-                                <x-action-icon-button variant="approve" wire:click="approveAll({{ $row->id }})" />
-                                <x-action-icon-button variant="approve-part" wire:click="openPart({{ $row->id }})" />
-                                <x-action-icon-button variant="refuse" wire:click="refuse({{ $row->id }})" />
-                                <x-action-icon-button variant="reset" wire:click="resetDecision({{ $row->id }})" />
-                            </div>
+                            @if ($canManage)
+                                <div class="inline-flex items-center gap-1.5">
+                                    <x-action-icon-button variant="approve" wire:click="approveAll({{ $row->id }})" />
+                                    <x-action-icon-button variant="approve-part" wire:click="openPart({{ $row->id }})" />
+                                    <x-action-icon-button variant="refuse" wire:click="refuse({{ $row->id }})" />
+                                    <x-action-icon-button variant="reset" wire:click="resetDecision({{ $row->id }})" />
+                                </div>
+                            @endif
                         </td>
                     </tr>
                 @empty
@@ -81,7 +85,6 @@
         <div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
             <div class="popup w-full max-w-md rounded border bg-white p-4 shadow-lg">
                 <h2 class="text-sm font-semibold text-gray-800">Approve part</h2>
-                <p class="mt-1 text-xs text-gray-500">Minutes in steps of 30. A reason is required when approving less than the computed OT.</p>
                 <label class="mt-3 block text-xs text-gray-600">Minutes
                     <input type="number" step="30" wire:model="partMinutes" class="mt-1 w-32 rounded border px-3 py-2 text-sm" />
                 </label>
@@ -100,7 +103,7 @@
         <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
             <div class="popup w-full max-w-md rounded border bg-white p-4 shadow-lg">
                 <h2 class="text-sm font-semibold text-gray-800">Approve part</h2>
-                <p class="mt-1 text-xs text-gray-500">Minutes in steps of 30. A reason is required when approving less than the computed OT.</p>
+                <p class="mt-2 text-xs text-gray-600">Minutes in steps of 30. A reason is required when approving less than the computed OT.</p>
                 <label class="mt-3 block text-xs text-gray-600">Minutes
                     <input type="number" step="30" wire:model="partMinutes" class="mt-1 w-32 rounded border px-3 py-2 text-sm" />
                 </label>
@@ -119,7 +122,6 @@
         <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
             <div class="popup w-full max-w-md rounded border bg-white p-4 shadow-lg">
                 <h2 class="text-sm font-semibold text-gray-800">Refuse ticked</h2>
-                <p class="mt-1 text-xs text-gray-500">A reason is required to refuse OT.</p>
                 <label class="mt-3 block text-xs text-gray-600">Reason
                     <input type="text" wire:model="partReason" class="mt-1 w-full rounded border px-3 py-2 text-sm" />
                 </label>

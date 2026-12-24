@@ -10,7 +10,7 @@
         <tbody>
             @forelse ($punches as $punch)
                 <tr class="border-t">
-                    <td class="px-3 py-2">{{ $punch->punched_at->format('Y-m-d') }}</td>
+                    <td class="px-3 py-2">{{ $punch->punched_at->timezone(config('app.timezone'))->format('l, Y-m-d') }}</td>
                     <td class="px-3 py-2">{{ $punch->punched_at->format('H:i:s') }}</td>
                     <td class="px-3 py-2">{{ $punch->device?->name }}</td>
                 </tr>

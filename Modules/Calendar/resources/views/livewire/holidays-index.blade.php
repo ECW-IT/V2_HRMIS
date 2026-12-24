@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Holidays</h1>
-            <p class="text-sm text-slate-500">Company holidays used by timecards and overtime.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <label class="flex items-center gap-2 text-sm text-slate-600">
@@ -78,7 +77,6 @@
         @can('calendar.manage')
             <div class="mt-6 rounded border bg-white p-4">
                 <h2 class="text-base font-semibold text-slate-800">Import from Excel</h2>
-                <p class="mt-1 text-sm text-slate-500">Columns: date, name, kind. Preview must be error-free before saving.</p>
                 <div class="mt-3 flex flex-wrap items-end gap-3">
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">File</label>

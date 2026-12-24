@@ -6,15 +6,22 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Modules\Attendance\Contracts\DayPayRulesProvider;
 use Modules\Attendance\Enums\DecisionLogKind;
 use Modules\Attendance\Exceptions\InvalidOtDecision;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Models\TimecardDecisionLog;
+use Modules\Attendance\Timecards\DayCalculator;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Services\PayPeriodService;
 
 final class OtApprovalService
 {
+    public function __construct(
+        private readonly DayPayRulesProvider $dayPayRules,
+        private readonly DayCalculator $calculator,
+    ) {}
+
     /** Computed OT of a timecard in minutes: ot_morning_minutes + ot_evening_minutes. */
     public function computed(Timecard $t): int
     {
@@ -34,7 +41,7 @@ final class OtApprovalService
             throw new InvalidOtDecision('Approved minutes must be between 0 and computed OT.');
         }
 
-        $block = (int) config('attendance.ot_block_minutes', 30);
+        $block = $this->otBlockFor($t);
         if ($block > 0 && $approved % $block !== 0) {
             throw new InvalidOtDecision('Approved minutes must be a multiple of the OT block.');
         }
@@ -244,5 +251,22 @@ final class OtApprovalService
         }
 
         return $by->companies()->where('companies.id', $companyId)->exists();
+    }
+
+    private function otBlockFor(Timecard $t): int
+    {
+        $employment = $t->relationLoaded('employment')
+            ? $t->employment
+            : $t->employment()->first();
+
+        if ($employment === null) {
+            return $this->calculator->otBlockMinutesFor(null);
+        }
+
+        $workDate = Carbon::parse($t->work_date)->toDateString();
+
+        return $this->calculator->otBlockMinutesFor(
+            $this->dayPayRules->forEmployment($employment, $workDate),
+        );
     }
 }

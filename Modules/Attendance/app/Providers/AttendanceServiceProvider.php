@@ -6,6 +6,7 @@ use Livewire\Livewire;
 use Modules\Attendance\Approvals\AttendanceAdjustmentHandler;
 use Modules\Attendance\Console\ComputeTimecards;
 use Modules\Attendance\Console\ResolvePendingPunches;
+use Modules\Attendance\Contracts\DayPayRulesProvider;
 use Modules\Attendance\Contracts\LeaveDayProvider;
 use Modules\Attendance\Enums\AdjustmentStatus;
 use Modules\Attendance\Http\Middleware\AuthenticateDevice;
@@ -16,6 +17,7 @@ use Modules\Attendance\Livewire\DevicesIndex;
 use Modules\Attendance\Livewire\EmployeePunches;
 use Modules\Attendance\Livewire\EmployeeTimecards;
 use Modules\Attendance\Livewire\Exceptions;
+use Modules\Attendance\Livewire\IncompleteAttendance;
 use Modules\Attendance\Livewire\LateReview;
 use Modules\Attendance\Livewire\OtApproval;
 use Modules\Attendance\Livewire\PeriodShiftsIndex;
@@ -27,6 +29,7 @@ use Modules\Attendance\Livewire\TimeProfilesBulk;
 use Modules\Attendance\Livewire\UnresolvedPunches;
 use Modules\Attendance\Models\AttendanceAdjustment;
 use Modules\Attendance\Services\AdjustmentService;
+use Modules\Attendance\Support\NullDayPayRulesProvider;
 use Modules\Attendance\Support\NullLeaveDayProvider;
 use Modules\Workflow\Enums\ApprovalStatus;
 use Modules\Workflow\Models\ApprovalRequest;
@@ -54,6 +57,7 @@ class AttendanceServiceProvider extends ModuleServiceProvider
         parent::register();
 
         $this->app->bind(LeaveDayProvider::class, NullLeaveDayProvider::class);
+        $this->app->bind(DayPayRulesProvider::class, NullDayPayRulesProvider::class);
     }
 
     public function boot(): void
@@ -89,6 +93,7 @@ class AttendanceServiceProvider extends ModuleServiceProvider
         Livewire::component('attendance.period-shifts-index', PeriodShiftsIndex::class);
         Livewire::component('attendance.tabs.time-profile', TimeProfile::class);
         Livewire::component('attendance.daily-board', DailyBoard::class);
+        Livewire::component('attendance.incomplete-attendance', IncompleteAttendance::class);
         Livewire::component('attendance.attendance-reports-index', AttendanceReportsIndex::class);
         Livewire::component('attendance.employee-timecards', EmployeeTimecards::class);
         Livewire::component('attendance.exceptions', Exceptions::class);

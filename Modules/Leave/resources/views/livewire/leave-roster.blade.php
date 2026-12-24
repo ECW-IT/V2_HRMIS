@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Leave roster</h1>
-            <p class="text-sm text-slate-500">Approved leave by section for the month. Holidays are shaded. Download Excel or PDF.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <x-action-icon-button variant="excel" label="Download Excel" wire:click="downloadExcel" />

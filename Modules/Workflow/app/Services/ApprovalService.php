@@ -7,10 +7,15 @@ use App\Support\Audit\AuditLogger;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\Attendance\Models\AttendanceAdjustment;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Employment;
+use Modules\Leave\Models\LeaveRequest;
 use Modules\Organisation\Models\Company;
 use Modules\Organisation\Models\OrgUnit;
+use Modules\Payroll\Models\Loan;
+use Modules\Payroll\Models\PayRunOverride;
+use Modules\Payroll\Models\SalaryAdvance;
 use Modules\Workflow\Contracts\AppliesApproval;
 use Modules\Workflow\Enums\ApprovalActionType;
 use Modules\Workflow\Enums\ApprovalStatus;
@@ -21,6 +26,7 @@ use Modules\Workflow\Exceptions\RequestAlreadyDecided;
 use Modules\Workflow\Models\ApprovalDefinition;
 use Modules\Workflow\Models\ApprovalDefinitionStep;
 use Modules\Workflow\Models\ApprovalRequest;
+use Modules\Workflow\Support\ApprovalReviewPresenter;
 
 final class ApprovalService
 {
@@ -50,11 +56,12 @@ final class ApprovalService
 
         return DB::transaction(function () use ($definition, $companyId, $subjectType, $subjectId, $action, $payload, $by, $employmentId) {
             $steps = $definition->steps()->orderBy('sequence')->get();
+            $resolvedEmploymentId = $this->resolveEmploymentId($employmentId, $subjectType, $subjectId, $payload);
 
             $request = ApprovalRequest::query()->create([
                 'approval_definition_id' => $definition->id,
                 'company_id' => $companyId,
-                'employment_id' => $employmentId,
+                'employment_id' => $resolvedEmploymentId,
                 'subject_type' => $subjectType,
                 'subject_id' => $subjectId,
                 'action' => $action,
@@ -66,11 +73,15 @@ final class ApprovalService
                 'decided_at' => null,
             ]);
 
+            $request->update(['group_id' => $request->id]);
+            $this->writeFieldRows($request->fresh(['definition']));
+
             if ($steps->isEmpty()) {
-                $this->applyHandler($request);
-                $request->update([
+                $this->applyHandler($request->fresh(['definition']));
+                $this->updateGroup($request, [
                     'status' => ApprovalStatus::APPROVED,
                     'decided_at' => now(),
+                    'approved_by' => $by->id,
                 ]);
 
                 return $request->fresh();
@@ -82,6 +93,8 @@ final class ApprovalService
 
     public function approve(ApprovalRequest $request, User $by, ?string $remarks = null): ApprovalRequest
     {
+        $request = $request->canonicalRequest();
+
         if ($request->status !== ApprovalStatus::PENDING) {
             throw new RequestAlreadyDecided('This request has already been decided.');
         }
@@ -91,7 +104,7 @@ final class ApprovalService
         }
 
         return DB::transaction(function () use ($request, $by, $remarks) {
-            $request = ApprovalRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
+            $request = $this->lockCanonical($request);
 
             if ($request->status !== ApprovalStatus::PENDING) {
                 throw new RequestAlreadyDecided('This request has already been decided.');
@@ -112,15 +125,16 @@ final class ApprovalService
             $maxStep = $request->definition->steps()->max('sequence') ?? 0;
 
             if ($request->current_step < $maxStep) {
-                $request->update(['current_step' => $request->current_step + 1]);
+                $this->updateGroup($request, ['current_step' => $request->current_step + 1]);
 
                 return $this->advancePastUnresolvableManagerSteps($request->fresh());
             }
 
             $this->applyHandler($request);
-            $request->update([
+            $this->updateGroup($request, [
                 'status' => ApprovalStatus::APPROVED,
                 'decided_at' => now(),
+                'approved_by' => $by->id,
             ]);
 
             return $request->fresh();
@@ -129,6 +143,8 @@ final class ApprovalService
 
     public function reject(ApprovalRequest $request, User $by, string $remarks): ApprovalRequest
     {
+        $request = $request->canonicalRequest();
+
         if ($request->status !== ApprovalStatus::PENDING) {
             throw new RequestAlreadyDecided('This request has already been decided.');
         }
@@ -142,7 +158,7 @@ final class ApprovalService
         }
 
         return DB::transaction(function () use ($request, $by, $remarks) {
-            $request = ApprovalRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
+            $request = $this->lockCanonical($request);
 
             if ($request->status !== ApprovalStatus::PENDING) {
                 throw new RequestAlreadyDecided('This request has already been decided.');
@@ -160,9 +176,10 @@ final class ApprovalService
                 'acted_at' => now(),
             ]);
 
-            $request->update([
+            $this->updateGroup($request, [
                 'status' => ApprovalStatus::REJECTED,
                 'decided_at' => now(),
+                'approved_by' => $by->id,
             ]);
 
             return $request->fresh();
@@ -171,20 +188,50 @@ final class ApprovalService
 
     public function cancel(ApprovalRequest $request, User $by): ApprovalRequest
     {
+        $request = $request->canonicalRequest();
+
         return DB::transaction(function () use ($request, $by) {
-            $request = ApprovalRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
+            $request = $this->lockCanonical($request);
 
             if ($request->status !== ApprovalStatus::PENDING || (int) $request->requested_by !== (int) $by->id) {
                 throw new NotAllowedToAct('Only the requester can cancel a pending request.');
             }
 
-            $request->update([
+            $this->updateGroup($request, [
                 'status' => ApprovalStatus::CANCELLED,
                 'decided_at' => now(),
             ]);
 
             return $request->fresh();
         });
+    }
+
+    public function rebuildFieldRows(ApprovalRequest $request): void
+    {
+        $canonical = $request->canonicalRequest()->fresh(['definition']);
+
+        ApprovalRequest::query()
+            ->where('group_id', $canonical->groupId())
+            ->where('id', '!=', $canonical->id)
+            ->delete();
+
+        $this->writeFieldRows($canonical);
+    }
+
+    public function syncGroupFromCanonical(ApprovalRequest $request): void
+    {
+        $canonical = $request->canonicalRequest()->fresh();
+
+        $this->updateGroup($canonical, [
+            'payload' => $canonical->payload,
+            'employment_id' => $canonical->employment_id,
+            'company_id' => $canonical->company_id,
+            'status' => $canonical->status,
+            'current_step' => $canonical->current_step,
+            'decided_at' => $canonical->decided_at,
+            'approved_by' => $canonical->approved_by,
+            'reason' => $canonical->reason,
+        ]);
     }
 
     public function canAct(ApprovalRequest $request, User $user): bool
@@ -206,17 +253,59 @@ final class ApprovalService
         $companyIds = $this->permittedCompanyIds($user);
 
         return ApprovalRequest::query()
-            ->with(['definition', 'requester', 'company'])
+            ->with(['definition', 'requester', 'company', 'employment.person'])
             ->where('status', ApprovalStatus::PENDING)
             ->whereIn('company_id', $companyIds)
             ->orderByDesc('requested_at')
+            ->orderBy('id')
             ->get()
             ->filter(fn (ApprovalRequest $request) => $this->canAct($request, $user))
             ->values();
     }
 
+    public function backfillFieldRows(): int
+    {
+        $updated = 0;
+
+        ApprovalRequest::query()
+            ->orderBy('id')
+            ->each(function (ApprovalRequest $request) use (&$updated): void {
+                if ($request->group_id === null) {
+                    $request->update(['group_id' => $request->id]);
+                    $request = $request->fresh();
+                }
+
+                if (! $request->isCanonical()) {
+                    return;
+                }
+
+                $hasSiblings = ApprovalRequest::query()
+                    ->where('group_id', $request->groupId())
+                    ->where('id', '!=', $request->id)
+                    ->exists();
+
+                if ($request->field !== null && $request->field !== '' && $hasSiblings) {
+                    return;
+                }
+
+                if ($request->field !== null && $request->field !== '' && ! $hasSiblings) {
+                    $lines = $this->changeLines($request);
+                    if (count($lines) <= 1) {
+                        return;
+                    }
+                }
+
+                $this->rebuildFieldRows($request);
+                $updated++;
+            });
+
+        return $updated;
+    }
+
     private function advancePastUnresolvableManagerSteps(ApprovalRequest $request): ApprovalRequest
     {
+        $request = $request->canonicalRequest();
+
         while ($request->status === ApprovalStatus::PENDING) {
             $step = $request->definition->steps()
                 ->where('sequence', $request->current_step)
@@ -241,14 +330,14 @@ final class ApprovalService
             $maxStep = $request->definition->steps()->max('sequence') ?? 0;
 
             if ($request->current_step < $maxStep) {
-                $request->update(['current_step' => $request->current_step + 1]);
+                $this->updateGroup($request, ['current_step' => $request->current_step + 1]);
                 $request = $request->fresh();
 
                 continue;
             }
 
             $this->applyHandler($request);
-            $request->update([
+            $this->updateGroup($request, [
                 'status' => ApprovalStatus::APPROVED,
                 'decided_at' => now(),
             ]);
@@ -368,5 +457,134 @@ final class ApprovalService
             ->pluck('companies.id')
             ->map(fn ($id) => (int) $id)
             ->all();
+    }
+
+    private function lockCanonical(ApprovalRequest $request): ApprovalRequest
+    {
+        $canonical = $request->canonicalRequest();
+
+        ApprovalRequest::query()
+            ->where('group_id', $canonical->groupId())
+            ->lockForUpdate()
+            ->get();
+
+        return ApprovalRequest::query()->whereKey($canonical->id)->firstOrFail();
+    }
+
+    /** @param  array<string, mixed>  $attributes */
+    private function updateGroup(ApprovalRequest $canonical, array $attributes): void
+    {
+        $canonical->update($attributes);
+
+        $siblingAttributes = $attributes;
+        if (array_key_exists('payload', $siblingAttributes) && is_array($siblingAttributes['payload'])) {
+            $siblingAttributes['payload'] = json_encode($siblingAttributes['payload']);
+        }
+        if (array_key_exists('status', $siblingAttributes) && $siblingAttributes['status'] instanceof ApprovalStatus) {
+            $siblingAttributes['status'] = $siblingAttributes['status']->value;
+        }
+
+        ApprovalRequest::query()
+            ->where('group_id', $canonical->groupId())
+            ->where('id', '!=', $canonical->id)
+            ->update($siblingAttributes);
+    }
+
+    private function writeFieldRows(ApprovalRequest $canonical): void
+    {
+        $canonical->loadMissing('definition');
+        $lines = $this->changeLines($canonical);
+        $reason = $this->reasonFromPayload($canonical->payload ?? []);
+
+        $first = $lines[0];
+        $canonical->update([
+            'field' => $first['field'],
+            'old_value' => $first['old'],
+            'new_value' => $first['new'],
+            'reason' => $reason,
+        ]);
+
+        foreach (array_slice($lines, 1) as $line) {
+            $sibling = $canonical->replicate();
+            $sibling->group_id = $canonical->groupId();
+            $sibling->field = $line['field'];
+            $sibling->old_value = $line['old'];
+            $sibling->new_value = $line['new'];
+            $sibling->reason = $reason;
+            $sibling->save();
+        }
+    }
+
+    /**
+     * @return list<array{field: string, old: string, new: string}>
+     */
+    private function changeLines(ApprovalRequest $request): array
+    {
+        $summary = ApprovalReviewPresenter::listSummary($request, true, false);
+        $lines = [];
+
+        foreach ($summary['changes'] as $change) {
+            $lines[] = [
+                'field' => mb_substr((string) $change['field'], 0, 150),
+                'old' => (string) $change['old'],
+                'new' => (string) $change['new'],
+            ];
+        }
+
+        if ($lines !== []) {
+            return $lines;
+        }
+
+        $field = (string) ($request->definition?->name ?: 'Change');
+
+        return [[
+            'field' => mb_substr($field, 0, 150),
+            'old' => '—',
+            'new' => '—',
+        ]];
+    }
+
+    /** @param  array<string, mixed>  $payload */
+    private function reasonFromPayload(array $payload): ?string
+    {
+        foreach (['reason', 'remarks', 'change_reason', 'note'] as $key) {
+            $value = $payload[$key] ?? null;
+            if (is_string($value) && trim($value) !== '') {
+                return mb_substr(trim($value), 0, 255);
+            }
+        }
+
+        return null;
+    }
+
+    /** @param  array<string, mixed>  $payload */
+    private function resolveEmploymentId(?int $employmentId, string $subjectType, ?int $subjectId, array $payload): ?int
+    {
+        if ($employmentId !== null) {
+            return $employmentId;
+        }
+
+        if ($subjectType === Employment::class && $subjectId !== null) {
+            return $subjectId;
+        }
+
+        if (isset($payload['employment_id']) && is_numeric($payload['employment_id'])) {
+            return (int) $payload['employment_id'];
+        }
+
+        if ($subjectId === null) {
+            return null;
+        }
+
+        $fromSubject = match ($subjectType) {
+            LeaveRequest::class => LeaveRequest::query()->whereKey($subjectId)->value('employment_id'),
+            AttendanceAdjustment::class => AttendanceAdjustment::query()->whereKey($subjectId)->value('employment_id'),
+            SalaryAdvance::class => SalaryAdvance::query()->whereKey($subjectId)->value('employment_id'),
+            Loan::class => Loan::query()->whereKey($subjectId)->value('employment_id'),
+            PayRunOverride::class => PayRunOverride::query()->whereKey($subjectId)->value('employment_id'),
+            default => null,
+        };
+
+        return $fromSubject !== null ? (int) $fromSubject : null;
     }
 }

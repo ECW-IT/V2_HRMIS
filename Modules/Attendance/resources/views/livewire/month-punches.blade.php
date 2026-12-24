@@ -1,7 +1,6 @@
 <div class="w-full px-4 py-4">
     <div class="mb-4">
         <h1 class="text-lg font-semibold text-slate-800">Attendance Edit</h1>
-        <p class="text-sm text-slate-500">Enter in and out times for one employee, a department month, or a full employee list for one day. You can set the same in and out once and apply them to the whole list. Holiday dates are highlighted.</p>
     </div>
 
     <div class="mb-4 flex flex-wrap items-end gap-3">
@@ -86,7 +85,7 @@
             <label class="text-xs text-slate-500">Same out
                 <input type="time" step="1" wire:model="bulkOut" class="mt-1 block rounded border px-2 py-1 text-sm">
             </label>
-            <button type="button" wire:click="applySameTimes" wire:loading.attr="disabled" class="rounded border px-3 py-1.5 text-sm">Apply and save</button>
+            <button type="button" wire:click="applySameTimes" wire:loading.attr="disabled" class="rounded border px-3 py-1.5 text-sm">Apply</button>
         </div>
     @endif
 
@@ -150,7 +149,7 @@
                         <tbody>
                             @foreach ($row['days'] as $dayIndex => $day)
                                 <tr class="border-t {{ $day['holiday'] !== '' ? 'bg-amber-50' : '' }}" wire:key="day-{{ $row['employment_id'] }}-{{ $day['date'] }}">
-                                    <td class="px-3 py-2">{{ $day['date'] }}</td>
+                                    <td class="px-3 py-2">{{ \Carbon\CarbonImmutable::createFromFormat('Y-m-d', $day['date'], config('app.timezone'))->format('l, Y-m-d') }}</td>
                                     <td class="px-3 py-2">
                                         <input type="time" step="1" wire:model="rows.{{ $index }}.days.{{ $dayIndex }}.in" class="rounded border px-2 py-1 text-sm" @disabled($locked || ! $canAdjust)>
                                     </td>

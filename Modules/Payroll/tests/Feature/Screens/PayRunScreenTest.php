@@ -19,7 +19,6 @@ use Modules\Payroll\Enums\OverrideStatus;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Livewire\CategoryPayRulesIndex;
 use Modules\Payroll\Livewire\PayRunShow;
-use Modules\Payroll\Livewire\PayRunsIndex;
 use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Models\PayRun;
 use Modules\Payroll\Models\PayRunEmployee;
@@ -55,13 +54,58 @@ class PayRunScreenTest extends TestCase
         $this->get(route('payroll.pay-runs.show', $run))->assertForbidden();
     }
 
-    public function test_a_payroll_officer_opens_one_draft_run_for_a_period(): void
+    public function test_pay_runs_landing_opens_the_latest_month_without_the_period_list(): void
     {
         $company = $this->company();
         $this->loginAs('payroll-officer', $company);
         CompanyContext::set($company->id);
 
-        $period = PayPeriod::factory()->create([
+        $this->runForMonth($company, 2026, 9);
+        $this->runForMonth($company, 2026, 11);
+
+        $this->get(route('payroll.pay-runs'))
+            ->assertOk()
+            ->assertDontSee('New pay run')
+            ->assertDontSee('No pay runs yet.')
+            ->assertSee('Pay run 2026-11')
+            ->assertSee('Year')
+            ->assertSee('Month')
+            ->assertSee('Calculate');
+
+        Livewire::test(PayRunShow::class)
+            ->assertSet('year', '2026')
+            ->assertSet('month', '11')
+            ->assertSee('Pay run 2026-11')
+            ->assertDontSee('New pay run');
+    }
+
+    public function test_changing_year_and_month_loads_that_pay_run(): void
+    {
+        $company = $this->company();
+        $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $this->runForMonth($company, 2026, 9);
+        $this->runForMonth($company, 2026, 11);
+
+        Livewire::test(PayRunShow::class)
+            ->assertSee('Pay run 2026-11')
+            ->set('year', '2026')
+            ->set('month', '9')
+            ->assertSee('Pay run 2026-09')
+            ->assertDontSee('Pay run 2026-11')
+            ->assertSee('Calculate');
+    }
+
+    public function test_a_payroll_officer_opens_one_draft_run_for_a_period(): void
+    {
+        $this->travelTo('2026-12-15');
+
+        $company = $this->company();
+        $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        PayPeriod::factory()->create([
             'company_id' => $company->id,
             'year' => 2026,
             'month' => 12,
@@ -70,21 +114,71 @@ class PayRunScreenTest extends TestCase
             'status' => PeriodStatus::OPEN,
         ]);
 
-        Livewire::test(PayRunsIndex::class)
-            ->call('openCreate')
-            ->set('payPeriodId', (string) $period->id)
-            ->call('openRun')
+        Livewire::test(PayRunShow::class)
+            ->set('year', '2026')
+            ->set('month', '12')
             ->assertHasNoErrors()
-            ->assertSet('showForm', false)
             ->assertSee('2026-12')
             ->assertSee('DRAFT')
-            ->call('openCreate')
-            ->set('payPeriodId', (string) $period->id)
-            ->call('openRun')
+            ->set('year', '2026')
+            ->set('month', '12')
             ->assertHasNoErrors();
 
         $this->assertSame(1, PayRun::query()->count());
         $this->assertSame(PayRunStatus::DRAFT, PayRun::query()->first()->status);
+    }
+
+    public function test_an_hr_manager_sees_no_pay_run_for_a_month_without_one(): void
+    {
+        $company = $this->company();
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        $this->runForMonth($company, 2026, 9);
+
+        Livewire::test(PayRunShow::class)
+            ->assertSee('Pay run 2026-09')
+            ->set('year', '2026')
+            ->set('month', '10')
+            ->assertSee('No pay run for this month.');
+
+        $this->assertSame(1, PayRun::query()->count());
+    }
+
+    public function test_employee_number_search_hides_non_matching_rows(): void
+    {
+        $company = $this->company();
+        $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $run = $this->runForMonth($company, 2026, 9);
+        $kept = $this->employeeOnRun($run, 'ECW 111', 'Avishka');
+        $hidden = $this->employeeOnRun($run, 'ECW 222', 'Nimal');
+
+        Livewire::test(PayRunShow::class, ['run' => $run])
+            ->assertSeeHtml('wire:key="pay-run-employee-'.$kept->id.'"')
+            ->assertSeeHtml('wire:key="pay-run-employee-'.$hidden->id.'"')
+            ->set('filterEmployeeNo', 'ECW 111')
+            ->assertSeeHtml('wire:key="pay-run-employee-'.$kept->id.'"')
+            ->assertDontSeeHtml('wire:key="pay-run-employee-'.$hidden->id.'"');
+    }
+
+    public function test_calling_name_search_matches_the_person_calling_name(): void
+    {
+        $company = $this->company();
+        $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $run = $this->runForMonth($company, 2026, 9);
+        $kept = $this->employeeOnRun($run, 'ECW 111', 'Avishka', 'R. P. A. Jayarathna');
+        $hidden = $this->employeeOnRun($run, 'ECW 222', 'Nimal', 'N. Perera');
+
+        Livewire::test(PayRunShow::class, ['run' => $run])
+            ->assertSeeHtml('wire:key="pay-run-employee-'.$kept->id.'"')
+            ->assertSeeHtml('wire:key="pay-run-employee-'.$hidden->id.'"')
+            ->set('filterCallingName', 'Avishka')
+            ->assertSeeHtml('wire:key="pay-run-employee-'.$kept->id.'"')
+            ->assertDontSeeHtml('wire:key="pay-run-employee-'.$hidden->id.'"');
     }
 
     public function test_an_hr_manager_can_open_the_detail_page_but_cannot_calculate(): void
@@ -103,6 +197,35 @@ class PayRunScreenTest extends TestCase
         Livewire::test(PayRunShow::class, ['run' => $run])
             ->call('calculate')
             ->assertForbidden();
+    }
+
+    public function test_calculate_shows_the_processing_time(): void
+    {
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $this->travelTo('2026-12-15');
+
+        $company = $this->company();
+        $officer = $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $employment = $this->paid('2026-01-01', $company);
+        app(PayRuleService::class)->setExtraDayMethod(
+            $this->categoryFor($employment),
+            ExtraDayMethod::HOURLY,
+            '2026-01-01',
+        );
+
+        $period = app(PayPeriodService::class)->ensure($company, 2026, 12);
+        $run = app(PayRunService::class)->open($period, $officer);
+
+        Livewire::test(PayRunShow::class, ['run' => $run])
+            ->assertSee('Calculating pay run. Processing time:')
+            ->call('calculate')
+            ->assertSee('Calculated in')
+            ->assertSee('sec')
+            ->assertSet('processingLabel', fn (?string $label) => is_string($label) && str_starts_with($label, 'Calculated in'));
+
+        $this->assertSame(PayRunStatus::CALCULATED, $run->fresh()->status);
     }
 
     public function test_calculate_shows_a_blocked_message_and_leaves_the_run_draft(): void
@@ -437,6 +560,40 @@ class PayRunScreenTest extends TestCase
         return PayRun::factory()->create([
             'company_id' => $company->id,
             'pay_period_id' => PayPeriod::factory()->create(['company_id' => $company->id])->id,
+        ]);
+    }
+
+    private function runForMonth(Company $company, int $year, int $month): PayRun
+    {
+        $start = sprintf('%04d-%02d-01', $year, $month);
+
+        return PayRun::factory()->create([
+            'company_id' => $company->id,
+            'pay_period_id' => PayPeriod::factory()->create([
+                'company_id' => $company->id,
+                'year' => $year,
+                'month' => $month,
+                'start_date' => $start,
+                'end_date' => date('Y-m-t', strtotime($start)),
+            ])->id,
+            'status' => PayRunStatus::CALCULATED,
+        ]);
+    }
+
+    private function employeeOnRun(PayRun $run, string $employeeNo, string $callingName, string $name = 'Test Employee'): PayRunEmployee
+    {
+        $employment = Employment::factory()->create([
+            'company_id' => $run->company_id,
+            'employee_no' => $employeeNo,
+        ]);
+        $employment->person->update(['calling_name' => $callingName]);
+
+        return PayRunEmployee::factory()->create([
+            'pay_run_id' => $run->id,
+            'company_id' => $run->company_id,
+            'employment_id' => $employment->id,
+            'employee_no' => $employeeNo,
+            'name' => $name,
         ]);
     }
 }

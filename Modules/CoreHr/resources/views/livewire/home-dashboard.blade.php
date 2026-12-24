@@ -1,13 +1,13 @@
 ﻿@php
     $allCards = [
-        ['key' => 'total_employees', 'label' => 'Total Employee', 'tone' => 'blue', 'icon' => 'bi-people-fill'],
-        ['key' => 'today_present', 'label' => 'Today Attendance', 'tone' => 'green', 'icon' => 'bi-check-circle-fill'],
-        ['key' => 'today_absent', 'label' => 'Today Absent', 'tone' => 'red', 'icon' => 'bi-x-circle-fill'],
-        ['key' => 'today_late', 'label' => 'Today Late Attendance', 'tone' => 'amber', 'icon' => 'bi-clock-fill'],
-        ['key' => 'today_birthdays', 'label' => 'Today Birthday', 'tone' => 'teal', 'icon' => 'bi-cake2-fill'],
-        ['key' => 'tomorrow_birthdays', 'label' => 'Tomorrow Birthday', 'tone' => 'violet', 'icon' => 'bi-gift-fill'],
-        ['key' => 'three_month', 'label' => '3 Months Completed', 'tone' => 'sky', 'icon' => 'bi-flag-fill'],
-        ['key' => 'six_month', 'label' => '6 Months Completed', 'tone' => 'indigo', 'icon' => 'bi-award-fill'],
+        ['key' => 'total_employees', 'label' => 'Total employees', 'tone' => 'blue', 'icon' => 'bi-people-fill'],
+        ['key' => 'today_present', 'label' => 'Today present', 'tone' => 'green', 'icon' => 'bi-check-circle-fill'],
+        ['key' => 'today_absent', 'label' => 'Today absent', 'tone' => 'red', 'icon' => 'bi-x-circle-fill'],
+        ['key' => 'today_late', 'label' => 'Today late', 'tone' => 'amber', 'icon' => 'bi-clock-fill'],
+        ['key' => 'today_birthdays', 'label' => 'Today birthdays', 'tone' => 'teal', 'icon' => 'bi-cake2-fill'],
+        ['key' => 'tomorrow_birthdays', 'label' => 'Tomorrow birthdays', 'tone' => 'violet', 'icon' => 'bi-gift-fill'],
+        ['key' => 'three_month', 'label' => '3 months completed', 'tone' => 'sky', 'icon' => 'bi-flag-fill'],
+        ['key' => 'six_month', 'label' => '6 months confirmation due', 'tone' => 'indigo', 'icon' => 'bi-award-fill'],
     ];
     $total = (int) ($metrics['total_employees']['count'] ?? 0);
     $deptMax = max(1, ...(array_column($overviewDepts, 'count') ?: [1]));

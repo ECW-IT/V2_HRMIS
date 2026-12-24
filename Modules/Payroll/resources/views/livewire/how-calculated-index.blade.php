@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">How calculated</h1>
-            <p class="text-sm text-slate-500">Shared payroll formulas for all employees. Category sections show where extra-day rules differ.</p>
         </div>
         <div>
             <label class="mb-1 block text-xs font-medium text-gray-600">As of</label>

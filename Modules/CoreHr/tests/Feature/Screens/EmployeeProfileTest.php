@@ -229,7 +229,7 @@ class EmployeeProfileTest extends TestCase
             ->forCompanies([$e->company])
             ->withRole('super-admin')
             ->create(['must_change_password' => false]);
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), $approver);
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), $approver);
         $this->assertSame('Sunil', $e->person->fresh()->calling_name);
     }
 
@@ -250,7 +250,7 @@ class EmployeeProfileTest extends TestCase
             ->call('save')
             ->assertSee('Sent for approval');
 
-        $request = ApprovalRequest::sole();
+        $request = ApprovalRequest::canonical()->sole();
         $this->assertSame(['calling_name' => 'Sunil'], $request->payload['person']);
 
         $approver = User::factory()
@@ -309,7 +309,7 @@ class EmployeeProfileTest extends TestCase
             ->forCompanies([$e->company])
             ->withRole('super-admin')
             ->create(['must_change_password' => false]);
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), $approver);
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), $approver);
 
         $person = $e->person->fresh();
         $this->assertSame('B7654321', $person->driving_licence_no);
@@ -338,8 +338,6 @@ class EmployeeProfileTest extends TestCase
         $this->loginAs('hr-manager', $e->company);
 
         Livewire::test(Bank::class, ['employment' => $e])
-            ->call('openForm')
-            ->set('effectiveFrom', $e->hire_date->toDateString())
             ->set('bankId', $bank->id)
             ->set('bankBranchId', $branch->id)
             ->set('accountNo', '0012345678')
@@ -350,9 +348,10 @@ class EmployeeProfileTest extends TestCase
 
         $this->assertNull(app(BankAccountService::class)->on($e, $e->hire_date->toDateString()));
 
-        app(ApprovalService::class)->approve(ApprovalRequest::sole(), auth()->user());
+        app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
 
-        $this->assertSame('0012345678', app(BankAccountService::class)->on($e, $e->hire_date->toDateString())->account_no);
+        $on = max(now(config('app.timezone'))->toDateString(), $e->hire_date->toDateString());
+        $this->assertSame('0012345678', app(BankAccountService::class)->on($e, $on)->account_no);
     }
 
     public function test_personal_tab_can_add_edit_and_remove_sub_records(): void
@@ -477,7 +476,7 @@ class EmployeeProfileTest extends TestCase
         $this->assertDatabaseHas('person_qualifications', ['id' => $qualification->id]);
         $this->assertDatabaseHas('person_experience', ['id' => $experience->id]);
 
-        foreach (ApprovalRequest::query()->where('status', 'PENDING')->get() as $request) {
+        foreach (ApprovalRequest::canonical()->where('status', 'PENDING')->get() as $request) {
             app(ApprovalService::class)->approve($request, auth()->user());
         }
 

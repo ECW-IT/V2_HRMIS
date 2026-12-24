@@ -85,13 +85,16 @@ class LeaveVoidIfAttendedTest extends TestCase
     {
         $employment = $this->profiled('2026-01-01');
         $officer = $this->loginAs('hr-officer', $employment->company);
-        $leave = app(LeaveService::class)->request(
-            $employment,
-            $this->ml,
-            '2026-12-09',
-            LeavePortion::FULL,
-            $officer,
-        );
+        $leave = LeaveRequest::query()->create([
+            'company_id' => $employment->company_id,
+            'employment_id' => $employment->id,
+            'leave_type_id' => $this->ml,
+            'date' => '2026-12-09',
+            'portion' => LeavePortion::FULL,
+            'days' => 1.0,
+            'status' => LeaveStatus::PENDING,
+            'requested_by' => $officer->id,
+        ]);
         $this->assertSame(LeaveStatus::PENDING, $leave->status);
 
         Punch::factory()->create([

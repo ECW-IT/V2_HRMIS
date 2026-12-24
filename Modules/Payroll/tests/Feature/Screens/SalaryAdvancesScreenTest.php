@@ -7,6 +7,7 @@ use App\Support\Company\CompanyContext;
 use Database\Seeders\ApprovalDefinitionSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Services\PayPeriodService;
@@ -69,6 +70,34 @@ class SalaryAdvancesScreenTest extends TestCase
         $this->assertSame('2026-11-10', $advance->requested_on->toDateString());
     }
 
+    public function test_paid_button_approves_then_marks_pending_advance_paid(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $this->travelTo('2026-12-15');
+
+        $employment = $this->paid();
+        $company = $employment->company;
+        $officer = $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $period = app(PayPeriodService::class)->ensure($company, 2026, 12);
+        $advance = app(AdvanceService::class)->request($employment, $period, '30000.00', null, $officer);
+
+        Livewire::test(SalaryAdvancesIndex::class)
+            ->set('filterPayPeriodId', (string) $period->id)
+            ->set('selectedAdvanceIds', [$advance->id])
+            ->call('openPaidForm')
+            ->assertSet('showPaidForm', true)
+            ->set('paidOn', '2026-12-15')
+            ->call('confirmPaid')
+            ->assertSet('showPaidForm', false)
+            ->assertSet('formError', null);
+
+        $this->assertSame(AdvanceStatus::PAID, $advance->fresh()->status);
+        $this->assertSame('2026-12-15', $advance->fresh()->paid_on?->toDateString());
+    }
+
     public function test_convert_to_loan_turns_a_paid_advance_into_an_active_loan(): void
     {
         $this->seed(RolesAndPermissionsSeeder::class);
@@ -109,5 +138,55 @@ class SalaryAdvancesScreenTest extends TestCase
         $this->assertSame(LoanStatus::ACTIVE, $loan->status);
         $this->assertSame($loan->id, $advance->fresh()->converted_loan_id);
         $this->assertCount(3, $loan->instalmentRows);
+    }
+
+    public function test_load_cashier_advances_shows_success_notice(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->travelTo('2026-12-15');
+
+        $employment = $this->paid();
+        $company = $employment->company;
+        $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        config([
+            'payroll.cashier.base_url' => 'http://erpapi.test/api/v1',
+            'payroll.cashier.timeout' => 5,
+            'payroll.cashier.integration_system' => 'payroll',
+            'payroll.cashier.branch_by_company' => [(int) $company->id => 1],
+        ]);
+
+        Http::fake([
+            'erpapi.test/api/v1/cashier/cash_movement/employee-advance*' => Http::response([
+                'status' => true,
+                'data' => [[
+                    'id' => 101,
+                    'code' => 'CM-LOAD',
+                    'remarks' => 'Cashier advance',
+                    'created_at' => '2026-12-05 10:00:00',
+                    'advance_months' => [[
+                        'advance_year' => 2026,
+                        'advance_month' => 12,
+                    ]],
+                    'employees' => [[
+                        'employee_id' => 99,
+                        'employee_no' => (string) $employment->employee_no,
+                        'amount' => 5000.0,
+                        'remark' => 'Paid at counter',
+                        'installments' => 1,
+                    ]],
+                ]],
+            ], 200),
+        ]);
+
+        Livewire::test(SalaryAdvancesIndex::class)
+            ->call('openSyncForm')
+            ->set('syncMonth', '2026-12')
+            ->call('loadCashierAdvances')
+            ->assertHasNoErrors()
+            ->assertSet('formError', null)
+            ->assertSet('notice', 'Loaded 1 cashier advance successfully.')
+            ->assertSee('Loaded 1 cashier advance successfully.');
     }
 }

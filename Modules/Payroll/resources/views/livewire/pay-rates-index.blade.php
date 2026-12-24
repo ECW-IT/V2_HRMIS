@@ -6,7 +6,6 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Pay rates</h1>
-            <p class="text-sm text-slate-500">Company amounts for pay components such as hostel and meals. Applied to every employee who has that option. Deactivate instead of deleting.</p>
         </div>
         @if ($canManage)
             <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New pay rate</button>
@@ -74,7 +73,6 @@
                 <div class="mb-3 flex items-start justify-between gap-3">
                     <div>
                         <h2 class="text-base font-semibold text-slate-800">{{ $editingId ? 'Edit pay rate' : 'New pay rate' }}</h2>
-                        <p class="mt-1 text-sm text-slate-500">Set the company amount for a pay component. It applies to all employees with that option.</p>
                     </div>
                     <x-action-icon-button variant="close" label="Close" wire:click="closeForm" />
                 </div>

@@ -43,7 +43,7 @@
         </form>
     </div>
 
-    <footer class="mt-6 text-center text-xs text-slate-500">
+    <footer class="mt-6 text-center text-xs text-slate-700">
         <p>&copy; {{ date('Y') }} ECW Software Solutions. All rights reserved.</p>
     </footer>
 </div>

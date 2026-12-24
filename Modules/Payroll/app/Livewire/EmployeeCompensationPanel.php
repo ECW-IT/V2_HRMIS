@@ -11,6 +11,7 @@ use Livewire\Attributes\On;
 use Livewire\Component;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\EmploymentService;
+use Modules\CoreHr\Support\EditChangePreview;
 use Modules\Payroll\Enums\CalcMethod;
 use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Enums\OtRateMode;
@@ -94,6 +95,9 @@ class EmployeeCompensationPanel extends Component
 
     public string $dinnerAmount = '';
 
+    /** Read-only total of ticked breakfast, lunch and dinner pay rates. */
+    public string $mealsAmount = '';
+
     public string $performanceAmount = '';
 
     public string $travelAmount = '';
@@ -114,7 +118,7 @@ class EmployeeCompensationPanel extends Component
     {
         $today = now(config('app.timezone'))->toDateString();
         $current = $compensation->on($this->employment, $today);
-        $this->from = CarbonImmutable::now(config('app.timezone'))->startOfMonth()->addMonth()->toDateString();
+        $this->from = CarbonImmutable::now(config('app.timezone'))->toDateString();
         $this->basic_salary = $current !== null ? (string) $current->basic_salary : '';
         $this->ot_rate_mode = $current?->ot_rate_mode instanceof OtRateMode
             ? $current->ot_rate_mode->value
@@ -223,6 +227,7 @@ class EmployeeCompensationPanel extends Component
         $this->breakfastAmount = $this->foodBreakfast
             ? $this->payRateDisplayAmount('BREAKFAST')
             : '';
+        $this->refreshMealsAmount();
     }
 
     public function updatedFoodLunch(): void
@@ -230,6 +235,7 @@ class EmployeeCompensationPanel extends Component
         $this->lunchAmount = $this->foodLunch
             ? $this->payRateDisplayAmount('LUNCH')
             : '';
+        $this->refreshMealsAmount();
     }
 
     public function updatedFoodDinner(): void
@@ -237,6 +243,7 @@ class EmployeeCompensationPanel extends Component
         $this->dinnerAmount = $this->foodDinner
             ? $this->payRateDisplayAmount('DINNER')
             : '';
+        $this->refreshMealsAmount();
     }
 
     /** Load an open component into Amount so it can be changed, then click +. */
@@ -265,7 +272,7 @@ class EmployeeCompensationPanel extends Component
             : (string) ($row->payComponent?->kind ?? ComponentKind::EARNING->value);
         $pending = collect($this->draftComponentChanges)
             ->firstWhere('employee_component_id', $row->id);
-        $this->component_amount = $pending['amount'] ?? (string) $row->amount;
+        $this->component_amount = $pending['amount'] ?? ($this->moneyText($row->amount) ?? '');
     }
 
     /** Queue an allowance/deduction line (or an edit of an open one) into the salary footer. */
@@ -285,11 +292,28 @@ class EmployeeCompensationPanel extends Component
                 ->whereKey($this->editingOpenComponentId)
                 ->firstOrFail();
 
+            $amount = $this->normalizedAmount($this->component_amount);
+            if ($amount === null) {
+                $this->formError = 'Enter an amount of zero or more.';
+
+                return;
+            }
+
+            if ($this->moneyText($row->amount) === $amount) {
+                $this->editingOpenComponentId = null;
+                $this->editingOpenComponentName = '';
+                $this->component_code = '';
+                $this->component_amount = '';
+                $this->component_kind = ComponentKind::EARNING->value;
+
+                return;
+            }
+
             $change = [
                 'employee_component_id' => $row->id,
                 'code' => (string) ($row->payComponent?->code ?? ''),
                 'name' => (string) ($row->payComponent?->name ?? 'Component'),
-                'amount' => trim($this->component_amount),
+                'amount' => $amount,
             ];
 
             $replaced = false;
@@ -337,13 +361,20 @@ class EmployeeCompensationPanel extends Component
             }
         }
 
+        $amount = $this->normalizedAmount($this->component_amount);
+        if ($amount === null) {
+            $this->formError = 'Enter an amount of zero or more.';
+
+            return;
+        }
+
         $this->draftComponents[] = [
             'code' => $component->code,
             'name' => $component->name,
             'kind' => $component->kind instanceof ComponentKind
                 ? $component->kind->value
                 : (string) $component->kind,
-            'amount' => trim($this->component_amount),
+            'amount' => $amount,
         ];
 
         $this->component_code = '';
@@ -368,6 +399,242 @@ class EmployeeCompensationPanel extends Component
         $this->formError = null;
     }
 
+    #[On('collect-edit-preview')]
+    public function collectEditPreview(): array
+    {
+        $this->skipRender();
+
+        if (! $this->profileSheet || ! auth()->user()?->can('compensation.manage')) {
+            $this->dispatch('edit-preview-chunk', changes: []);
+
+            return [];
+        }
+
+        $rows = $this->buildEditPreviewRows();
+        $this->dispatch('edit-preview-chunk', changes: $rows);
+
+        return $rows;
+    }
+
+    /** @return list<array{field: string, label: string, old: string, new: string}> */
+    public function previewEditChanges(): array
+    {
+        $this->skipRender();
+
+        if (! $this->profileSheet || ! auth()->user()?->can('compensation.manage')) {
+            return [];
+        }
+
+        return $this->buildEditPreviewRows();
+    }
+
+    /** @return list<array{field: string, label: string, old: string, new: string}> */
+    private function buildEditPreviewRows(): array
+    {
+        $today = now(config('app.timezone'))->toDateString();
+        $current = app(CompensationService::class)->on($this->employment, $today);
+        $rows = [];
+
+        $add = function (string $field, mixed $old, mixed $new) use (&$rows): void {
+            $oldDisplay = EditChangePreview::display($old);
+            $newDisplay = EditChangePreview::display($new);
+            if ($oldDisplay === $newDisplay) {
+                return;
+            }
+            $rows[] = EditChangePreview::row(
+                $field,
+                EditChangePreview::labelFor($field),
+                $old,
+                $new,
+            );
+        };
+
+        $add('basic_salary', $this->moneyText($current?->basic_salary), $this->moneyText($this->basic_salary !== '' ? $this->basic_salary : null));
+        $add(
+            'ot_rate_mode',
+            $current?->ot_rate_mode instanceof OtRateMode ? $current->ot_rate_mode->value : $current?->ot_rate_mode,
+            $this->ot_rate_mode !== '' ? $this->ot_rate_mode : null,
+        );
+        $add('ot_rate', $this->moneyText($current?->ot_rate), $this->moneyText($this->ot_rate !== '' ? $this->ot_rate : null));
+        $add(
+            'attendance_tier_code',
+            $current?->attendance_tier_code,
+            $this->attendance_tier_code !== '' ? $this->attendance_tier_code : null,
+        );
+
+        $open = app(CompensationService::class)->componentsOn($this->employment, $today);
+        $this->addComponentPreview($rows, $open, 'PERF', 'Performance allowance', $this->performanceAmount);
+        $this->addComponentPreview($rows, $open, 'TRAVEL', 'Travel allowance', $this->travelAmount);
+
+        foreach ($this->draftComponentChanges as $change) {
+            $code = (string) ($change['code'] ?? '');
+            if (in_array($code, ['PERF', 'TRAVEL'], true)) {
+                continue;
+            }
+            $row = $open->first(fn (EmployeeComponent $component) => (int) $component->id === (int) ($change['employee_component_id'] ?? 0));
+            $rows[] = EditChangePreview::row(
+                'component_'.$code,
+                (string) ($change['name'] ?? $code),
+                $this->moneyText($row?->amount),
+                $this->moneyText($change['amount'] ?? null),
+            );
+        }
+
+        foreach ($this->draftComponents as $draft) {
+            $code = (string) ($draft['code'] ?? '');
+            if ($code === '' || in_array($code, ['PERF', 'TRAVEL'], true)) {
+                continue;
+            }
+            $rows[] = EditChangePreview::row(
+                'component_'.$code,
+                (string) ($draft['name'] ?? $code),
+                null,
+                $this->moneyText($draft['amount'] ?? null),
+            );
+        }
+
+        $this->addUnsavedComponentPreview($rows, $open);
+
+        $add('hostel_available', (bool) $this->employment->hostel_available, $this->hostelAvailable);
+        $add('food_breakfast', (bool) $this->employment->food_breakfast, $this->foodBreakfast);
+        $add('food_lunch', (bool) $this->employment->food_lunch, $this->foodLunch);
+        $add('food_dinner', (bool) $this->employment->food_dinner, $this->foodDinner);
+
+        return $rows;
+    }
+
+    /**
+     * @param  list<array{field: string, label: string, old: string, new: string}>  $rows
+     * @param  Collection<int, EmployeeComponent>  $open
+     */
+    private function addUnsavedComponentPreview(array &$rows, Collection $open): void
+    {
+        $amount = trim($this->component_amount);
+        if ($amount === '') {
+            return;
+        }
+
+        if ($this->editingOpenComponentId !== null) {
+            $alreadyQueued = collect($this->draftComponentChanges)
+                ->contains(fn (array $change) => (int) ($change['employee_component_id'] ?? 0) === (int) $this->editingOpenComponentId);
+            if ($alreadyQueued) {
+                return;
+            }
+
+            $row = $open->first(fn (EmployeeComponent $component) => (int) $component->id === (int) $this->editingOpenComponentId);
+            $code = (string) ($row?->payComponent?->code ?? $this->component_code);
+            if ($code === '' || in_array($code, ['PERF', 'TRAVEL'], true)) {
+                return;
+            }
+
+            $old = $this->moneyText($row?->amount);
+            $new = $this->moneyText($amount);
+            if ($old === $new) {
+                return;
+            }
+
+            $rows[] = EditChangePreview::row(
+                'component_'.$code,
+                (string) ($row?->payComponent?->name ?? $this->editingOpenComponentName ?: $code),
+                $old,
+                $new,
+            );
+
+            return;
+        }
+
+        $code = trim($this->component_code);
+        if ($code === '' || in_array($code, ['PERF', 'TRAVEL'], true)) {
+            return;
+        }
+
+        $alreadyQueued = collect($this->draftComponents)->contains(fn (array $draft) => ($draft['code'] ?? '') === $code)
+            || $open->contains(fn (EmployeeComponent $component) => $component->payComponent?->code === $code);
+        if ($alreadyQueued) {
+            return;
+        }
+
+        $name = PayComponent::query()->where('code', $code)->value('name') ?: $code;
+        $rows[] = EditChangePreview::row(
+            'component_'.$code,
+            (string) $name,
+            null,
+            $this->moneyText($amount),
+        );
+    }
+
+    private function addComponentPreview(array &$rows, Collection $open, string $code, string $label, string $amount): void
+    {
+        $row = $open->first(fn (EmployeeComponent $component) => $component->payComponent?->code === $code);
+        $old = $this->moneyText($row?->amount);
+        $new = $this->moneyText(trim($amount) !== '' ? $amount : null);
+        if ($old === $new) {
+            return;
+        }
+
+        $rows[] = EditChangePreview::row('component_'.$code, $label, $old, $new);
+    }
+
+    private function compensationFieldsChanged(): bool
+    {
+        $today = now(config('app.timezone'))->toDateString();
+        $current = app(CompensationService::class)->on($this->employment, $today);
+
+        $pairs = [
+            [$this->moneyText($current?->basic_salary), $this->moneyText($this->basic_salary !== '' ? $this->basic_salary : null)],
+            [
+                $current?->ot_rate_mode instanceof OtRateMode ? $current->ot_rate_mode->value : $current?->ot_rate_mode,
+                $this->ot_rate_mode !== '' ? $this->ot_rate_mode : null,
+            ],
+            [$this->moneyText($current?->ot_rate), $this->moneyText($this->ot_rate !== '' ? $this->ot_rate : null)],
+            [
+                $current?->attendance_tier_code,
+                $this->attendance_tier_code !== '' ? $this->attendance_tier_code : null,
+            ],
+        ];
+
+        foreach ($pairs as [$old, $new]) {
+            if (EditChangePreview::display($old) !== EditChangePreview::display($new)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function normalizedAmount(string $value): ?string
+    {
+        $clean = str_replace([',', ' '], '', trim($value));
+        if ($clean === '' || ! is_numeric($clean)) {
+            return null;
+        }
+
+        $amount = number_format((float) $clean, 2, '.', '');
+        if (bccomp($amount, '0.00', 2) < 0) {
+            return null;
+        }
+
+        return $amount;
+    }
+
+    private function moneyText(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (! is_numeric($value)) {
+            $clean = str_replace([',', ' '], '', trim((string) $value));
+            if ($clean !== '' && is_numeric($clean)) {
+                return number_format((float) $clean, 2, '.', '');
+            }
+
+            return trim((string) $value);
+        }
+
+        return number_format((float) $value, 2, '.', '');
+    }
+
     #[On('save-edit-form')]
     public function saveFromEditForm(CompensationRequestService $requests, string $reason = '', string $effectiveDate = ''): void
     {
@@ -378,9 +645,9 @@ class EmployeeCompensationPanel extends Component
         $this->formError = null;
         $this->notice = null;
 
-        if (trim($effectiveDate) !== '') {
-            $this->from = trim($effectiveDate);
-        }
+        $this->from = trim($effectiveDate) !== ''
+            ? trim($effectiveDate)
+            : CarbonImmutable::now(config('app.timezone'))->toDateString();
         if (trim($reason) !== '') {
             $this->change_reason = trim($reason);
         }
@@ -389,9 +656,18 @@ class EmployeeCompensationPanel extends Component
             return;
         }
 
+        if (trim($this->component_amount) !== '' && ($this->editingOpenComponentId !== null || trim($this->component_code) !== '')) {
+            $this->addDraftComponent();
+            if ($this->formError !== null && $this->formError !== '') {
+                $this->dispatch('edit-form-error', message: $this->formError);
+
+                return;
+            }
+        }
+
         $sent = false;
 
-        if ($this->basic_salary !== '') {
+        if ($this->basic_salary !== '' && $this->compensationFieldsChanged()) {
             $this->validate([
                 'from' => ['required', 'date'],
                 'basic_salary' => ['required', 'string'],
@@ -413,6 +689,7 @@ class EmployeeCompensationPanel extends Component
                         'ot_rate' => $this->ot_rate !== '' ? $this->ot_rate : null,
                         'attendance_tier_code' => $this->attendance_tier_code !== '' ? $this->attendance_tier_code : null,
                         'change_reason' => $this->change_reason !== '' ? $this->change_reason : 'Compensation update',
+                        'approval_module' => 'hrm',
                     ],
                 );
                 $sent = true;
@@ -441,6 +718,8 @@ class EmployeeCompensationPanel extends Component
                         'from' => $from,
                         'to' => null,
                         'note' => null,
+                        'change_reason' => $this->change_reason !== '' ? $this->change_reason : null,
+                        'approval_module' => 'hrm',
                     ],
                 );
                 $sent = true;
@@ -466,6 +745,8 @@ class EmployeeCompensationPanel extends Component
                         'amount' => $change['amount'],
                         'from' => $from,
                         'note' => null,
+                        'change_reason' => $this->change_reason !== '' ? $this->change_reason : null,
+                        'approval_module' => 'hrm',
                     ],
                 );
                 $sent = true;
@@ -503,7 +784,9 @@ class EmployeeCompensationPanel extends Component
                 : (string) $current->ot_rate_mode;
             $this->ot_rate = $current->ot_rate !== null ? (string) $current->ot_rate : '';
             $this->attendance_tier_code = $current->attendance_tier_code ?? '';
-            $this->from = CarbonImmutable::now(config('app.timezone'))->startOfMonth()->addMonth()->toDateString();
+            $this->from = CarbonImmutable::now(config('app.timezone'))->toDateString();
+        } else {
+            $this->from = $today;
         }
 
         $this->showCompensationForm = true;
@@ -906,6 +1189,28 @@ class EmployeeCompensationPanel extends Component
         $this->breakfastAmount = $this->foodBreakfast ? ($amounts['BREAKFAST'] ?? '') : '';
         $this->lunchAmount = $this->foodLunch ? ($amounts['LUNCH'] ?? '') : '';
         $this->dinnerAmount = $this->foodDinner ? ($amounts['DINNER'] ?? '') : '';
+        $this->refreshMealsAmount();
+    }
+
+    private function refreshMealsAmount(): void
+    {
+        if (! $this->foodBreakfast && ! $this->foodLunch && ! $this->foodDinner) {
+            $this->mealsAmount = '';
+
+            return;
+        }
+
+        $on = $this->from !== ''
+            ? $this->from
+            : now(config('app.timezone'))->toDateString();
+        $total = app(PayRateService::class)->mealsTotalForFlags(
+            (int) $this->employment->company_id,
+            $this->foodBreakfast,
+            $this->foodLunch,
+            $this->foodDinner,
+            $on,
+        );
+        $this->mealsAmount = number_format((float) str_replace(',', '', $total), 2, '.', ',');
     }
 
     private function payRateDisplayAmount(string $componentCode): string
@@ -974,7 +1279,7 @@ class EmployeeCompensationPanel extends Component
                 auth()->user(),
                 $operation,
                 $this->employment,
-                $data,
+                array_merge($data, ['approval_module' => 'hrm']),
             );
         } catch (DomainException $e) {
             $this->formError = $e->getMessage();

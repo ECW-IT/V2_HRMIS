@@ -4,6 +4,9 @@ namespace Modules\Payroll\Run;
 
 use Carbon\CarbonImmutable;
 use Modules\Attendance\Models\PeriodTimeSummary;
+use Modules\Attendance\Models\Timecard;
+use Modules\Calendar\Enums\HolidayKind;
+use Modules\Calendar\Models\Holiday;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\BankAccountService;
@@ -12,6 +15,7 @@ use Modules\Payroll\Calculator\PayInput;
 use Modules\Payroll\Calculator\PayItem;
 use Modules\Payroll\Calculator\TierSpec;
 use Modules\Payroll\Enums\CalcMethod;
+use Modules\Payroll\Enums\OtRateMode;
 use Modules\Payroll\Enums\OverrideStatus;
 use Modules\Payroll\Exceptions\PayCalculationError;
 use Modules\Payroll\Models\PayRun;
@@ -24,6 +28,7 @@ use Modules\Payroll\Services\LoanService;
 use Modules\Payroll\Services\PayEntryService;
 use Modules\Payroll\Services\PayRateService;
 use Modules\Payroll\Services\PayRuleService;
+use Modules\Payroll\Support\Money;
 
 final class InputBuilder
 {
@@ -51,6 +56,7 @@ final class InputBuilder
             $components,
             $this->activeOverrides($run, (int) $s->employment_id),
             null,
+            true,
         );
     }
 
@@ -87,6 +93,10 @@ final class InputBuilder
     ): array {
         $employment = Employment::query()->with('person')->findOrFail($s->employment_id);
         $lookup = $this->lookupDate($employment, $period->end_date->toDateString());
+        $company = $employment->company ?? $employment->company()->first();
+        if ($company !== null) {
+            $rules = $this->payRules->rulesForEmployment($company, $employment, $lookup);
+        }
 
         $comp = $this->compensation->on($employment, $lookup);
         if ($comp === null) {
@@ -94,7 +104,7 @@ final class InputBuilder
         }
 
         $basic = $this->money($comp->basic_salary);
-        $otRate = $this->compensation->otRate($comp, $rules);
+        $otRate = $this->otRate($comp, $rules);
         $categoryId = $s->employee_category_id !== null ? (int) $s->employee_category_id : 0;
         $extraDayMethod = $categoryId === 0 ? null : $this->payRules->extraDayMethod($categoryId, $lookup);
 
@@ -103,7 +113,12 @@ final class InputBuilder
         if ($tierCode !== null && $tierCode !== '') {
             $tierRow = $this->payRules->tier((string) $tierCode, $lookup);
             if ($tierRow !== null) {
-                $tier = new TierSpec($this->money($tierRow->base_amount), $this->money($tierRow->per_day_rate));
+                $tier = new TierSpec(
+                    $this->money($tierRow->base_amount),
+                    $this->money($tierRow->per_day_rate),
+                    $this->money($tierRow->per_day_rate),
+                    $this->money($tierRow->max_absent_days ?? 3),
+                );
             }
         }
 
@@ -126,6 +141,9 @@ final class InputBuilder
         $nopay = $this->qty($s->nopay_days);
         $late = (int) $s->late_minutes_chargeable;
         $otMinutes = (int) $s->ot_normal_minutes;
+        [$package, $fixedPackage] = $this->packageTotals($employment, $lookup, $basic, $components);
+        $holidayDays = $this->mercantileHolidayDaysWorked($employment, $period);
+        $hasEpfNumber = $employment->epf_no !== null && trim((string) $employment->epf_no) !== '';
 
         $input = new PayInput(
             basicSalary: $basic,
@@ -145,6 +163,11 @@ final class InputBuilder
             advances: $advanceItems,
             loanInstalments: $loanItems,
             overrides: $overrides,
+            packageAmount: $package,
+            fixedPackageAmount: $fixedPackage,
+            absentDays: $nopay,
+            holidayDaysWorked: $holidayDays,
+            hasEpfNumber: $hasEpfNumber,
         );
 
         $name = $employment->person?->name_with_initials ?? trim(($employment->person?->first_name ?? '').' '.($employment->person?->last_name ?? ''));
@@ -178,6 +201,79 @@ final class InputBuilder
         ];
 
         return ['input' => $input, 'snapshot' => $snapshot];
+    }
+
+    private function otRate($comp, PayRules $rules): string
+    {
+        $mode = $comp->ot_rate_mode instanceof OtRateMode
+            ? $comp->ot_rate_mode
+            : OtRateMode::from((string) $comp->ot_rate_mode);
+
+        if ($mode === OtRateMode::FIXED) {
+            return $this->compensation->otRate($comp, $rules);
+        }
+
+        if ($rules->usePayGroup && $rules->otHoursDivisor > 0) {
+            $product = bcmul((string) $comp->basic_salary, $rules->otMultiplier, 6);
+            $raw = bcdiv($product, (string) $rules->otHoursDivisor, 6);
+
+            return $this->money(round((float) $raw, 2, PHP_ROUND_HALF_UP));
+        }
+
+        return $this->compensation->otRate($comp, $rules);
+    }
+
+    /**
+     * @param  array<string, ComponentSpec>  $components
+     * @return array{0: string, 1: string}
+     */
+    private function packageTotals(Employment $employment, string $lookup, string $basic, array $components): array
+    {
+        $package = Money::toCents($basic);
+        $fixed = Money::toCents($basic);
+
+        foreach ($this->compensation->componentsOn($employment, $lookup) as $row) {
+            $pc = $row->payComponent;
+            if ($pc === null) {
+                continue;
+            }
+            $cents = Money::toCents($this->money($row->amount));
+            $spec = $components[(string) $pc->code] ?? null;
+            $inPackage = $spec?->inSalaryPackage ?? (bool) $pc->in_salary_package;
+            $isFixed = $spec?->isFixedAllowance ?? (bool) $pc->is_fixed_allowance;
+            if ($inPackage) {
+                $package += $cents;
+            }
+            if ($isFixed) {
+                $fixed += $cents;
+            }
+        }
+
+        return [Money::fromCents($package), Money::fromCents($fixed)];
+    }
+
+    private function mercantileHolidayDaysWorked(Employment $employment, PayPeriod $period): string
+    {
+        $dates = Holiday::query()
+            ->where('company_id', $employment->company_id)
+            ->where('kind', HolidayKind::MERCANTILE)
+            ->whereDate('date', '>=', $period->start_date)
+            ->whereDate('date', '<=', $period->end_date)
+            ->pluck('date')
+            ->map(fn ($d) => CarbonImmutable::parse($d)->toDateString())
+            ->all();
+
+        if ($dates === []) {
+            return '0.00';
+        }
+
+        $days = Timecard::query()
+            ->where('employment_id', $employment->id)
+            ->whereIn('work_date', $dates)
+            ->where('day_value', '>', 0)
+            ->count();
+
+        return number_format($days, 2, '.', '');
     }
 
     private function lookupDate(Employment $e, string $periodEnd): string
@@ -219,19 +315,31 @@ final class InputBuilder
         }
 
         $presentCodes = array_map(fn (PayItem $item) => $item->code, $items);
-        foreach (PayRateService::FLAG_CODES as $code => $flag) {
-            if (in_array($code, $presentCodes, true)) {
-                continue;
+        if (! in_array('HOSTEL', $presentCodes, true) && (bool) ($employment->hostel_available ?? false)) {
+            $rate = $this->payRates->currentFor((int) $employment->company_id, 'HOSTEL', $lookup);
+            if ($rate !== null) {
+                $items[] = new PayItem('HOSTEL', $this->money($rate->amount), null, 'pay_rate', (int) $rate->id);
+                $presentCodes[] = 'HOSTEL';
             }
-            if (! (bool) ($employment->{$flag} ?? false)) {
-                continue;
+        }
+
+        $mealFlagsOn = $this->payRates->anyMealFlagOn(
+            (bool) ($employment->food_breakfast ?? false),
+            (bool) ($employment->food_lunch ?? false),
+            (bool) ($employment->food_dinner ?? false),
+        );
+        if ($mealFlagsOn && ! in_array('MEALS', $presentCodes, true)) {
+            $mealsTotal = $this->payRates->mealsTotalForFlags(
+                (int) $employment->company_id,
+                (bool) $employment->food_breakfast,
+                (bool) $employment->food_lunch,
+                (bool) $employment->food_dinner,
+                $lookup,
+            );
+            if (bccomp($mealsTotal, '0.00', 2) > 0) {
+                $items[] = new PayItem('MEALS', $mealsTotal, null, 'pay_rate', null);
+                $presentCodes[] = 'MEALS';
             }
-            $rate = $this->payRates->currentFor((int) $employment->company_id, $code, $lookup);
-            if ($rate === null) {
-                continue;
-            }
-            $items[] = new PayItem($code, $this->money($rate->amount), null, 'pay_rate', (int) $rate->id);
-            $presentCodes[] = $code;
         }
 
         foreach ($entries as $entry) {
@@ -245,6 +353,9 @@ final class InputBuilder
             }
             $method = $pc->method instanceof CalcMethod ? $pc->method : CalcMethod::from((string) $pc->method);
             if ($method !== CalcMethod::ENTRY) {
+                continue;
+            }
+            if ($mealFlagsOn && (string) $pc->code === 'MEALS') {
                 continue;
             }
             $items[] = new PayItem(

@@ -6,9 +6,10 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Advance groups</h1>
-            <p class="text-sm text-slate-500">Create a group against a pay period and schedule date.</p>
         </div>
-        <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New group</button>
+        @if ($canManage)
+            <button type="button" wire:click="openCreate" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">New group</button>
+        @endif
     </div>
 
     <div class="mb-4 max-w-xl rounded border bg-white p-4 shadow-sm">

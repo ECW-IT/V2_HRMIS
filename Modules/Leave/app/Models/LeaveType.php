@@ -17,6 +17,7 @@ class LeaveType extends Model
         'code',
         'name',
         'counts_as_credited',
+        'deducts_balance',
         'allows_half_day',
         'enforce_balance',
         'requires_document',
@@ -27,11 +28,17 @@ class LeaveType extends Model
     {
         return [
             'counts_as_credited' => 'boolean',
+            'deducts_balance' => 'boolean',
             'allows_half_day' => 'boolean',
             'enforce_balance' => 'boolean',
             'requires_document' => 'boolean',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function countsAsPresent(): bool
+    {
+        return (bool) $this->counts_as_credited && ! (bool) $this->deducts_balance;
     }
 
     public function policies(): HasMany

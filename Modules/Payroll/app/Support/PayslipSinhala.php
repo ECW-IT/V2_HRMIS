@@ -48,6 +48,7 @@ final class PayslipSinhala
         'total_deductions' => 'මුළු අඩු කිරීම්',
         'net_salary' => 'ශුද්ධ වැටුප',
         'overtime_hours' => 'අතිකාල පැය ගණන',
+        'late_minutes' => 'ප්‍රමාද මිනිත්තු ගණන',
         'snacks' => 'ආහාර වියදම්',
         'uniforms' => 'නිල ඇඳුම් සඳහා අයකිරීම',
         'tool_deduction' => 'උපකරණ අලාභ අයකිරීම',

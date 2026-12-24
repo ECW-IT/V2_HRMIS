@@ -14,7 +14,7 @@ final class DayCalculator
      * @param  array<int, array{start: string, end: string, paid: bool}>  $breaks  times as 'H:i' or 'H:i:s'
      * @param  array<int, \DateTimeInterface>  $punches  any order; duplicates allowed
      */
-    public function calculate(string $workDate, Shift $shift, array $breaks, OtMode $otMode, bool $lateDeduction, array $punches, bool $eveningLate = true): DayResult
+    public function calculate(string $workDate, Shift $shift, array $breaks, OtMode $otMode, bool $lateDeduction, array $punches, bool $eveningLate = true, ?DayPayRules $payRules = null): DayResult
     {
         $unique = $this->uniqueSorted($punches);
         $count = count($unique);
@@ -31,18 +31,22 @@ final class DayCalculator
             return $this->empty(DayType::NONE, 0.0, false, $first, null, $count, TimecardException::MISSING_PUNCH);
         }
 
+        // Attendance uses the hour and minute only. Stored first/last keep the real seconds.
+        $firstMinute = $first->startOfMinute();
+        $lastMinute = $last->startOfMinute();
+
         $start = $shift->at($workDate, 'start_time');
         $end = $shift->at($workDate, 'end_time');
-        $lateFrom = $shift->at($workDate, 'late_from');
+        $lateFrom = $shift->at($workDate, 'late_from')->startOfMinute();
         $morningCutoff = $shift->at($workDate, 'morning_cutoff');
         $halfDayFrom = $shift->at($workDate, 'half_day_from');
         $earlyLeaveFrom = $shift->at($workDate, 'early_leave_from');
 
-        $byCutoff = $first->lt($morningCutoff->addSeconds(60));
+        $byCutoff = $firstMinute->lt($morningCutoff->addSeconds(60));
 
         [$dayType, $dayValue, $shortLeave, $exception] = $this->dayType(
-            $first,
-            $last,
+            $firstMinute,
+            $lastMinute,
             $byCutoff,
             $end,
             $halfDayFrom,
@@ -50,31 +54,52 @@ final class DayCalculator
         );
 
         $lateIn = 0;
-        if ($lateDeduction && $byCutoff && ! $first->lt($lateFrom)) {
-            $lateIn = intdiv($first->getTimestamp() - $lateFrom->getTimestamp(), 60) + 1;
+        if ($lateDeduction && $byCutoff && $firstMinute->gt($lateFrom)) {
+            $lateIn = intdiv($firstMinute->getTimestamp() - $lateFrom->getTimestamp(), 60);
         }
 
         // Evening late: short-leave day (out from early_leave_from up to before end).
         // Gated by evening_late; late_deduction only controls morning late-in.
         $earlyOut = 0;
         if ($eveningLate && $shortLeave) {
-            $earlyOut = (int) ceil(($end->getTimestamp() - $last->getTimestamp()) / 60);
+            $earlyOut = (int) ceil(($end->getTimestamp() - $lastMinute->getTimestamp()) / 60);
+        }
+
+        if ($payRules !== null) {
+            [$dayType, $dayValue, $shortLeave, $lateIn, $earlyOut] = $this->applyPayGroupDayRules(
+                $dayType,
+                $dayValue,
+                $shortLeave,
+                $lateIn,
+                $earlyOut,
+                $firstMinute,
+                $lastMinute,
+                $start,
+                $end,
+                $payRules,
+            );
         }
 
         $otMorning = 0;
         $otEvening = 0;
-        $block = $this->otBlockMinutes();
+        $block = $this->otBlockMinutesFor($payRules);
 
-        if (in_array($otMode, [OtMode::MORNING, OtMode::BOTH], true) && $first->lt($start)) {
-            $gross = intdiv($start->getTimestamp() - $first->getTimestamp(), 60);
-            $unpaid = $this->unpaidBreakOverlapMinutes($breaks, $workDate, $start, $first, $start);
+        if (in_array($otMode, [OtMode::MORNING, OtMode::BOTH], true) && $firstMinute->lt($start)) {
+            $gross = intdiv($start->getTimestamp() - $firstMinute->getTimestamp(), 60);
+            $unpaid = $this->unpaidBreakOverlapMinutes($breaks, $workDate, $start, $firstMinute, $start);
             $otMorning = $this->roundDownToBlock(max(0, $gross - $unpaid), $block);
         }
 
-        if (in_array($otMode, [OtMode::EVENING, OtMode::BOTH], true) && $last->gt($end)) {
-            $gross = intdiv($last->getTimestamp() - $end->getTimestamp(), 60);
-            $unpaid = $this->unpaidBreakOverlapMinutes($breaks, $workDate, $start, $end, $last);
-            $otEvening = $this->roundDownToBlock(max(0, $gross - $unpaid), $block);
+        if (in_array($otMode, [OtMode::EVENING, OtMode::BOTH], true) && $lastMinute->gt($end)) {
+            $otStart = $end;
+            if ($payRules !== null && $payRules->otGraceMinutes !== null && $payRules->otGraceMinutes > 0) {
+                $otStart = $end->addMinutes($payRules->otGraceMinutes);
+            }
+            if ($lastMinute->gt($otStart)) {
+                $gross = intdiv($lastMinute->getTimestamp() - $otStart->getTimestamp(), 60);
+                $unpaid = $this->unpaidBreakOverlapMinutes($breaks, $workDate, $start, $otStart, $lastMinute);
+                $otEvening = $this->roundDownToBlock(max(0, $gross - $unpaid), $block);
+            }
         }
 
         return new DayResult(
@@ -106,6 +131,41 @@ final class DayCalculator
         ksort($keyed);
 
         return array_values($keyed);
+    }
+
+    /**
+     * @return array{0: DayType, 1: float, 2: bool, 3: int, 4: int}
+     */
+    private function applyPayGroupDayRules(
+        DayType $dayType,
+        float $dayValue,
+        bool $shortLeave,
+        int $lateIn,
+        int $earlyOut,
+        CarbonImmutable $first,
+        CarbonImmutable $last,
+        CarbonImmutable $start,
+        CarbonImmutable $end,
+        DayPayRules $payRules,
+    ): array {
+        $halfAfter = $payRules->halfDayLateMinutes;
+        if ($halfAfter !== null && $halfAfter > 0) {
+            $lateMinutes = $first->gt($start) ? intdiv($first->getTimestamp() - $start->getTimestamp(), 60) : 0;
+            $earlyMinutes = $last->lt($end) ? (int) ceil(($end->getTimestamp() - $last->getTimestamp()) / 60) : 0;
+            if ($lateMinutes > $halfAfter || $earlyMinutes > $halfAfter) {
+                $dayType = DayType::HALF;
+                $dayValue = 0.5;
+                $shortLeave = false;
+            }
+        }
+
+        $cap = $payRules->lateCapMinutes;
+        if ($cap !== null && $cap > 0) {
+            $lateIn = min($lateIn, $cap);
+            $earlyOut = min($earlyOut, $cap);
+        }
+
+        return [$dayType, $dayValue, $shortLeave, $lateIn, $earlyOut];
     }
 
     /**
@@ -223,6 +283,15 @@ final class DayCalculator
         }
 
         return (int) config('attendance.min_presence_seconds', 60);
+    }
+
+    public function otBlockMinutesFor(?DayPayRules $payRules): int
+    {
+        if ($payRules !== null && $payRules->otGraceMinutes !== null && $payRules->otGraceMinutes > 0) {
+            return $payRules->otGraceMinutes;
+        }
+
+        return $this->otBlockMinutes();
     }
 
     private function otBlockMinutes(): int

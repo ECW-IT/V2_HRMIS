@@ -44,7 +44,7 @@ class EmployeeTimecardsTest extends TestCase
             ->assertSee('2026-12-31')
             ->assertSee('08:36')
             ->assertSee('Full')
-            ->assertSee('31');
+            ->assertSee('30');
     }
 
     public function test_footer_shows_the_live_summary(): void

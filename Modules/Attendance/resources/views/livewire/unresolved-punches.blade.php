@@ -1,7 +1,6 @@
 <div class="w-full px-4 py-4">
     <div class="mb-4">
         <h1 class="text-lg font-semibold text-slate-800">Unresolved punches</h1>
-        <p class="text-sm text-slate-500">Device user IDs with punches that are not linked to an employee.</p>
     </div>
 
     <div class="overflow-hidden rounded border bg-white">
@@ -28,7 +27,7 @@
                         <td class="px-3 py-2">{{ $group->first_at }}</td>
                         <td class="px-3 py-2">{{ $group->last_at }}</td>
                         <td class="px-3 py-2">
-                            @if ($employees->isNotEmpty())
+                            @if ($canManage && $employees->isNotEmpty())
                                 <div class="flex flex-wrap items-center gap-2">
                                     <select
                                         class="rounded border px-2 py-1 text-sm"

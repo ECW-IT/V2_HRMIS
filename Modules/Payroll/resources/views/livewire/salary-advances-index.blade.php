@@ -11,11 +11,13 @@
             <h1 class="text-lg font-semibold text-slate-800">Salary advances</h1>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <button
-                type="button"
-                wire:click="openSyncForm"
-                class="rounded border border-sky-500 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-700 hover:bg-sky-100"
-            >Sync from API</button>
+            @if ($canManage)
+                <button
+                    type="button"
+                    wire:click="openSyncForm"
+                    class="rounded border border-sky-500 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-700 hover:bg-sky-100"
+                >Sync from API</button>
+            @endif
             @if ($canPay)
                 <button
                     type="button"
@@ -23,7 +25,9 @@
                     class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
                 >Paid</button>
             @endif
-            <button type="button" wire:click="openCreate" class="rounded border px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Add advance</button>
+            @if ($canManage)
+                <button type="button" wire:click="openCreate" class="rounded border px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Add advance</button>
+            @endif
         </div>
     </div>
 
@@ -88,7 +92,7 @@
                         <td class="px-3 py-2">{{ $advance->cashier_code ?? '—' }}</td>
                         <td class="px-3 py-2">{{ $advance->status->value }}</td>
                         <td class="px-3 py-2 text-right whitespace-nowrap">
-                            @if ($advance->status === $pending || $advance->status === $approved)
+                            @if ($canManage && ($advance->status === $pending || $advance->status === $approved))
                                 <button type="button" wire:click="cancel({{ $advance->id }})" class="text-sm text-slate-700">Cancel</button>
                             @endif
                             @if ($canConvert && $advance->status === $paid)
@@ -107,13 +111,11 @@
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
             <div class="w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-4 shadow-xl">
                 <h2 class="text-base font-semibold text-slate-800">Sync employee advances from API</h2>
-                <p class="mt-1 text-sm text-slate-500">Pull cashier cash movements for the selected month. Instalments 1 create a paid advance; more than 1 convert to a loan.</p>
-
                 @if ($formError)
                     <div class="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
                 @endif
                 @if ($notice !== '')
-                    <div class="mt-3 rounded bg-slate-100 px-3 py-2 text-sm text-slate-700">{{ $notice }}</div>
+                    <div class="mt-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{{ $notice }}</div>
                 @endif
 
                 <div class="mt-4 flex flex-wrap items-end gap-3">
@@ -197,8 +199,6 @@
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
             <div class="w-full max-w-md rounded-lg bg-white p-4 shadow-xl">
                 <h2 class="text-base font-semibold text-slate-800">Convert to loan</h2>
-                <p class="mt-1 text-sm text-slate-500">Set instalments and the first recovery month.</p>
-
                 @if ($formError)
                     <div class="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
                 @endif
@@ -232,8 +232,6 @@
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
             <div class="w-full max-w-md rounded-lg bg-white p-4 shadow-xl">
                 <h2 class="text-base font-semibold text-slate-800">Mark paid</h2>
-                <p class="mt-1 text-sm text-slate-500">Enter payment details. Instalments and first month convert the advance to a loan after payment.</p>
-
                 @if ($formError)
                     <div class="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
                 @endif
@@ -276,8 +274,6 @@
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
             <div class="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-4 shadow-xl">
                 <h2 class="text-base font-semibold text-slate-800">Add advance</h2>
-                <p class="mt-1 text-sm text-slate-500">Casual saves a single advance. Advance group adds an employee to a group card.</p>
-
                 @if ($formError)
                     <div class="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
                 @endif

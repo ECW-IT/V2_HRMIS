@@ -29,6 +29,15 @@ final class CompensationRequestService
             throw new AuthorizationException('You cannot change your own compensation.');
         }
 
+        if (in_array($operation, ['CHANGE_COMPONENT', 'END_COMPONENT'], true)
+            && isset($data['employee_component_id'])
+            && ! array_key_exists('old_amount', $data)) {
+            $current = EmployeeComponent::query()->find((int) $data['employee_component_id']);
+            if ($current !== null) {
+                $data['old_amount'] = (string) $current->amount;
+            }
+        }
+
         return $this->approvals->submit(
             'COMPENSATION_CHANGE',
             (int) $e->company_id,

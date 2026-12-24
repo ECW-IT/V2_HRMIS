@@ -2,9 +2,8 @@
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Bulk time profiles</h1>
-            <p class="text-sm text-slate-500">Change shift and time rules for several employees at once.</p>
         </div>
-        @if ($companyId !== null)
+        @if ($canManage && $companyId !== null)
             <button
                 type="button"
                 wire:click="openChangeShift"

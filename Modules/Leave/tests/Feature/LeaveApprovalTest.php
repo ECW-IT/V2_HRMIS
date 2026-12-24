@@ -11,15 +11,18 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Services\TimecardService;
 use Modules\Calendar\Services\PayPeriodService;
+use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\EmploymentService;
 use Modules\Leave\Database\Seeders\LeaveSeeder;
 use Modules\Leave\Enums\LeavePortion;
 use Modules\Leave\Enums\LeaveStatus;
 use Modules\Leave\Exceptions\InvalidLeaveRequest;
 use Modules\Leave\Models\LeaveLedgerEntry;
+use Modules\Leave\Models\LeaveRequest;
 use Modules\Leave\Models\LeaveType;
 use Modules\Leave\Services\LeaveBalanceService;
 use Modules\Leave\Services\LeaveService;
+use Modules\Workflow\Enums\ApprovalActionType;
 use Modules\Workflow\Services\ApprovalService;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
@@ -58,6 +61,56 @@ class LeaveApprovalTest extends TestCase
         return app(PayPeriodService::class)->ensure($e->company, $y, $m);
     }
 
+    /** A request still waiting in the old HOD/HR flow, as stored before leave was approved on save. */
+    private function legacyPending(Employment $e, string $date, User $by, array $opts = []): LeaveRequest
+    {
+        $request = LeaveRequest::query()->create([
+            'company_id' => $e->company_id,
+            'employment_id' => $e->id,
+            'leave_type_id' => $this->ml,
+            'date' => $date,
+            'portion' => LeavePortion::FULL,
+            'days' => 1.0,
+            'approved_by_employment_id' => $opts['approved_by_employment_id'] ?? null,
+            'status' => LeaveStatus::PENDING,
+            'requested_by' => $by->id,
+        ]);
+
+        $approval = app(ApprovalService::class)->submit(
+            'LEAVE_REQUEST',
+            (int) $e->company_id,
+            LeaveRequest::class,
+            $request->id,
+            ApprovalActionType::CREATE,
+            [
+                'leave_type_id' => $this->ml,
+                'date' => $date,
+                'portion' => LeavePortion::FULL->value,
+                'days' => 1.0,
+                'approved_by_employment_id' => $opts['approved_by_employment_id'] ?? null,
+            ],
+            $by,
+            (int) $e->id,
+        );
+        $request->update(['approval_request_id' => $approval->id]);
+
+        return $request->fresh(['approvalRequest']);
+    }
+
+    public function test_officer_request_is_approved_on_save_and_marks_the_timecard(): void
+    {
+        $e = $this->profiled('2026-01-01');
+        app(TimecardService::class)->compute($e, '2026-12-08');
+
+        $r = app(LeaveService::class)->request($e, $this->ml, '2026-12-08', LeavePortion::FULL, $this->officer($e));
+
+        $this->assertSame(LeaveStatus::APPROVED, $r->status);
+        $this->assertNull($r->approval_request_id);
+        $this->assertSame(7.0, app(LeaveBalanceService::class)->balance($e, $this->ml, $this->period($e, '2026-12')));
+        $t = Timecard::where('employment_id', $e->id)->whereDate('work_date', '2026-12-08')->sole();
+        $this->assertSame([$this->ml, '1.00'], [$t->leave_type_id, $t->leave_days]);
+    }
+
     public function test_manager_then_hr_approval_takes_the_days_and_marks_the_timecard(): void
     {
         $c = $this->company();
@@ -67,7 +120,7 @@ class LeaveApprovalTest extends TestCase
         $bossUser = User::factory()->forCompanies([$c])->withRole('line-manager')->create(['person_id' => $boss->person_id]);
         app(TimecardService::class)->compute($e, '2026-12-08');
 
-        $r = app(LeaveService::class)->request($e, $this->ml, '2026-12-08', LeavePortion::FULL, $this->officer($e));
+        $r = $this->legacyPending($e, '2026-12-08', $this->officer($e));
         $approvals = app(ApprovalService::class);
 
         $approvals->approve($r->approvalRequest, $bossUser);
@@ -90,14 +143,7 @@ class LeaveApprovalTest extends TestCase
         // Assignment manager has no user account; approved-by does — without preference the MANAGER step would skip.
         $approverUser = User::factory()->forCompanies([$c])->withRole('line-manager')->create(['person_id' => $approver->person_id]);
 
-        $r = app(LeaveService::class)->request(
-            $e,
-            $this->ml,
-            '2026-12-08',
-            LeavePortion::FULL,
-            $this->officer($e),
-            ['approved_by_employment_id' => $approver->id],
-        );
+        $r = $this->legacyPending($e, '2026-12-08', $this->officer($e), ['approved_by_employment_id' => $approver->id]);
         $approvals = app(ApprovalService::class);
 
         $this->assertSame(1, $r->approvalRequest->current_step);
@@ -109,7 +155,7 @@ class LeaveApprovalTest extends TestCase
     public function test_rejection_takes_nothing(): void
     {
         $e = $this->hired('2026-01-01');
-        $r = app(LeaveService::class)->request($e, $this->ml, '2026-12-08', LeavePortion::FULL, $this->officer($e));
+        $r = $this->legacyPending($e, '2026-12-08', $this->officer($e));
         app(ApprovalService::class)->reject($r->approvalRequest->fresh(), $this->hr($e), 'Not enough cover');
         $this->assertSame(LeaveStatus::REJECTED, $r->fresh()->status);
         $this->assertSame(0, LeaveLedgerEntry::where('kind', 'TAKEN')->count());
@@ -118,13 +164,10 @@ class LeaveApprovalTest extends TestCase
 
     public function test_approval_fails_if_the_balance_was_used_up_meanwhile(): void
     {
-        LeaveType::whereKey($this->ml)->update(['enforce_balance' => false]);
         $e = $this->hired('2026-01-01');
         $o = $this->officer($e);
-        $svc = app(LeaveService::class);
-        $a = $svc->request($e, $this->ml, '2026-12-15', LeavePortion::FULL, $o);
-        $b = $svc->request($e, $this->ml, '2026-12-16', LeavePortion::FULL, $o);
-        LeaveType::whereKey($this->ml)->update(['enforce_balance' => true]);
+        $a = $this->legacyPending($e, '2026-12-15', $o);
+        $b = $this->legacyPending($e, '2026-12-16', $o);
 
         // Use up balance with pre-approved leaves except the pending ones still hold available down.
         // Simulate: approve first after reducing available via other approved days.
@@ -171,7 +214,7 @@ class LeaveApprovalTest extends TestCase
             $this->addToAssertionCount(1);
         }
 
-        $pending = app(LeaveService::class)->request($e, $this->ml, '2026-12-09', LeavePortion::FULL, $o);
+        $pending = $this->legacyPending($e, '2026-12-09', $o);
         $cancelled = app(LeaveService::class)->cancel($pending, $o);
         $this->assertSame(LeaveStatus::CANCELLED, $cancelled->status);
     }

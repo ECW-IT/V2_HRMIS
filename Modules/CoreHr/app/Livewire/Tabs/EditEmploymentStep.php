@@ -7,6 +7,7 @@ use Illuminate\View\View;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use Modules\Attendance\Enums\OtMode;
+use Modules\Attendance\Models\BiometricEnrolment;
 use Modules\Attendance\Models\DeviceGroup;
 use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Services\TimeProfileService;
@@ -18,11 +19,16 @@ use Modules\CoreHr\Livewire\Concerns\SubmitsEmploymentRequests;
 use Modules\CoreHr\Livewire\HireWizard;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Support\AssignmentLookup;
+use Modules\CoreHr\Support\EditChangePreview;
 use Modules\CoreHr\Support\OrgUnitOptions;
 use Modules\Organisation\Enums\OrgUnitType;
+use Modules\Organisation\Models\Designation;
 use Modules\Organisation\Models\EmployeeCategory;
+use Modules\Organisation\Models\Location;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Models\StaffWorkCategory;
+use Modules\Payroll\Models\PayGroup;
+use Modules\Payroll\Services\PayRateService;
 
 class EditEmploymentStep extends Component
 {
@@ -58,6 +64,15 @@ class EditEmploymentStep extends Component
     public bool $foodLunch = false;
 
     public bool $foodDinner = false;
+
+    public string $breakfastAmount = '';
+
+    public string $lunchAmount = '';
+
+    public string $dinnerAmount = '';
+
+    /** Read-only total of ticked breakfast, lunch and dinner pay rates. */
+    public string $mealsAmount = '';
 
     public string $employmentDetailsMessage = '';
 
@@ -108,6 +123,8 @@ class EditEmploymentStep extends Component
     public string $attendanceInactiveFrom = '';
 
     public bool $payrollActive = true;
+
+    public string $payGroupId = '';
 
     public string $moduleFlagsMessage = '';
 
@@ -181,6 +198,7 @@ class EditEmploymentStep extends Component
         $this->foodBreakfast = (bool) $employment->food_breakfast;
         $this->foodLunch = (bool) $employment->food_lunch;
         $this->foodDinner = (bool) $employment->food_dinner;
+        $this->refreshMealPayRateAmounts();
         $this->employeeCategoryId = $employment->employee_category_id;
         $this->staffWorkCategoryId = $employment->staff_work_category_id;
         $this->hrmisActive = (bool) $employment->hrmis_active;
@@ -188,6 +206,7 @@ class EditEmploymentStep extends Component
         $this->attendanceInactiveFrom = $employment->attendance_inactive_from?->toDateString()
             ?? CarbonImmutable::now(config('app.timezone'))->toDateString();
         $this->payrollActive = (bool) $employment->payroll_active;
+        $this->payGroupId = $employment->pay_group_id !== null ? (string) $employment->pay_group_id : '';
 
         $today = CarbonImmutable::now(config('app.timezone'))->toDateString();
         $hire = $employment->hire_date->toDateString();
@@ -207,6 +226,21 @@ class EditEmploymentStep extends Component
         $this->breakAvailable = $this->yesNo($profile?->break_available);
 
         $this->loadAssignmentFields();
+    }
+
+    public function updatedFoodBreakfast(): void
+    {
+        $this->refreshMealPayRateAmounts();
+    }
+
+    public function updatedFoodLunch(): void
+    {
+        $this->refreshMealPayRateAmounts();
+    }
+
+    public function updatedFoodDinner(): void
+    {
+        $this->refreshMealPayRateAmounts();
     }
 
     public function updatedType(): void
@@ -445,6 +479,7 @@ class EditEmploymentStep extends Component
             'foodBreakfast' => ['boolean'],
             'foodLunch' => ['boolean'],
             'foodDinner' => ['boolean'],
+            'payGroupId' => ['nullable'],
         ], [
             'epfNo.required' => 'Enter the EPF number when EPF liable is selected.',
         ]);
@@ -457,6 +492,7 @@ class EditEmploymentStep extends Component
                     ? trim((string) ($this->employment->epf_no ?? ''))
                     : trim($this->epfNo)),
             'confirmation_due_date' => $this->confirmationDueDate !== '' ? $this->confirmationDueDate : null,
+            'pay_group_id' => $this->payGroupId !== '' ? (int) $this->payGroupId : null,
         ];
         if (! $this->profileSheet) {
             $details['hostel_available'] = $this->hostelAvailable;
@@ -470,6 +506,7 @@ class EditEmploymentStep extends Component
                 ? trim((string) $this->employment->epf_no)
                 : null,
             'confirmation_due_date' => $this->employment->confirmation_due_date?->toDateString(),
+            'pay_group_id' => $this->employment->pay_group_id !== null ? (int) $this->employment->pay_group_id : null,
         ];
         if (! $this->profileSheet) {
             $current['hostel_available'] = (bool) $this->employment->hostel_available;
@@ -650,9 +687,15 @@ class EditEmploymentStep extends Component
             return;
         }
 
-        if ($this->submitRequest('UPDATE_STAFF_CATEGORY', [
+        $payload = [
             'staff_work_category_id' => $categoryId,
-        ])) {
+        ];
+        $reason = trim($this->reason);
+        if ($reason !== '') {
+            $payload['reason'] = $reason;
+        }
+
+        if ($this->submitRequest('UPDATE_STAFF_CATEGORY', $payload)) {
             $this->staffWorkMessage = $this->message;
         }
     }
@@ -1094,7 +1137,8 @@ class EditEmploymentStep extends Component
         $employment = $this->employment;
         $detailsChanged = ((bool) $employment->epf_liable) !== $this->epfLiable
             || (string) ($employment->epf_no ?? '') !== trim($this->epfNo)
-            || ($employment->confirmation_due_date?->toDateString() ?? '') !== $this->confirmationDueDate;
+            || ($employment->confirmation_due_date?->toDateString() ?? '') !== $this->confirmationDueDate
+            || (string) ($employment->pay_group_id ?? '') !== $this->payGroupId;
         if (! $this->profileSheet) {
             $detailsChanged = $detailsChanged
                 || (bool) $employment->hostel_available !== $this->hostelAvailable
@@ -1186,6 +1230,175 @@ class EditEmploymentStep extends Component
         $this->dispatch('edit-form-error', message: $message);
     }
 
+    #[On('collect-edit-preview')]
+    public function collectEditPreview(): array
+    {
+        $this->skipRender();
+        $rows = $this->buildEditPreviewRows();
+        $this->dispatch('edit-preview-chunk', changes: $rows);
+
+        return $rows;
+    }
+
+    /** @return list<array{field: string, label: string, old: string, new: string}> */
+    public function previewEditChanges(): array
+    {
+        $this->skipRender();
+
+        return $this->buildEditPreviewRows();
+    }
+
+    /** @return list<array{field: string, label: string, old: string, new: string}> */
+    private function buildEditPreviewRows(): array
+    {
+        $employment = $this->employment->fresh(['employeeCategory', 'staffWorkCategory']) ?? $this->employment;
+        $assignment = $employment->assignmentOn(now(config('app.timezone'))->toDateString());
+        $assignment?->loadMissing(['designation', 'orgUnit', 'location']);
+        $rows = [];
+
+        $compare = function (string $field, mixed $old, mixed $new, ?string $label = null) use (&$rows): void {
+            $oldDisplay = EditChangePreview::display($old);
+            $newDisplay = EditChangePreview::display($new);
+            if ($oldDisplay === $newDisplay) {
+                return;
+            }
+            $rows[] = EditChangePreview::row(
+                $field,
+                $label ?? EditChangePreview::labelFor($field),
+                $old,
+                $new,
+            );
+        };
+
+        $currentAppointment = ($employment->appointment_date ?? $employment->hire_date)?->toDateString();
+        $compare('appointment_date', $currentAppointment, $this->appointmentDate);
+
+        $compare('type', $employment->type->value, $this->type);
+        $compare(
+            'employee_category_id',
+            $employment->employeeCategory?->name,
+            $this->resolveOptionName(EmployeeCategory::class, $this->employeeCategoryId),
+            EditChangePreview::labelFor('employee_category_id'),
+        );
+
+        $compare('epf_liable', (bool) $employment->epf_liable, (bool) $this->epfLiable);
+        $compare(
+            'epf_no',
+            $employment->epf_no,
+            trim($this->epfNo) !== '' ? trim($this->epfNo) : null,
+        );
+        $compare(
+            'confirmation_due_date',
+            $employment->confirmation_due_date?->toDateString(),
+            trim($this->confirmationDueDate) !== '' ? trim($this->confirmationDueDate) : null,
+        );
+
+        $compare(
+            'staff_work_category_id',
+            $employment->staffWorkCategory?->name,
+            $this->resolveOptionName(StaffWorkCategory::class, $this->staffWorkCategoryId),
+        );
+
+        $compare('hrmis_active', (bool) $employment->hrmis_active, (bool) $this->hrmisActive);
+        $compare('attendance_active', (bool) $employment->attendance_active, (bool) $this->attendanceActive);
+        $compare('payroll_active', (bool) $employment->payroll_active, (bool) $this->payrollActive);
+
+        $compare(
+            'designation_id',
+            $assignment?->designation?->name,
+            $this->resolveOptionName(Designation::class, $this->designationId),
+        );
+
+        $assignment?->orgUnit?->loadMissing(['parent.parent']);
+        [$oldDepartment, $oldSection, $oldSubsection] = $this->orgTreeNames($assignment?->orgUnit);
+        $compare('department_id', $oldDepartment, $this->resolveOptionName(OrgUnit::class, $this->departmentId));
+        $compare('section_id', $oldSection, $this->resolveOptionName(OrgUnit::class, $this->sectionId));
+        $compare('subsection_id', $oldSubsection, $this->resolveOptionName(OrgUnit::class, $this->subsectionId));
+        $compare(
+            'location_id',
+            $assignment?->location?->name,
+            $this->resolveOptionName(Location::class, $this->locationId),
+        );
+
+        $compare(
+            'pay_group_id',
+            $employment->pay_group_id !== null
+                ? PayGroup::query()->whereKey((int) $employment->pay_group_id)->value('name')
+                : 'Use category pay group',
+            $this->payGroupId !== ''
+                ? PayGroup::query()->whereKey((int) $this->payGroupId)->value('name')
+                : 'Use category pay group',
+        );
+
+        $today = now(config('app.timezone'))->toDateString();
+        $profile = app(TimeProfileService::class)->on($employment, $today);
+        $compare(
+            'shift_id',
+            $profile?->shift_id !== null
+                ? Shift::query()->whereKey((int) $profile->shift_id)->value('name')
+                : null,
+            $this->shiftId !== null && $this->shiftId !== ''
+                ? Shift::query()->whereKey((int) $this->shiftId)->value('name')
+                : null,
+        );
+        $compare(
+            'ot_mode',
+            EditChangePreview::choiceLabel($profile?->ot_mode instanceof OtMode ? $profile->ot_mode->value : 'DEFAULT'),
+            EditChangePreview::choiceLabel($this->otMode !== '' ? $this->otMode : 'DEFAULT'),
+        );
+        $compare(
+            'late_deduction',
+            EditChangePreview::choiceLabel($this->yesNo($profile?->late_deduction)),
+            EditChangePreview::choiceLabel($this->lateDeduction),
+        );
+        $compare(
+            'evening_late',
+            EditChangePreview::choiceLabel($this->yesNo($profile?->evening_late)),
+            EditChangePreview::choiceLabel($this->eveningLate),
+        );
+
+        if ($this->deviceUserId !== null && $this->deviceUserId !== '') {
+            $enrolment = BiometricEnrolment::query()
+                ->where('employment_id', $employment->id)
+                ->whereDate('valid_from', '<=', $today)
+                ->where(function ($query) use ($today) {
+                    $query->whereNull('valid_to')
+                        ->orWhereDate('valid_to', '>=', $today);
+                })
+                ->orderByDesc('valid_from')
+                ->first();
+            $compare('device_user_id', $enrolment?->device_user_id, $this->deviceUserId);
+        }
+
+        return $rows;
+    }
+
+    private function resolveOptionName(string $modelClass, mixed $id): ?string
+    {
+        if ($id === null || $id === '') {
+            return null;
+        }
+
+        return $modelClass::query()->whereKey((int) $id)->value('name');
+    }
+
+    /** @return array{0: ?string, 1: ?string, 2: ?string} */
+    private function orgTreeNames(?OrgUnit $unit): array
+    {
+        if ($unit === null) {
+            return [null, null, null];
+        }
+
+        $unit->loadMissing(['parent.parent']);
+
+        return match ($unit->type) {
+            OrgUnitType::DEPARTMENT => [$unit->name, null, null],
+            OrgUnitType::SECTION => [$unit->parent?->name, $unit->name, null],
+            OrgUnitType::SUBSECTION => [$unit->parent?->parent?->name, $unit->parent?->name, $unit->name],
+            default => [$unit->name, null, null],
+        };
+    }
+
     #[On('save-edit-form')]
     public function saveFromEditForm(TimeProfileService $profiles, string $reason = '', string $effectiveDate = ''): void
     {
@@ -1195,6 +1408,10 @@ class EditEmploymentStep extends Component
         if (trim($effectiveDate) !== '') {
             $this->effectiveFrom = trim($effectiveDate);
             $this->enrolFrom = trim($effectiveDate);
+            $this->shiftEffectiveFrom = trim($effectiveDate);
+            $this->otEffectiveFrom = trim($effectiveDate);
+            $this->lateEffectiveFrom = trim($effectiveDate);
+            $this->breakEffectiveFrom = trim($effectiveDate);
         }
 
         $this->save($profiles);
@@ -1276,66 +1493,90 @@ class EditEmploymentStep extends Component
             }
         }
 
-        $shiftProfile = $this->shiftEffectiveFrom !== ''
-            ? $profiles->on($employment, $this->shiftEffectiveFrom)
-            : null;
-        if ($this->shiftId !== null && $this->shiftId !== ''
-            && ($shiftProfile === null || (int) $shiftProfile->shift_id !== (int) $this->shiftId)) {
-            $this->saveShift($profiles);
-            if ($this->shiftError !== '') {
-                $this->errorMessage = $this->shiftError;
+        if ($this->unifiedApprovalSave) {
+            $timeProfile = $this->shiftEffectiveFrom !== ''
+                ? $profiles->on($employment, $this->shiftEffectiveFrom)
+                : null;
+            $currentOt = $timeProfile?->ot_mode instanceof OtMode ? $timeProfile->ot_mode->value : 'DEFAULT';
+            $shiftChanged = $this->shiftId !== null && $this->shiftId !== ''
+                && ($timeProfile === null || (int) $timeProfile->shift_id !== (int) $this->shiftId);
+            $otChanged = $timeProfile !== null && $this->otMode !== $currentOt;
+            $lateChanged = $timeProfile !== null && $this->lateDeduction !== $this->yesNo($timeProfile->late_deduction);
+            $eveningChanged = $timeProfile !== null && $this->eveningLate !== $this->yesNo($timeProfile->evening_late);
+            $breakChanged = $timeProfile !== null && $this->breakAvailable !== $this->yesNo($timeProfile->break_available);
 
-                return;
+            if ($shiftChanged || $otChanged || $lateChanged || $eveningChanged || $breakChanged) {
+                $this->saveTimeProfileSection($profiles);
+                if ($this->timeProfileError !== '') {
+                    $this->errorMessage = $this->timeProfileError;
+
+                    return;
+                }
+                $sent++;
             }
-            $sent++;
-        }
+        } else {
+            $shiftProfile = $this->shiftEffectiveFrom !== ''
+                ? $profiles->on($employment, $this->shiftEffectiveFrom)
+                : null;
+            if ($this->shiftId !== null && $this->shiftId !== ''
+                && ($shiftProfile === null || (int) $shiftProfile->shift_id !== (int) $this->shiftId)) {
+                $this->saveShift($profiles);
+                if ($this->shiftError !== '') {
+                    $this->errorMessage = $this->shiftError;
 
-        $otProfile = $this->otEffectiveFrom !== ''
-            ? $profiles->on($employment, $this->otEffectiveFrom)
-            : null;
-        $currentOt = $otProfile?->ot_mode instanceof OtMode ? $otProfile->ot_mode->value : 'DEFAULT';
-        if ($otProfile !== null && $this->otMode !== $currentOt) {
-            $this->saveOtMode($profiles);
-            if ($this->otModeError !== '') {
-                $this->errorMessage = $this->otModeError;
-
-                return;
+                    return;
+                }
+                $sent++;
             }
-            $sent++;
-        }
 
-        $lateProfile = $this->lateEffectiveFrom !== ''
-            ? $profiles->on($employment, $this->lateEffectiveFrom)
-            : null;
-        if ($lateProfile !== null && (
-            $this->lateDeduction !== $this->yesNo($lateProfile->late_deduction)
-            || $this->eveningLate !== $this->yesNo($lateProfile->evening_late)
-        )) {
-            $this->saveLateDeduction($profiles);
-            if ($this->lateDeductionError !== '') {
-                $this->errorMessage = $this->lateDeductionError;
+            $otProfile = $this->otEffectiveFrom !== ''
+                ? $profiles->on($employment, $this->otEffectiveFrom)
+                : null;
+            $currentOt = $otProfile?->ot_mode instanceof OtMode ? $otProfile->ot_mode->value : 'DEFAULT';
+            if ($otProfile !== null && $this->otMode !== $currentOt) {
+                $this->saveOtMode($profiles);
+                if ($this->otModeError !== '') {
+                    $this->errorMessage = $this->otModeError;
 
-                return;
+                    return;
+                }
+                $sent++;
             }
-            $sent++;
-        }
 
-        $breakProfile = $this->breakEffectiveFrom !== ''
-            ? $profiles->on($employment, $this->breakEffectiveFrom)
-            : null;
-        if ($breakProfile !== null && $this->breakAvailable !== $this->yesNo($breakProfile->break_available)) {
-            $this->saveBreakAvailable($profiles);
-            if ($this->breakAvailableError !== '') {
-                $this->errorMessage = $this->breakAvailableError;
+            $lateProfile = $this->lateEffectiveFrom !== ''
+                ? $profiles->on($employment, $this->lateEffectiveFrom)
+                : null;
+            if ($lateProfile !== null && (
+                $this->lateDeduction !== $this->yesNo($lateProfile->late_deduction)
+                || $this->eveningLate !== $this->yesNo($lateProfile->evening_late)
+            )) {
+                $this->saveLateDeduction($profiles);
+                if ($this->lateDeductionError !== '') {
+                    $this->errorMessage = $this->lateDeductionError;
 
-                return;
+                    return;
+                }
+                $sent++;
             }
-            $sent++;
+
+            $breakProfile = $this->breakEffectiveFrom !== ''
+                ? $profiles->on($employment, $this->breakEffectiveFrom)
+                : null;
+            if ($breakProfile !== null && $this->breakAvailable !== $this->yesNo($breakProfile->break_available)) {
+                $this->saveBreakAvailable($profiles);
+                if ($this->breakAvailableError !== '') {
+                    $this->errorMessage = $this->breakAvailableError;
+
+                    return;
+                }
+                $sent++;
+            }
         }
 
         $detailsChanged = ((bool) $employment->epf_liable) !== $this->epfLiable
             || (string) ($employment->epf_no ?? '') !== trim($this->epfNo)
-            || ($employment->confirmation_due_date?->toDateString() ?? '') !== $this->confirmationDueDate;
+            || ($employment->confirmation_due_date?->toDateString() ?? '') !== $this->confirmationDueDate
+            || (string) ($employment->pay_group_id ?? '') !== $this->payGroupId;
         if (! $this->profileSheet) {
             $detailsChanged = $detailsChanged
                 || (bool) $employment->hostel_available !== $this->hostelAvailable
@@ -1447,6 +1688,7 @@ class EditEmploymentStep extends Component
                         ->orderBy('name')
                         ->get(['id', 'name']);
                 }),
+                'payGroups' => once(fn () => PayGroup::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])),
                 'staffWorkCategories' => once(function () use ($staffCategoryId) {
                     return StaffWorkCategory::query()
                         ->where(function ($query) use ($staffCategoryId) {
@@ -1511,5 +1753,50 @@ class EditEmploymentStep extends Component
 
             return $category?->timeRuleSummary() ?? '';
         });
+    }
+
+    private function refreshMealPayRateAmounts(): void
+    {
+        $on = CarbonImmutable::now(config('app.timezone'))->toDateString();
+        $rates = app(PayRateService::class);
+        $amounts = $rates->currentAmountsFor(
+            (int) $this->employment->company_id,
+            ['BREAKFAST', 'LUNCH', 'DINNER'],
+            $on,
+        );
+
+        $this->breakfastAmount = $this->foodBreakfast
+            ? $this->formatMealAmount($amounts['BREAKFAST'] ?? '')
+            : '';
+        $this->lunchAmount = $this->foodLunch
+            ? $this->formatMealAmount($amounts['LUNCH'] ?? '')
+            : '';
+        $this->dinnerAmount = $this->foodDinner
+            ? $this->formatMealAmount($amounts['DINNER'] ?? '')
+            : '';
+
+        if (! $this->foodBreakfast && ! $this->foodLunch && ! $this->foodDinner) {
+            $this->mealsAmount = '';
+
+            return;
+        }
+
+        $this->mealsAmount = $this->formatMealAmount($rates->mealsTotalForFlags(
+            (int) $this->employment->company_id,
+            $this->foodBreakfast,
+            $this->foodLunch,
+            $this->foodDinner,
+            $on,
+        ));
+    }
+
+    private function formatMealAmount(string $amount): string
+    {
+        $plain = str_replace(',', '', trim($amount));
+        if ($plain === '' || ! is_numeric($plain)) {
+            return '';
+        }
+
+        return number_format((float) $plain, 2, '.', ',');
     }
 }

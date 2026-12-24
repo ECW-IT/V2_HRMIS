@@ -283,6 +283,8 @@ Add `table-compact` on the `<table>` element. Rows become ~28 px tall, text 13 p
 
 ### Label
 
+Form and section labels use **Capitalize Each Word** (CSS `text-transform: capitalize` on `label`, sheet titles, and table header labels).
+
 ```blade
 <label class="mb-1 block text-xs font-medium text-gray-600">
     Field Name <span class="text-red-500">*</span>

@@ -44,4 +44,45 @@ class AttendanceTiersScreenTest extends TestCase
 
         $this->assertTrue(AttendanceAllowanceTier::query()->where('code', 'FULL')->exists());
     }
+
+    public function test_officer_can_edit_an_existing_tier_in_place(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $company = $this->company();
+        $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $tier = AttendanceAllowanceTier::query()->create([
+            'code' => 'T1',
+            'name' => 'Tier 1',
+            'base_amount' => '5000.00',
+            'per_day_rate' => '1000.00',
+            'deduct_per_absent_day' => '0.00',
+            'max_absent_days' => '3.00',
+            'effective_from' => '2026-01-01',
+            'effective_to' => null,
+        ]);
+
+        Livewire::test(AttendanceTiersIndex::class)
+            ->call('openEdit', $tier->id)
+            ->assertSet('editingId', $tier->id)
+            ->assertSet('showForm', true)
+            ->set('name', 'Stage 01')
+            ->set('base_amount', '5000.00')
+            ->set('per_day_rate', '500.00')
+            ->set('max_absent_days', '3.00')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSet('showForm', false)
+            ->assertSet('editingId', null)
+            ->assertSee('Stage 01');
+
+        $this->assertSame(1, AttendanceAllowanceTier::query()->where('code', 'T1')->count());
+        $tier->refresh();
+        $this->assertSame('Stage 01', $tier->name);
+        $this->assertSame('5000.00', (string) $tier->base_amount);
+        $this->assertSame('500.00', (string) $tier->per_day_rate);
+        $this->assertSame('500.00', (string) $tier->deduct_per_absent_day);
+        $this->assertSame('3.00', (string) $tier->max_absent_days);
+    }
 }

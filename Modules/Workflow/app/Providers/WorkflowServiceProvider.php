@@ -3,6 +3,7 @@
 namespace Modules\Workflow\Providers;
 
 use Livewire\Livewire;
+use Modules\Workflow\Console\BackfillApprovalFieldRows;
 use Modules\Workflow\Livewire\MyApprovals;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
@@ -23,7 +24,9 @@ class WorkflowServiceProvider extends ModuleServiceProvider
      *
      * @var string[]
      */
-    // protected array $commands = [];
+    protected array $commands = [
+        BackfillApprovalFieldRows::class,
+    ];
 
     /**
      * Provider classes to register.

@@ -2,6 +2,7 @@
 
 namespace Modules\CoreHr\Livewire;
 
+use App\Support\UniqueCode;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Component;
@@ -61,6 +62,15 @@ class DocumentTypesIndex extends Component
     {
         $this->authorize('settings.manage');
 
+        if ($this->editingId === null && trim($this->code) === '') {
+            $this->code = UniqueCode::fromName(
+                $this->name,
+                fn (string $code): bool => DocumentType::query()->where('code', $code)->exists(),
+                30,
+                'DOC',
+            );
+        }
+
         $validated = $this->validate([
             'code' => ['required', 'string', 'max:30', Rule::unique('document_types', 'code')->ignore($this->editingId)],
             'name' => ['required', 'string', 'max:100'],
@@ -78,7 +88,11 @@ class DocumentTypesIndex extends Component
         if ($this->editingId === null) {
             DocumentType::query()->create($payload + ['is_active' => true]);
         } else {
-            DocumentType::query()->findOrFail($this->editingId)->update($payload);
+            DocumentType::query()->findOrFail($this->editingId)->update([
+                'name' => $payload['name'],
+                'requires_expiry' => $payload['requires_expiry'],
+                'is_mandatory' => $payload['is_mandatory'],
+            ]);
         }
 
         $this->closeForm();

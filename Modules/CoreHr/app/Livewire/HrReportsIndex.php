@@ -3,17 +3,18 @@
 namespace Modules\CoreHr\Livewire;
 
 use App\Support\Company\CompanyContext;
+use App\Support\Reports\ReportEmploymentFilter;
 use App\Support\Reports\ReportsNav;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\CoreHr\Exports\HrReportExport;
-use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\EmployeeDetailReportService;
 use Modules\CoreHr\Services\HrReportService;
+use Modules\CoreHr\Support\OrgUnitOptions;
+use Modules\Leave\Models\LeaveType;
 use Modules\Organisation\Models\Company;
-use Modules\Organisation\Models\OrgUnit;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -29,13 +30,13 @@ class HrReportsIndex extends Component
 
     public string $month = '';
 
-    public string $leaveMode = 'range';
-
-    public string $leaveDate = '';
+    public string|int|null $leaveTypeId = null;
 
     public string $statusFilter = 'all';
 
-    public string|int|null $orgUnitId = null;
+    public string $callingName = '';
+
+    public string|int|null $departmentId = null;
 
     /** @var list<string> */
     public array $selectedColumns = [];
@@ -62,7 +63,6 @@ class HrReportsIndex extends Component
         $this->month = $now->format('Y-m');
         $this->dateFrom = $now->copy()->startOfMonth()->toDateString();
         $this->dateTo = $now->toDateString();
-        $this->leaveDate = $now->toDateString();
         $this->resetColumnsForReportType();
     }
 
@@ -77,7 +77,11 @@ class HrReportsIndex extends Component
 
     public function selectAllColumns(): void
     {
-        $this->selectedColumns = array_keys($this->detailService()->flatCatalog(Auth::user()));
+        $catalog = $this->detailService()->columnCatalog(Auth::user(), $this->reportType);
+        $this->selectedColumns = array_keys(array_merge(
+            $catalog['hrm'] ?? [],
+            $catalog['payroll'] ?? [],
+        ));
     }
 
     public function deselectAllColumns(): void
@@ -129,11 +133,15 @@ class HrReportsIndex extends Component
             'date_from' => $this->dateFrom,
             'date_to' => $this->dateTo,
             'month' => $this->month,
-            'leave_mode' => $this->leaveMode,
-            'leave_date' => $this->leaveDate,
+            'leave_type_id' => $this->leaveTypeId !== null && $this->leaveTypeId !== ''
+                ? (int) $this->leaveTypeId
+                : null,
             'status' => $this->statusFilter,
-            'org_unit_id' => $this->orgUnitId !== null && $this->orgUnitId !== ''
-                ? (int) $this->orgUnitId
+            'org_unit_id' => null,
+            'employee_no' => '',
+            'calling_name' => trim($this->callingName),
+            'department_id' => $this->departmentId !== null && $this->departmentId !== ''
+                ? (int) $this->departmentId
                 : null,
             'selected_columns' => $this->selectedColumns,
             'user' => Auth::user(),
@@ -155,9 +163,19 @@ class HrReportsIndex extends Component
         return app(EmployeeDetailReportService::class);
     }
 
+    /** @return array<string, string> */
+    private function screenReportTypes(): array
+    {
+        return array_diff_key(HrReportService::TYPES, [
+            'detail' => true,
+            'summary' => true,
+            'inactive' => true,
+        ]);
+    }
+
     private function usesColumnPicker(): bool
     {
-        return in_array($this->reportType, ['detail', 'active', 'inactive'], true);
+        return in_array($this->reportType, ['detail', 'active', 'inactive', 'resigned'], true);
     }
 
     private function resetColumnsForReportType(): void
@@ -167,14 +185,14 @@ class HrReportsIndex extends Component
         }
 
         // Detail: small default set.
-        // Active/inactive: all HRM (+ payroll/bank) columns — not attendance/leave (those need a month).
+        // Active/inactive/resigned: all HRM (+ payroll/bank) columns — not attendance/leave (those need a month).
         if ($this->reportType === 'detail') {
             $this->selectedColumns = EmployeeDetailReportService::DEFAULT_COLUMNS;
 
             return;
         }
 
-        $catalog = $this->detailService()->columnCatalog(Auth::user());
+        $catalog = $this->detailService()->columnCatalog(Auth::user(), $this->reportType);
         $this->selectedColumns = array_keys(array_merge(
             $catalog['hrm'] ?? [],
             $catalog['payroll'] ?? [],
@@ -186,46 +204,29 @@ class HrReportsIndex extends Component
         $this->authorize('employee.view');
 
         $companyId = CompanyContext::id();
-        $employees = $companyId === null
-            ? collect()
-            : Employment::query()
-                ->where('company_id', $companyId)
-                ->with('person')
-                ->orderBy('employee_no')
-                ->get()
-                ->mapWithKeys(fn (Employment $e) => [
-                    $e->id => $e->employee_no.' — '.$e->person->name_with_initials,
-                ]);
-
-        $orgUnits = $companyId === null
-            ? collect()
-            : OrgUnit::query()
-                ->where('company_id', $companyId)
-                ->where('is_active', true)
-                ->orderBy('name')
-                ->get()
-                ->mapWithKeys(fn (OrgUnit $u) => [$u->id => $u->name]);
+        $employeeOptions = ReportEmploymentFilter::employeeOptions($companyId);
 
         $usesColumns = $this->usesColumnPicker();
-        $columnGroups = $usesColumns
-            ? $this->detailService()->columnCatalog(Auth::user())
-            : ['hrm' => [], 'attendance' => [], 'payroll' => [], 'leave' => []];
+        $catalog = $usesColumns ? $this->detailService()->columnCatalog(Auth::user(), $this->reportType) : [];
+        $columnGroups = [
+            'hrm' => $catalog['hrm'] ?? [],
+            'payroll' => $catalog['payroll'] ?? [],
+        ];
 
         $needsDetailPeriod = $usesColumns
             && $this->detailService()->needsPeriod($this->selectedColumns);
 
         return view('corehr::livewire.hr-reports-index', [
-            'reportTypes' => HrReportService::TYPES,
-            'employees' => $employees,
-            'orgUnits' => $orgUnits,
+            'reportTypes' => $this->screenReportTypes(),
+            'employeeOptions' => $employeeOptions,
+            'departments' => $companyId === null ? [] : OrgUnitOptions::departments($companyId),
+            'leaveTypes' => LeaveType::query()->orderBy('name')->get(['id', 'name']),
             'columnGroups' => $columnGroups,
             'needsDetailPeriod' => $needsDetailPeriod,
             'usesColumnPicker' => $usesColumns,
             'groupLabels' => [
                 'hrm' => 'Employee (HRM)',
-                'attendance' => 'Attendance',
                 'payroll' => 'Payroll',
-                'leave' => 'Leave',
             ],
         ])->layout('components.layouts.module', [
             'moduleName' => 'Reports',

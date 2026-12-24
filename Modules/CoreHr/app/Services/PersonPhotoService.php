@@ -12,7 +12,7 @@ final class PersonPhotoService
 {
     private const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png'];
 
-    private const MAX_BYTES = 2 * 1024 * 1024;
+    private const MAX_BYTES = 5 * 1024 * 1024;
 
     public function store(Person $person, UploadedFile $file): string
     {

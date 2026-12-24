@@ -58,6 +58,8 @@ class PayEntriesScreenTest extends TestCase
 
         Livewire::test(PayEntriesIndex::class)
             ->call('openCreate')
+            ->assertSee('BONUSX')
+            ->assertSee('Bonus entry')
             ->set('payPeriodId', (string) $period->id)
             ->set('employmentId', (string) $employment->id)
             ->set('component_code', 'BONUSX')

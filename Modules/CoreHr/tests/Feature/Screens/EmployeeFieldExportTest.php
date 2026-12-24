@@ -1,0 +1,362 @@
+<?php
+
+namespace Modules\CoreHr\Tests\Feature\Screens;
+
+use App\Models\User;
+use App\Support\Company\CompanyContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Facades\Excel;
+use Modules\CoreHr\Enums\ExitReason;
+use Modules\CoreHr\Exports\EmployeeFieldTemplateExport;
+use Modules\CoreHr\Livewire\EmployeesIndex;
+use Modules\CoreHr\Services\EmploymentService;
+use Modules\Organisation\Enums\OrgUnitType;
+use Modules\Organisation\Models\OrgUnit;
+use Modules\Payroll\Models\EmployeeComponent;
+use Modules\Payroll\Models\PayComponent;
+use Modules\Payroll\Services\CompensationService;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Tests\Support\HrFixtures;
+use Tests\TestCase;
+
+class EmployeeFieldExportTest extends TestCase
+{
+    use HrFixtures;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+        $this->travelTo('2026-12-15');
+    }
+
+    public function test_employees_page_shows_export_data(): void
+    {
+        $company = $this->company();
+        $this->hired(c: $company);
+        $this->loginAs('hr-officer', $company);
+        CompanyContext::set($company->id);
+
+        $this->get(route('employees.index'))
+            ->assertOk()
+            ->assertSee('Export data')
+            ->assertSee('Upload data');
+    }
+
+    public function test_calling_name_export_includes_active_company_employees_and_current_values(): void
+    {
+        $company = $this->company();
+        $other = $this->company();
+        $active = $this->hired(c: $company);
+        $active->person->update(['calling_name' => 'Sunil']);
+        $second = $this->hired(c: $company);
+        $second->person->update(['calling_name' => 'Nimal']);
+        $foreign = $this->hired(c: $other);
+        $foreign->person->update(['calling_name' => 'Other Co']);
+        $exited = app(EmploymentService::class)->exit($this->hired(c: $company), '2026-06-30', ExitReason::RESIGNATION);
+        $exited->person->update(['calling_name' => 'Left']);
+
+        $user = $this->loginAs('hr-officer', $company);
+        CompanyContext::set($company->id);
+
+        Excel::fake();
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('exportFieldKey', 'calling_name')
+            ->call('downloadExportData');
+
+        Excel::assertDownloaded('employee_field_calling_name.xlsx', function (EmployeeFieldTemplateExport $export) use ($active, $second, $foreign, $exited) {
+            $this->assertSame(['Emp no', 'Calling name', 'Data'], $export->headings());
+
+            $rows = collect($export->array())->keyBy(fn (array $row) => $row[0]);
+
+            return $rows->has($active->employee_no)
+                && $rows[$active->employee_no][2] === 'Sunil'
+                && $rows->has($second->employee_no)
+                && $rows[$second->employee_no][2] === 'Nimal'
+                && ! $rows->has($foreign->employee_no)
+                && ! $rows->has($exited->employee_no);
+        });
+
+        $this->assertNotNull($user);
+    }
+
+    public function test_calling_name_upload_updates_immediately(): void
+    {
+        $company = $this->company();
+        $employee = $this->hired(c: $company);
+        $employee->person->update(['calling_name' => 'Old Name']);
+
+        $this->loginAs('hr-officer', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('uploadFieldKey', 'calling_name')
+            ->set('fieldExcelFile', $this->excelFile('Calling name', [
+                [$employee->employee_no, 'Old Name', 'New Name'],
+            ]))
+            ->call('uploadFieldData')
+            ->assertHasNoErrors()
+            ->assertSet('fieldImportErrors', []);
+
+        $this->assertSame('New Name', $employee->person->fresh()->calling_name);
+    }
+
+    public function test_formula_data_cell_uses_the_calculated_value(): void
+    {
+        $company = $this->company();
+        $employee = $this->hired(c: $company);
+        $employee->person->update(['calling_name' => 'Old Name']);
+
+        $this->loginAs('hr-officer', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('uploadFieldKey', 'calling_name')
+            ->set('fieldExcelFile', $this->formulaExcelFile('Calling name', $employee->employee_no, 'Old Name', '="New Name"'))
+            ->call('uploadFieldData')
+            ->assertHasNoErrors()
+            ->assertSet('fieldImportErrors', []);
+
+        $this->assertSame('New Name', $employee->person->fresh()->calling_name);
+    }
+
+    public function test_subsection_upload_changes_assignment_from_effective_date(): void
+    {
+        $company = $this->company();
+        $department = OrgUnit::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Production',
+            'type' => OrgUnitType::DEPARTMENT,
+        ]);
+        $section = OrgUnit::factory()->create([
+            'company_id' => $company->id,
+            'parent_id' => $department->id,
+            'name' => 'Upholstery',
+            'type' => OrgUnitType::SECTION,
+        ]);
+        $subsection = OrgUnit::factory()->create([
+            'company_id' => $company->id,
+            'parent_id' => $section->id,
+            'name' => 'Upholstery - C',
+            'type' => OrgUnitType::SUBSECTION,
+        ]);
+        $employee = $this->hired(c: $company);
+        $employee->assignments()->update(['org_unit_id' => $section->id]);
+
+        $this->loginAs('hr-officer', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('uploadFieldKey', 'subsection')
+            ->set('fieldEffectiveFrom', '2026-09-01')
+            ->set('fieldExcelFile', $this->excelFile('Subsection', [
+                [$employee->employee_no, '', 'Upholstery - C'],
+            ]))
+            ->call('uploadFieldData')
+            ->assertHasNoErrors()
+            ->assertSet('fieldImportErrors', []);
+
+        $this->assertSame($subsection->id, $employee->fresh()->assignmentOn('2026-09-01')?->org_unit_id);
+    }
+
+    public function test_subsection_upload_starts_on_hire_date_when_effective_from_is_earlier(): void
+    {
+        $company = $this->company();
+        $department = OrgUnit::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Production',
+            'type' => OrgUnitType::DEPARTMENT,
+        ]);
+        $section = OrgUnit::factory()->create([
+            'company_id' => $company->id,
+            'parent_id' => $department->id,
+            'name' => 'Upholstery',
+            'type' => OrgUnitType::SECTION,
+        ]);
+        $subsection = OrgUnit::factory()->create([
+            'company_id' => $company->id,
+            'parent_id' => $section->id,
+            'name' => 'Upholstery - C',
+            'type' => OrgUnitType::SUBSECTION,
+        ]);
+        $employee = $this->hired(hireDate: '2026-12-05', c: $company);
+        $employee->assignments()->update(['org_unit_id' => $section->id]);
+
+        $this->loginAs('hr-officer', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('uploadFieldKey', 'subsection')
+            ->set('fieldEffectiveFrom', '2026-09-01')
+            ->set('fieldExcelFile', $this->excelFile('Subsection', [
+                [$employee->employee_no, '', 'Upholstery - C'],
+            ]))
+            ->call('uploadFieldData')
+            ->assertHasNoErrors()
+            ->assertSet('fieldImportErrors', []);
+
+        $this->assertSame($subsection->id, $employee->fresh()->assignmentOn('2026-12-05')?->org_unit_id);
+        $this->assertNull($employee->fresh()->assignmentOn('2026-09-01'));
+    }
+
+    public function test_payroll_component_upload_updates_standing_amount(): void
+    {
+        $employee = $this->paid(components: ['TRAVEL' => '1000.00']);
+        $company = $employee->company;
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('uploadFieldKey', 'pay_component.travel')
+            ->set('fieldEffectiveFrom', '2026-12-01')
+            ->set('fieldExcelFile', $this->excelFile('Travel allowance', [
+                [$employee->employee_no, '1000.00', '2500.00'],
+            ], 'Amount'))
+            ->call('uploadFieldData')
+            ->assertHasNoErrors()
+            ->assertSet('fieldImportErrors', []);
+
+        $component = PayComponent::query()->where('code', 'TRAVEL')->firstOrFail();
+        $amount = EmployeeComponent::query()
+            ->where('employment_id', $employee->id)
+            ->where('pay_component_id', $component->id)
+            ->whereNull('effective_to')
+            ->orderByDesc('effective_from')
+            ->value('amount');
+
+        $this->assertSame('2500.00', number_format((float) $amount, 2, '.', ''));
+        $this->assertNotNull(app(CompensationService::class)->on($employee, '2026-12-15'));
+    }
+
+    public function test_empty_data_cell_is_skipped(): void
+    {
+        $company = $this->company();
+        $employee = $this->hired(c: $company);
+        $employee->person->update(['calling_name' => 'Keep Me']);
+
+        $this->loginAs('hr-officer', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('uploadFieldKey', 'calling_name')
+            ->set('fieldExcelFile', $this->excelFile('Calling name', [
+                [$employee->employee_no, 'Keep Me', ''],
+            ]))
+            ->call('uploadFieldData')
+            ->assertSet('fieldImportErrors', []);
+
+        $this->assertSame('Keep Me', $employee->person->fresh()->calling_name);
+    }
+
+    public function test_unknown_employee_number_is_reported(): void
+    {
+        $company = $this->company();
+        $this->hired(c: $company);
+        $this->loginAs('hr-officer', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('uploadFieldKey', 'calling_name')
+            ->set('fieldExcelFile', $this->excelFile('Calling name', [
+                ['NO-SUCH', '', 'Ghost'],
+            ]))
+            ->call('uploadFieldData')
+            ->assertSet('fieldImportErrors', ['Row 2: Unknown employee number.']);
+    }
+
+    public function test_user_without_employee_update_cannot_upload_hrm_fields(): void
+    {
+        $company = $this->company();
+        $employee = $this->hired(c: $company);
+        $employee->person->update(['calling_name' => 'Locked']);
+
+        $user = User::factory()->forCompanies([$company])->withPermissions('employee.view')->create([
+            'must_change_password' => false,
+        ]);
+        $this->actingAs($user);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->call('openFieldUpload')
+            ->assertForbidden();
+
+        $this->assertSame('Locked', $employee->person->fresh()->calling_name);
+    }
+
+    public function test_user_without_compensation_view_does_not_see_payroll_fields(): void
+    {
+        $company = $this->company();
+        $this->hired(c: $company);
+        $this->loginAs('hr-officer', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->call('openExportData')
+            ->assertSee('Calling name')
+            ->assertDontSee('Basic salary')
+            ->assertDontSee('Travel allowance');
+    }
+
+    /**
+     * @param  list<array{0: string, 1: string, 2: string}>  $rows
+     */
+    private function excelFile(string $fieldLabel, array $rows, string $valueHeading = 'Data'): UploadedFile
+    {
+        $export = new class($fieldLabel, $rows, $valueHeading) implements FromArray, WithHeadings
+        {
+            /**
+             * @param  list<array{0: string, 1: string, 2: string}>  $rows
+             */
+            public function __construct(
+                private string $fieldLabel,
+                private array $rows,
+                private string $valueHeading,
+            ) {}
+
+            public function headings(): array
+            {
+                return ['Emp no', $this->fieldLabel, $this->valueHeading];
+            }
+
+            public function array(): array
+            {
+                return $this->rows;
+            }
+        };
+
+        $relative = 'testing/field-'.uniqid('', true).'.xlsx';
+        Excel::store($export, $relative, 'local');
+        $path = Storage::disk('local')->path($relative);
+
+        return UploadedFile::fake()->createWithContent('field.xlsx', file_get_contents($path));
+    }
+
+    private function formulaExcelFile(string $fieldLabel, string $employeeNo, string $current, string $formula): UploadedFile
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray([
+            ['Emp no', $fieldLabel, 'Data'],
+            [$employeeNo, $current, null],
+        ]);
+        $sheet->setCellValue('C2', $formula);
+
+        $relative = 'testing/field-formula-'.uniqid('', true).'.xlsx';
+        $path = Storage::disk('local')->path($relative);
+        if (! is_dir(dirname($path))) {
+            mkdir(dirname($path), 0777, true);
+        }
+        (new Xlsx($spreadsheet))->save($path);
+
+        return UploadedFile::fake()->createWithContent('field.xlsx', file_get_contents($path));
+    }
+}

@@ -2,7 +2,6 @@
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Leave calendar</h1>
-            <p class="text-sm text-slate-500">Approved and pending leave by org unit.</p>
         </div>
         <div class="flex flex-wrap items-end gap-3">
             <div class="flex items-center gap-2">

@@ -4,6 +4,7 @@ namespace Modules\Payroll\Livewire;
 
 use App\Exceptions\Domain\DomainException;
 use App\Support\Company\CompanyContext;
+use App\Support\UniqueCode;
 use Illuminate\View\View;
 use Livewire\Component;
 use Modules\Payroll\Models\LoanType;
@@ -63,6 +64,15 @@ class LoanTypesIndex extends Component
     {
         $this->authorize('payroll.config');
         $this->formError = null;
+
+        if ($this->editingId === null && trim($this->code) === '') {
+            $this->code = UniqueCode::fromName(
+                $this->name,
+                fn (string $code): bool => LoanType::query()->where('code', $code)->exists(),
+                20,
+                'LOAN',
+            );
+        }
 
         $this->validate([
             'code' => ['required', 'string', 'max:20'],

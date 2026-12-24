@@ -4,6 +4,7 @@ namespace Modules\Payroll\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Livewire\Livewire;
+use Modules\Attendance\Contracts\DayPayRulesProvider;
 use Modules\Payroll\Approvals\AdvanceGroupHandler;
 use Modules\Payroll\Approvals\AdvanceHandler;
 use Modules\Payroll\Approvals\CompensationChangeHandler;
@@ -25,10 +26,10 @@ use Modules\Payroll\Livewire\LoansIndex;
 use Modules\Payroll\Livewire\LoanTypesIndex;
 use Modules\Payroll\Livewire\PayComponentsIndex;
 use Modules\Payroll\Livewire\PayEntriesIndex;
+use Modules\Payroll\Livewire\PayGroupSettingsIndex;
 use Modules\Payroll\Livewire\PayRatesIndex;
 use Modules\Payroll\Livewire\PayrollReportsIndex;
 use Modules\Payroll\Livewire\PayRunShow;
-use Modules\Payroll\Livewire\PayRunsIndex;
 use Modules\Payroll\Livewire\PayRunSummary;
 use Modules\Payroll\Livewire\SalaryAdvancesIndex;
 use Modules\Payroll\Livewire\StatutoryRatesIndex;
@@ -42,6 +43,7 @@ use Modules\Payroll\Services\AdvanceGroupService;
 use Modules\Payroll\Services\AdvanceService;
 use Modules\Payroll\Services\LoanService;
 use Modules\Payroll\Services\PayRunOverrideService;
+use Modules\Payroll\Support\PayrollDayPayRulesProvider;
 use Modules\Workflow\Enums\ApprovalStatus;
 use Modules\Workflow\Models\ApprovalRequest;
 use Modules\Workflow\Services\ApprovalService;
@@ -73,6 +75,8 @@ class PayrollServiceProvider extends ModuleServiceProvider
     {
         parent::boot();
 
+        $this->app->bind(DayPayRulesProvider::class, PayrollDayPayRulesProvider::class);
+
         Livewire::component('payroll.pay-components-index', PayComponentsIndex::class);
         Livewire::component('payroll.loan-types-index', LoanTypesIndex::class);
         Livewire::component('payroll.statutory-rates-index', StatutoryRatesIndex::class);
@@ -80,13 +84,13 @@ class PayrollServiceProvider extends ModuleServiceProvider
         Livewire::component('payroll.attendance-tiers-index', AttendanceTiersIndex::class);
         Livewire::component('payroll.category-pay-rules-index', CategoryPayRulesIndex::class);
         Livewire::component('payroll.company-pay-settings-index', CompanyPaySettingsIndex::class);
+        Livewire::component('payroll.pay-group-settings-index', PayGroupSettingsIndex::class);
         Livewire::component('payroll.how-calculated-index', HowCalculatedIndex::class);
         Livewire::component('payroll.loans-index', LoansIndex::class);
         Livewire::component('payroll.salary-advances-index', SalaryAdvancesIndex::class);
         Livewire::component('payroll.advance-groups-index', AdvanceGroupsIndex::class);
         Livewire::component('payroll.advance-group-show', AdvanceGroupShow::class);
         Livewire::component('payroll.pay-entries-index', PayEntriesIndex::class);
-        Livewire::component('payroll.pay-runs-index', PayRunsIndex::class);
         Livewire::component('payroll.pay-run-show', PayRunShow::class);
         Livewire::component('payroll.pay-run-summary', PayRunSummary::class);
         Livewire::component('payroll.payroll-reports-index', PayrollReportsIndex::class);

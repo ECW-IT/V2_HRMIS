@@ -3,6 +3,7 @@
 namespace Modules\CoreHr\Services;
 
 use App\Models\User;
+use App\Support\Reports\ReportEmploymentFilter;
 use Carbon\CarbonImmutable;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Enums\EventType;
@@ -39,10 +40,12 @@ final class HrReportService
      *   date_from?: string|null,
      *   date_to?: string|null,
      *   month?: string|null,
-     *   leave_mode?: string|null,
-     *   leave_date?: string|null,
+     *   leave_type_id?: int|null,
      *   status?: string|null,
      *   org_unit_id?: int|null,
+     *   employee_no?: string|null,
+     *   calling_name?: string|null,
+     *   department_id?: int|null,
      *   selected_columns?: list<string>,
      *   user?: User|null
      * }  $filters
@@ -56,16 +59,16 @@ final class HrReportService
 
         return match ($type) {
             'detail' => $this->detail($company, $filters),
-            'summary' => $this->summary($company, (int) ($filters['employment_id'] ?? 0)),
+            'summary' => $this->summary($company, (int) ($filters['employment_id'] ?? 0), $filters),
             'active' => $this->statusList($company, EmploymentStatus::ACTIVE, $filters),
             'inactive' => $this->statusList($company, EmploymentStatus::SUSPENDED, $filters),
-            'resigned' => $this->resigned($company, (string) ($filters['date_from'] ?? ''), (string) ($filters['date_to'] ?? '')),
-            'recruitment' => $this->recruitment($company, (string) ($filters['date_from'] ?? ''), (string) ($filters['date_to'] ?? '')),
-            'history' => $this->history($company, (int) ($filters['employment_id'] ?? 0)),
-            'increments' => $this->increments($company, (string) ($filters['date_from'] ?? ''), (string) ($filters['date_to'] ?? '')),
-            'probation' => $this->probation($company, (string) ($filters['month'] ?? '')),
-            'birthdays' => $this->birthdays($company, (string) ($filters['month'] ?? '')),
-            'electorate' => $this->electorate($company),
+            'resigned' => $this->resigned($company, (string) ($filters['date_from'] ?? ''), (string) ($filters['date_to'] ?? ''), $filters),
+            'recruitment' => $this->recruitment($company, (string) ($filters['date_from'] ?? ''), (string) ($filters['date_to'] ?? ''), $filters),
+            'history' => $this->history($company, (int) ($filters['employment_id'] ?? 0), $filters),
+            'increments' => $this->increments($company, (string) ($filters['date_from'] ?? ''), (string) ($filters['date_to'] ?? ''), $filters),
+            'probation' => $this->probation($company, (string) ($filters['month'] ?? ''), $filters),
+            'birthdays' => $this->birthdays($company, (string) ($filters['month'] ?? ''), $filters),
+            'electorate' => $this->electorate($company, $filters),
             'leave' => $this->leave($company, $filters),
             default => throw new RuntimeException('Unknown report type.'),
         };
@@ -87,6 +90,8 @@ final class HrReportService
             $selected = [];
         }
 
+        $filters['report_type'] = 'detail';
+
         return app(EmployeeDetailReportService::class)->run(
             $company,
             $filters,
@@ -95,8 +100,11 @@ final class HrReportService
         );
     }
 
-    /** @return array{title: string, headings: list<string>, rows: list<list<string|null>>} */
-    private function summary(Company $company, int $employmentId): array
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    private function summary(Company $company, int $employmentId, array $filters = []): array
     {
         if ($employmentId < 1) {
             throw new RuntimeException('Select an employee.');
@@ -109,6 +117,14 @@ final class HrReportService
                 'assignments' => fn ($q) => $q->with(['designation', 'orgUnit'])->orderByDesc('effective_from'),
             ])
             ->findOrFail($employmentId);
+
+        if (! $this->employmentMatches($e, $filters)) {
+            return [
+                'title' => self::TYPES['summary'],
+                'headings' => ['Field', 'Value'],
+                'rows' => [],
+            ];
+        }
 
         $assignment = $e->assignments->first();
         $bank = EmployeeBankAccount::query()
@@ -163,8 +179,13 @@ final class HrReportService
         $result = app(EmployeeDetailReportService::class)->run(
             $company,
             [
+                'report_type' => $key,
                 'status' => $status->value,
                 'org_unit_id' => $filters['org_unit_id'] ?? null,
+                'employee_no' => $filters['employee_no'] ?? null,
+                'employment_id' => $filters['employment_id'] ?? null,
+                'calling_name' => $filters['calling_name'] ?? null,
+                'department_id' => $filters['department_id'] ?? null,
                 'month' => $filters['month'] ?? null,
             ],
             array_values(array_filter($selected, fn ($k) => is_string($k) && $k !== '')),
@@ -176,48 +197,66 @@ final class HrReportService
         return $result;
     }
 
-    /** @return array{title: string, headings: list<string>, rows: list<list<string|null>>} */
-    private function resigned(Company $company, string $from, string $to): array
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    private function resigned(Company $company, string $from, string $to, array $filters = []): array
     {
         [$from, $to] = $this->requireRange($from, $to);
 
-        $rows = Employment::query()
-            ->where('company_id', $company->id)
-            ->where('status', EmploymentStatus::EXITED)
-            ->where('exit_reason', ExitReason::RESIGNATION)
-            ->whereDate('exit_date', '>=', $from)
-            ->whereDate('exit_date', '<=', $to)
-            ->with('person')
-            ->orderBy('exit_date')
-            ->get()
-            ->map(fn (Employment $e) => [
-                $e->employee_no,
-                $e->person->name_with_initials,
-                $e->hire_date?->toDateString(),
-                ($e->appointment_date ?? $e->hire_date)?->toDateString(),
-                $e->exit_date?->toDateString(),
-                $e->exit_reason?->value,
-            ])
-            ->all();
+        $user = $filters['user'] ?? null;
+        if (! $user instanceof User) {
+            throw new RuntimeException('Authentication required.');
+        }
 
-        return [
-            'title' => self::TYPES['resigned'],
-            'headings' => ['Employee no.', 'Name', 'Hire date', 'Date of appointment', 'Exit date', 'Reason'],
-            'rows' => $rows,
-        ];
+        $selected = $filters['selected_columns'] ?? [];
+        if (! is_array($selected)) {
+            $selected = [];
+        }
+
+        $result = app(EmployeeDetailReportService::class)->run(
+            $company,
+            [
+                'report_type' => 'resigned',
+                'status' => EmploymentStatus::EXITED->value,
+                'exit_reason' => ExitReason::RESIGNATION->value,
+                'exit_from' => $from,
+                'exit_to' => $to,
+                'order' => 'exit_date',
+                'org_unit_id' => $filters['org_unit_id'] ?? null,
+                'employee_no' => $filters['employee_no'] ?? null,
+                'employment_id' => $filters['employment_id'] ?? null,
+                'calling_name' => $filters['calling_name'] ?? null,
+                'department_id' => $filters['department_id'] ?? null,
+                'month' => $filters['month'] ?? null,
+            ],
+            array_values(array_filter($selected, fn ($k) => is_string($k) && $k !== '')),
+            $user,
+        );
+
+        $result['title'] = self::TYPES['resigned'];
+
+        return $result;
     }
 
-    /** @return array{title: string, headings: list<string>, rows: list<list<string|null>>} */
-    private function recruitment(Company $company, string $from, string $to): array
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    private function recruitment(Company $company, string $from, string $to, array $filters = []): array
     {
         [$from, $to] = $this->requireRange($from, $to);
 
-        $rows = Employment::query()
+        $query = Employment::query()
             ->where('company_id', $company->id)
             ->whereDate('hire_date', '>=', $from)
             ->whereDate('hire_date', '<=', $to)
             ->with('person')
-            ->orderBy('hire_date')
+            ->orderBy('hire_date');
+        $this->constrainEmployments($query, $filters, $from, $from, $to);
+
+        $rows = $query
             ->get()
             ->map(fn (Employment $e) => [
                 $e->employee_no,
@@ -236,14 +275,25 @@ final class HrReportService
         ];
     }
 
-    /** @return array{title: string, headings: list<string>, rows: list<list<string|null>>} */
-    private function history(Company $company, int $employmentId): array
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    private function history(Company $company, int $employmentId, array $filters = []): array
     {
         if ($employmentId < 1) {
             throw new RuntimeException('Select an employee.');
         }
 
         $e = Employment::query()->where('company_id', $company->id)->findOrFail($employmentId);
+
+        if (! $this->employmentMatches($e, $filters)) {
+            return [
+                'title' => self::TYPES['history'],
+                'headings' => ['Date', 'Kind', 'Detail', 'Extra'],
+                'rows' => [],
+            ];
+        }
 
         $eventRows = EmploymentEvent::query()
             ->where('employment_id', $e->id)
@@ -281,17 +331,25 @@ final class HrReportService
         ];
     }
 
-    /** @return array{title: string, headings: list<string>, rows: list<list<string|null>>} */
-    private function increments(Company $company, string $from, string $to): array
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    private function increments(Company $company, string $from, string $to, array $filters = []): array
     {
         [$from, $to] = $this->requireRange($from, $to);
 
-        $rows = EmployeeCompensation::query()
+        $query = EmployeeCompensation::query()
             ->where('company_id', $company->id)
             ->whereDate('effective_from', '>=', $from)
             ->whereDate('effective_from', '<=', $to)
             ->with(['employment.person'])
-            ->orderBy('effective_from')
+            ->orderBy('effective_from');
+        $query->whereHas('employment', function ($employment) use ($filters, $from, $to): void {
+            $this->constrainEmployments($employment, $filters, $from, $from, $to);
+        });
+
+        $rows = $query
             ->get()
             ->map(fn (EmployeeCompensation $c) => [
                 $c->employment?->employee_no,
@@ -309,14 +367,17 @@ final class HrReportService
         ];
     }
 
-    /** @return array{title: string, headings: list<string>, rows: list<list<string|null>>} */
-    private function probation(Company $company, string $month): array
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    private function probation(Company $company, string $month, array $filters = []): array
     {
         $month = $this->requireMonth($month);
         $start = CarbonImmutable::createFromFormat('Y-m', $month)->startOfMonth();
         $end = $start->endOfMonth();
 
-        $rows = Employment::query()
+        $query = Employment::query()
             ->where('company_id', $company->id)
             ->where(function ($q) use ($start, $end) {
                 $q->where(function ($inner) use ($start, $end) {
@@ -328,7 +389,10 @@ final class HrReportService
                 });
             })
             ->with('person')
-            ->orderBy('employee_no')
+            ->orderBy('employee_no');
+        $this->constrainEmployments($query, $filters, $end->toDateString(), $start->toDateString(), $end->toDateString());
+
+        $rows = $query
             ->get()
             ->map(fn (Employment $e) => [
                 $e->employee_no,
@@ -346,18 +410,24 @@ final class HrReportService
         ];
     }
 
-    /** @return array{title: string, headings: list<string>, rows: list<list<string|null>>} */
-    private function birthdays(Company $company, string $month): array
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    private function birthdays(Company $company, string $month, array $filters = []): array
     {
         $month = $this->requireMonth($month);
         $monthNum = (int) substr($month, 5, 2);
 
-        $rows = Employment::query()
+        $query = Employment::query()
             ->where('company_id', $company->id)
             ->where('status', EmploymentStatus::ACTIVE)
             ->whereHas('person', fn ($q) => $q->whereMonth('date_of_birth', $monthNum))
             ->with('person')
-            ->orderBy('employee_no')
+            ->orderBy('employee_no');
+        $this->constrainEmployments($query, $filters, CarbonImmutable::now(config('app.timezone'))->toDateString());
+
+        $rows = $query
             ->get()
             ->map(fn (Employment $e) => [
                 $e->employee_no,
@@ -373,14 +443,20 @@ final class HrReportService
         ];
     }
 
-    /** @return array{title: string, headings: list<string>, rows: list<list<string|null>>} */
-    private function electorate(Company $company): array
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
+     */
+    private function electorate(Company $company, array $filters = []): array
     {
-        $rows = Employment::query()
+        $query = Employment::query()
             ->where('company_id', $company->id)
             ->where('status', EmploymentStatus::ACTIVE)
             ->with('person')
-            ->orderBy('employee_no')
+            ->orderBy('employee_no');
+        $this->constrainEmployments($query, $filters, CarbonImmutable::now(config('app.timezone'))->toDateString());
+
+        $rows = $query
             ->get()
             ->map(fn (Employment $e) => [
                 $e->employee_no,
@@ -404,27 +480,28 @@ final class HrReportService
      */
     private function leave(Company $company, array $filters): array
     {
-        $mode = (string) ($filters['leave_mode'] ?? 'range');
-        if ($mode === 'daily') {
-            $day = (string) ($filters['leave_date'] ?? '');
-            if ($day === '') {
-                throw new RuntimeException('Select a date.');
-            }
-            $from = $to = CarbonImmutable::parse($day)->toDateString();
-        } else {
-            [$from, $to] = $this->requireRange(
-                (string) ($filters['date_from'] ?? ''),
-                (string) ($filters['date_to'] ?? ''),
-            );
-        }
+        [$from, $to] = $this->requireRange(
+            (string) ($filters['date_from'] ?? ''),
+            (string) ($filters['date_to'] ?? ''),
+        );
 
-        $rows = LeaveRequest::query()
+        $query = LeaveRequest::query()
             ->where('company_id', $company->id)
             ->whereDate('date', '>=', $from)
             ->whereDate('date', '<=', $to)
             ->with(['employment.person', 'leaveType'])
             ->orderBy('date')
-            ->orderBy('id')
+            ->orderBy('id');
+
+        $leaveTypeId = (int) ($filters['leave_type_id'] ?? 0);
+        if ($leaveTypeId > 0) {
+            $query->where('leave_type_id', $leaveTypeId);
+        }
+        $query->whereHas('employment', function ($employment) use ($filters, $from, $to): void {
+            $this->constrainEmployments($employment, $filters, $from, $from, $to);
+        });
+
+        $rows = $query
             ->get()
             ->map(fn (LeaveRequest $r) => [
                 $r->employment?->employee_no,
@@ -442,6 +519,36 @@ final class HrReportService
             'headings' => ['Employee no.', 'Name', 'Leave type', 'Date', 'Portion', 'Days', 'Status'],
             'rows' => $rows,
         ];
+    }
+
+    /** @param  array<string, mixed>  $filters */
+    private function constrainEmployments($query, array $filters, string $asOf, ?string $from = null, ?string $to = null): void
+    {
+        ReportEmploymentFilter::constrainEmployments(
+            $query,
+            (string) ($filters['calling_name'] ?? ''),
+            $filters['department_id'] ?? null,
+            $asOf,
+            $from,
+            $to,
+            (string) ($filters['employee_no'] ?? ''),
+            $filters['employment_id'] ?? null,
+        );
+    }
+
+    /** @param  array<string, mixed>  $filters */
+    private function employmentMatches(Employment $employment, array $filters): bool
+    {
+        return ReportEmploymentFilter::employmentMatches(
+            $employment,
+            CarbonImmutable::now(config('app.timezone'))->toDateString(),
+            (string) ($filters['calling_name'] ?? ''),
+            $filters['department_id'] ?? null,
+            null,
+            null,
+            (string) ($filters['employee_no'] ?? ''),
+            $filters['employment_id'] ?? null,
+        );
     }
 
     /** @return array{0: string, 1: string} */

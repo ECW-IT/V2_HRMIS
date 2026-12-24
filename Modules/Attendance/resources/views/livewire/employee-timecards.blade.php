@@ -32,7 +32,7 @@
                     @foreach($rows as $row)
                         <tr class="hover:bg-gray-50" wire:key="day-{{ $row['date'] }}">
                             <td class="px-3 py-1.5 text-xs text-gray-700">
-                                <button type="button" wire:click="showDetail('{{ $row['date'] }}')" class="text-blue-700 hover:underline">{{ $row['date'] }}</button>
+                                <button type="button" wire:click="showDetail('{{ $row['date'] }}')" class="text-blue-700 hover:underline">{{ \Carbon\CarbonImmutable::createFromFormat('Y-m-d', $row['date'], config('app.timezone'))->format('l, Y-m-d') }}</button>
                                 @if($row['pending'])
                                     <div class="text-gray-400">Pending adjustment</div>
                                 @endif

@@ -28,6 +28,7 @@ use Modules\CoreHr\Models\PersonQualification;
 use Modules\CoreHr\Models\Region;
 use Modules\CoreHr\Models\Relationship;
 use Modules\CoreHr\Services\PersonPhotoService;
+use Modules\CoreHr\Support\EditChangePreview;
 use Modules\CoreHr\Support\Nic;
 use Modules\CoreHr\Support\SriLankaGeo;
 
@@ -136,6 +137,9 @@ class Personal extends Component
     /** When true, render the Profile sheet layout used by the list edit modal. */
     public bool $profileSheet = false;
 
+    /** When true, render emergency/dependents/qualifications/experience after other edit panels. */
+    public bool $relatedSectionsAtEnd = false;
+
     /** Reason supplied by the edit-modal approval dialog. */
     public string $approvalReason = '';
 
@@ -153,13 +157,223 @@ class Personal extends Component
 
     private int $nextDraftId = -1;
 
-    public function mount(Employment $employment, bool $deferRelatedSaves = false, bool $profileSheet = false): void
-    {
+    public function mount(
+        Employment $employment,
+        bool $deferRelatedSaves = false,
+        bool $profileSheet = false,
+        bool $relatedSectionsAtEnd = false,
+    ): void {
         $this->employment = $employment;
         $this->deferRelatedSaves = $deferRelatedSaves;
         $this->profileSheet = $profileSheet;
+        $this->relatedSectionsAtEnd = $relatedSectionsAtEnd;
         $this->flashOnParent = true;
         $this->fillFromPerson();
+    }
+
+    #[On('collect-edit-preview')]
+    public function collectEditPreview(): array
+    {
+        $this->skipRender();
+        $rows = $this->buildEditPreviewRows();
+        $this->dispatch('edit-preview-chunk', changes: $rows);
+
+        return $rows;
+    }
+
+    /** @return list<array{field: string, label: string, old: string, new: string}> */
+    public function previewEditChanges(): array
+    {
+        $this->skipRender();
+
+        return $this->buildEditPreviewRows();
+    }
+
+    /** @return list<array{field: string, label: string, old: string, new: string}> */
+    private function buildEditPreviewRows(): array
+    {
+        $person = $this->employment->person()->with([
+            'addresses',
+            'contacts',
+            'emergencyContacts',
+            'dependents',
+            'qualifications',
+            'experience',
+        ])->firstOrFail();
+        $changed = $this->changedPersonFields($person);
+        $rows = [];
+
+        if (is_array($changed)) {
+            foreach ($changed as $field => $newValue) {
+                if ($field === 'addresses') {
+                    $current = $person->addresses->first(fn ($address) => $address->type->value === 'PERMANENT');
+                    $old = $current === null
+                        ? '—'
+                        : trim(implode(', ', array_filter([$current->line1, $current->city])));
+                    $first = is_array($newValue) ? ($newValue[0] ?? []) : [];
+                    $new = trim(implode(', ', array_filter([
+                        is_array($first) ? ($first['line1'] ?? '') : '',
+                        is_array($first) ? ($first['city'] ?? '') : '',
+                    ])));
+                    $rows[] = EditChangePreview::row('addresses', EditChangePreview::labelFor('addresses'), $old, $new !== '' ? $new : '—');
+
+                    continue;
+                }
+
+                if (in_array($field, ['first_name', 'middle_name', 'last_name'], true)) {
+                    continue;
+                }
+
+                $old = $field === 'nic'
+                    ? (string) ($person->nic_as_entered ?: $person->nic)
+                    : $person->getAttribute($field);
+                $rows[] = EditChangePreview::row(
+                    $field,
+                    EditChangePreview::labelFor($field),
+                    $old,
+                    $newValue,
+                );
+            }
+        }
+
+        if ($this->mobileContactChanged($person)) {
+            $currentMobile = $person->contacts
+                ->where('type', ContactType::MOBILE)
+                ->sortByDesc('is_primary')
+                ->first();
+            $rows[] = EditChangePreview::row(
+                'mobile',
+                EditChangePreview::labelFor('mobile'),
+                $currentMobile?->value,
+                trim($this->mobile),
+            );
+        }
+
+        $pendingIds = [];
+        foreach ($this->pendingChildren as $child) {
+            $kind = (string) ($child['kind'] ?? '');
+            $payload = is_array($child['payload'] ?? null) ? $child['payload'] : [];
+            $id = isset($child['id']) ? (int) $child['id'] : 0;
+            $pendingIds[$kind.'#'.$id] = true;
+            $rows[] = EditChangePreview::row(
+                'related_'.$kind.'_'.$id,
+                EditChangePreview::relatedLabel($kind),
+                $id > 0 ? $this->childSummaryFromStored($person, $kind, $id) : '—',
+                $this->childSummaryFromPayload($kind, $payload),
+            );
+        }
+
+        foreach ($this->removedChildren as $removed) {
+            $kind = (string) ($removed['kind'] ?? 'item');
+            $id = (int) ($removed['id'] ?? 0);
+            $rows[] = EditChangePreview::row(
+                'remove_'.$kind.'_'.$id,
+                EditChangePreview::relatedLabel($kind),
+                $this->childSummaryFromStored($person, $kind, $id),
+                'Remove',
+            );
+        }
+
+        $open = $this->openChildPreviewPayload();
+        if ($open !== null) {
+            $kind = $open['kind'];
+            $id = $open['id'];
+            if (! isset($pendingIds[$kind.'#'.$id])) {
+                $old = $id > 0 ? $this->childSummaryFromStored($person, $kind, $id) : '—';
+                $new = $this->childSummaryFromPayload($kind, $open['payload']);
+                if ($old !== $new) {
+                    $rows[] = EditChangePreview::row(
+                        'related_open_'.$kind,
+                        EditChangePreview::relatedLabel($kind),
+                        $old,
+                        $new,
+                    );
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    private function childSummaryFromPayload(string $kind, array $payload): string
+    {
+        return match ($kind) {
+            'emergency' => trim(($payload['name'] ?? '').' · '.($payload['relationship'] ?? '').' · '.($payload['phone'] ?? '')),
+            'dependent' => trim(($payload['name'] ?? '').' · '.($payload['relationship'] ?? '')),
+            'qualification' => trim(($payload['type'] ?? '').' · '.($payload['title'] ?? '')),
+            'experience' => trim(($payload['employer'] ?? '').' · '.($payload['job_title'] ?? '')),
+            default => $kind,
+        };
+    }
+
+    private function childSummaryFromStored(Person $person, string $kind, int $id): string
+    {
+        $row = match ($kind) {
+            'emergency' => $person->emergencyContacts->firstWhere('id', $id),
+            'dependent' => $person->dependents->firstWhere('id', $id),
+            'qualification' => $person->qualifications->firstWhere('id', $id),
+            'experience' => $person->experience->firstWhere('id', $id),
+            default => null,
+        };
+
+        if ($row === null) {
+            return '—';
+        }
+
+        return $this->childSummaryFromPayload($kind, [
+            'name' => $row->name ?? '',
+            'relationship' => $row->relationship ?? '',
+            'phone' => $row->phone ?? '',
+            'type' => $row->type ?? '',
+            'title' => $row->title ?? '',
+            'employer' => $row->employer ?? '',
+            'job_title' => $row->job_title ?? '',
+        ]);
+    }
+
+    /** @return array{kind: string, id: int, payload: array<string, mixed>}|null */
+    private function openChildPreviewPayload(): ?array
+    {
+        if (! $this->deferRelatedSaves || ! $this->showChildForm || $this->childKind === '') {
+            return null;
+        }
+
+        $payload = match ($this->childKind) {
+            'emergency' => [
+                'name' => trim($this->childName),
+                'relationship' => trim($this->childRelationship),
+                'phone' => trim($this->childPhone),
+                'address' => trim($this->childAddress) !== '' ? trim($this->childAddress) : null,
+            ],
+            'dependent' => [
+                'name' => trim($this->childName),
+                'relationship' => trim($this->childRelationship),
+                'date_of_birth' => trim($this->childDateOfBirth) !== '' ? trim($this->childDateOfBirth) : null,
+            ],
+            'qualification' => [
+                'type' => trim($this->childType),
+                'institute' => trim($this->childInstitute),
+                'title' => trim($this->childTitle),
+                'year' => trim($this->childYear) !== '' ? trim($this->childYear) : null,
+            ],
+            'experience' => [
+                'employer' => trim($this->childEmployer),
+                'job_title' => trim($this->childJobTitle),
+                'from_date' => trim($this->childFromDate) !== '' ? trim($this->childFromDate) : null,
+                'to_date' => trim($this->childToDate) !== '' ? trim($this->childToDate) : null,
+            ],
+            default => [],
+        };
+
+        if ($payload === [] || collect($payload)->filter(fn ($value) => $value !== null && $value !== '')->isEmpty()) {
+            return null;
+        }
+
+        return [
+            'kind' => $this->childKind,
+            'id' => $this->editingChildId ?? 0,
+            'payload' => $payload,
+        ];
     }
 
     #[On('save-edit-form')]
@@ -170,6 +384,16 @@ class Personal extends Component
         }
 
         $this->approvalReason = trim($reason) !== '' ? trim($reason) : 'Personal details update';
+
+        if ($this->deferRelatedSaves && $this->openChildPreviewPayload() !== null) {
+            $this->saveChild();
+            if ($this->getErrorBag()->isNotEmpty()) {
+                $this->dispatch('edit-form-error', message: 'Complete the related details form, or cancel it.');
+
+                return;
+            }
+        }
+
         $this->save();
 
         if ($this->errorMessage === 'Nothing was changed.') {
@@ -219,7 +443,7 @@ class Personal extends Component
             'province' => ['nullable', 'string', 'max:50', Rule::in(SriLankaGeo::provinces())],
             'electorateDistrict' => ['nullable', 'string', 'max:50', Rule::in(SriLankaGeo::districts())],
             'gnDivision' => ['nullable', 'string', 'max:100'],
-            'distanceKm' => ['required', 'numeric', 'min:0'],
+            'distanceKm' => ['nullable', 'numeric', 'min:0'],
             'addresses.*.line1' => ['nullable', 'string', 'max:150'],
             'addresses.*.line2' => ['nullable', 'string', 'max:150'],
             'addresses.*.city' => ['nullable', 'string', 'max:80'],

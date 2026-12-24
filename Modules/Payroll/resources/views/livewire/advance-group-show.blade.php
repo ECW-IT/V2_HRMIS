@@ -263,8 +263,6 @@
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
             <div class="w-full max-w-md rounded-lg bg-white p-4 shadow-xl">
                 <h2 class="text-base font-semibold text-slate-800">Mark group paid</h2>
-                <p class="mt-1 text-sm text-slate-500">Enter the payment date and optional reference for all employees in this group.</p>
-
                 @if ($formError)
                     <div class="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
                 @endif

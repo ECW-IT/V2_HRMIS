@@ -255,11 +255,26 @@ class MonthPunchesDayTest extends TestCase
             ->set('bulkOut', '17:00')
             ->call('applySameTimes')
             ->assertSet('noticeTone', 'success')
-            ->assertSet('notice', fn (string $n): bool => str_contains($n, 'submitted for approval'))
-            ->assertSet('rows.0.days.0.in', '')
-            ->assertSet('rows.0.days.0.out', '')
-            ->assertSet('rows.1.days.0.in', '')
-            ->assertSet('rows.1.days.0.out', '');
+            ->assertSet('notice', fn (string $n): bool => str_contains($n, 'Click Save'))
+            ->assertSet('rows.0.days.0.in', '08:00')
+            ->assertSet('rows.0.days.0.out', '17:00')
+            ->assertSet('rows.1.days.0.in', '08:00')
+            ->assertSet('rows.1.days.0.out', '17:00');
+
+        $this->assertSame(0, Punch::query()->whereIn('employment_id', [$first->id, $second->id])->count());
+        $this->assertSame(0, AttendanceAdjustment::query()
+            ->whereIn('employment_id', [$first->id, $second->id])
+            ->where('status', AdjustmentStatus::PENDING)
+            ->count());
+
+        Livewire::test(MonthPunches::class)
+            ->set('mode', 'day')
+            ->set('date', '2026-12-01')
+            ->call('loadMonth')
+            ->set('bulkIn', '08:00')
+            ->set('bulkOut', '17:00')
+            ->call('applySameTimes')
+            ->call('saveMonth');
 
         $this->assertSame(0, Punch::query()->whereIn('employment_id', [$first->id, $second->id])->count());
         $this->assertSame(4, AttendanceAdjustment::query()
@@ -289,12 +304,18 @@ class MonthPunchesDayTest extends TestCase
             ->set('bulkOut', '17:30')
             ->call('applySameTimes')
             ->assertSet('noticeTone', 'success')
-            ->assertSet('notice', fn (string $n): bool => str_contains($n, 'submitted for approval'));
+            ->assertSet('notice', fn (string $n): bool => str_contains($n, 'Click Save'));
 
         $days = $component->get('rows.0.days');
         $this->assertNotEmpty($days);
-        $this->assertSame('', $days[0]['in']);
-        $this->assertSame('', $days[0]['out']);
+        $this->assertSame('08:30', $days[0]['in']);
+        $this->assertSame('17:30', $days[0]['out']);
+        $this->assertSame(0, AttendanceAdjustment::query()
+            ->where('employment_id', $employment->id)
+            ->where('status', AdjustmentStatus::PENDING)
+            ->count());
+
+        $component->call('saveMonth');
 
         $this->assertGreaterThanOrEqual(
             2,

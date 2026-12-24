@@ -2,6 +2,7 @@
 
 namespace Modules\Attendance\Services;
 
+use App\Support\Reports\ReportEmploymentFilter;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Modules\Attendance\Enums\DayType;
@@ -47,11 +48,11 @@ final class DailyAttendanceReportService
      *     totals: array{full_count: int, absent_count: int, absent_rate: string}
      * }
      */
-    public function build(string $date, string $orgUnitId = '', string $shiftId = '', string $status = ''): array
+    public function build(string $date, string $orgUnitId = '', string $shiftId = '', string $status = '', string $callingName = '', string $departmentId = '', string $employeeNo = '', string|int|null $employmentId = null): array
     {
         $date = $this->safeDate($date);
         $scopeLabel = $this->scopeLabel($orgUnitId);
-        $ctx = $this->dayContext($date, $orgUnitId, $shiftId);
+        $ctx = $this->dayContext($date, $orgUnitId, $shiftId, $callingName, $departmentId, $employeeNo, $employmentId);
 
         if ($ctx['employments']->isEmpty()) {
             return [
@@ -69,10 +70,11 @@ final class DailyAttendanceReportService
         $this->voidLeaveForPunched($ctx['punchCounts'], $date);
 
         $leaveReasons = LeaveRequest::query()
+            ->with('leaveType')
             ->whereIn('employment_id', $ctx['ids'])
             ->whereDate('date', $date)
             ->where('status', LeaveStatus::APPROVED)
-            ->get(['employment_id', 'reason'])
+            ->get(['employment_id', 'leave_type_id', 'reason'])
             ->keyBy(fn (LeaveRequest $leave) => (int) $leave->employment_id);
 
         /** @var array<string, array{name: string, full_count: int, employees: list<array{employment_id: int, employee_no: string, name: string, base_status: string, remark: string}>}> $buckets */
@@ -85,7 +87,7 @@ final class DailyAttendanceReportService
             $leave = $leaveReasons->get($employmentId);
 
             if ($leave !== null && $punchCount === 0) {
-                $base = 'On leave';
+                $base = $leave->leaveType?->countsAsPresent() ? 'Present' : 'On leave';
             } elseif ($ctx['isToday']) {
                 $base = $punchCount >= 2 ? 'Present' : ($punchCount === 1 ? 'In' : 'Absent');
             } else {
@@ -108,8 +110,9 @@ final class DailyAttendanceReportService
 
             $buckets[$groupKey]['full_count']++;
 
-            // Report lists only absent and leave — attended employees stay in the full count only.
-            if ($base !== 'Absent' && $base !== 'On leave') {
+            // Report lists absent employees and all employees on approved leave.
+            $isLeave = $leave !== null && $punchCount === 0;
+            if ($base !== 'Absent' && $base !== 'On leave' && ! $isLeave) {
                 continue;
             }
 
@@ -119,8 +122,8 @@ final class DailyAttendanceReportService
                 'employment_id' => $employmentId,
                 'employee_no' => (string) $employment->employee_no,
                 'name' => $displayName,
-                'base_status' => $base,
-                'remark' => $base === 'On leave' ? (string) ($leave?->reason ?? '') : '',
+                'base_status' => $isLeave && $leave->leaveType?->name ? $leave->leaveType->name : $base,
+                'remark' => $isLeave ? (string) ($leave->reason ?? '') : '',
             ];
         }
 
@@ -200,11 +203,11 @@ final class DailyAttendanceReportService
      *     totals: array{full_count: int, present_count: int, present_rate: string}
      * }
      */
-    public function buildPresent(string $date, string $orgUnitId = '', string $shiftId = '', string $status = ''): array
+    public function buildPresent(string $date, string $orgUnitId = '', string $shiftId = '', string $status = '', string $callingName = '', string $departmentId = '', string $employeeNo = '', string|int|null $employmentId = null): array
     {
         $date = $this->safeDate($date);
         $scopeLabel = $this->scopeLabel($orgUnitId);
-        $ctx = $this->dayContext($date, $orgUnitId, $shiftId);
+        $ctx = $this->dayContext($date, $orgUnitId, $shiftId, $callingName, $departmentId, $employeeNo, $employmentId);
 
         if ($ctx['employments']->isEmpty()) {
             return [
@@ -221,13 +224,13 @@ final class DailyAttendanceReportService
 
         $this->voidLeaveForPunched($ctx['punchCounts'], $date);
 
-        $onLeaveIds = LeaveRequest::query()
+        $leaves = LeaveRequest::query()
+            ->with('leaveType')
             ->whereIn('employment_id', $ctx['ids'])
             ->whereDate('date', $date)
             ->where('status', LeaveStatus::APPROVED)
-            ->pluck('employment_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+            ->get(['employment_id', 'leave_type_id'])
+            ->keyBy(fn (LeaveRequest $leave) => (int) $leave->employment_id);
 
         /** @var array<string, array{name: string, full_count: int, employees: list<array{employee_no: string, name: string, status: string, first_in: string, last_out: string}>}> $buckets */
         $buckets = [];
@@ -237,7 +240,8 @@ final class DailyAttendanceReportService
             $card = $ctx['timecards']->get($employment->id);
             $counts = $ctx['punchCounts']->get($employment->id);
             $punchCount = (int) ($counts->punch_count ?? 0);
-            $base = $this->resolveBase($employmentId, $punchCount, $card, $onLeaveIds, $ctx['isToday']);
+            $leave = $leaves->get($employmentId);
+            $base = $this->resolveBase($employmentId, $punchCount, $card, $leaves, $ctx['isToday']);
 
             if ($status !== '' && $status !== $base) {
                 continue;
@@ -260,11 +264,14 @@ final class DailyAttendanceReportService
             }
 
             [$firstIn, $lastOut] = $this->inOutTimes($counts, $card, $punchCount, $ctx['isToday']);
+            $statusLabel = ($leave !== null && $punchCount === 0 && $leave->leaveType?->countsAsPresent())
+                ? $leave->leaveType->name
+                : $base;
 
             $buckets[$groupKey]['employees'][] = [
                 'employee_no' => (string) $employment->employee_no,
                 'name' => (string) ($employment->person?->displayCallingName() ?? ''),
-                'status' => $base,
+                'status' => $statusLabel,
                 'first_in' => $firstIn,
                 'last_out' => $lastOut,
             ];
@@ -335,6 +342,7 @@ final class DailyAttendanceReportService
      *         incomplete_rate: string,
      *         employees: list<array{
      *             no: int,
+     *             employment_id: int,
      *             employee_no: string,
      *             name: string,
      *             status: string,
@@ -345,11 +353,11 @@ final class DailyAttendanceReportService
      *     totals: array{full_count: int, incomplete_count: int, incomplete_rate: string}
      * }
      */
-    public function buildIncomplete(string $date, string $orgUnitId = '', string $shiftId = '', string $status = ''): array
+    public function buildIncomplete(string $date, string $orgUnitId = '', string $shiftId = '', string $status = '', string $callingName = '', string $departmentId = '', string $employeeNo = '', string|int|null $employmentId = null): array
     {
         $date = $this->safeDate($date);
         $scopeLabel = $this->scopeLabel($orgUnitId);
-        $ctx = $this->dayContext($date, $orgUnitId, $shiftId);
+        $ctx = $this->dayContext($date, $orgUnitId, $shiftId, $callingName, $departmentId, $employeeNo, $employmentId);
 
         if ($ctx['employments']->isEmpty()) {
             return [
@@ -366,15 +374,15 @@ final class DailyAttendanceReportService
 
         $this->voidLeaveForPunched($ctx['punchCounts'], $date);
 
-        $onLeaveIds = LeaveRequest::query()
+        $leaves = LeaveRequest::query()
+            ->with('leaveType')
             ->whereIn('employment_id', $ctx['ids'])
             ->whereDate('date', $date)
             ->where('status', LeaveStatus::APPROVED)
-            ->pluck('employment_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+            ->get(['employment_id', 'leave_type_id'])
+            ->keyBy(fn (LeaveRequest $leave) => (int) $leave->employment_id);
 
-        /** @var array<string, array{name: string, full_count: int, employees: list<array{employee_no: string, name: string, status: string, first_in: string, last_out: string}>}> $buckets */
+        /** @var array<string, array{name: string, full_count: int, employees: list<array{employment_id: int, employee_no: string, name: string, status: string, first_in: string, last_out: string}>}> $buckets */
         $buckets = [];
 
         foreach ($ctx['employments'] as $employment) {
@@ -382,7 +390,7 @@ final class DailyAttendanceReportService
             $card = $ctx['timecards']->get($employment->id);
             $counts = $ctx['punchCounts']->get($employment->id);
             $punchCount = (int) ($counts->punch_count ?? 0);
-            $base = $this->resolveBase($employmentId, $punchCount, $card, $onLeaveIds, $ctx['isToday']);
+            $base = $this->resolveBase($employmentId, $punchCount, $card, $leaves, $ctx['isToday']);
 
             if ($status !== '' && $status !== $base) {
                 continue;
@@ -412,6 +420,7 @@ final class DailyAttendanceReportService
             }
 
             $buckets[$groupKey]['employees'][] = [
+                'employment_id' => $employmentId,
                 'employee_no' => (string) $employment->employee_no,
                 'name' => (string) ($employment->person?->displayCallingName() ?? ''),
                 'status' => $base,
@@ -443,6 +452,7 @@ final class DailyAttendanceReportService
             foreach ($bucket['employees'] as $employee) {
                 $employees[] = [
                     'no' => $no++,
+                    'employment_id' => $employee['employment_id'],
                     'employee_no' => $employee['employee_no'],
                     'name' => $employee['name'],
                     'status' => $employee['status'],
@@ -477,14 +487,14 @@ final class DailyAttendanceReportService
      *
      * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
      */
-    public function tabularPresent(string $from, string $to, string $orgUnitId = '', string $shiftId = ''): array
+    public function tabularPresent(string $from, string $to, string $orgUnitId = '', string $shiftId = '', string $callingName = '', string $departmentId = '', string $employeeNo = '', string|int|null $employmentId = null): array
     {
         $headings = ['No.', 'Date', 'Section', 'Emp no', 'Name', 'Status', 'First in', 'Last out'];
         $rows = [];
         $no = 1;
 
         foreach ($this->datesInRange($from, $to) as $date) {
-            $report = $this->buildPresent($date, $orgUnitId, $shiftId);
+            $report = $this->buildPresent($date, $orgUnitId, $shiftId, '', $callingName, $departmentId, $employeeNo, $employmentId);
             foreach ($report['groups'] as $group) {
                 foreach ($group['employees'] as $employee) {
                     $rows[] = [
@@ -513,14 +523,14 @@ final class DailyAttendanceReportService
      *
      * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
      */
-    public function tabularAbsent(string $from, string $to, string $orgUnitId = '', string $shiftId = ''): array
+    public function tabularAbsent(string $from, string $to, string $orgUnitId = '', string $shiftId = '', string $callingName = '', string $departmentId = '', string $employeeNo = '', string|int|null $employmentId = null): array
     {
         $headings = ['No.', 'Date', 'Section', 'Emp no', 'Name', 'Absent / leave', 'Remark'];
         $rows = [];
         $no = 1;
 
         foreach ($this->datesInRange($from, $to) as $date) {
-            $report = $this->build($date, $orgUnitId, $shiftId);
+            $report = $this->build($date, $orgUnitId, $shiftId, '', $callingName, $departmentId, $employeeNo, $employmentId);
             foreach ($report['groups'] as $group) {
                 foreach ($group['employees'] as $employee) {
                     $rows[] = [
@@ -548,14 +558,14 @@ final class DailyAttendanceReportService
      *
      * @return array{title: string, headings: list<string>, rows: list<list<string|null>>}
      */
-    public function tabularIncomplete(string $from, string $to, string $orgUnitId = '', string $shiftId = ''): array
+    public function tabularIncomplete(string $from, string $to, string $orgUnitId = '', string $shiftId = '', string $callingName = '', string $departmentId = '', string $employeeNo = '', string|int|null $employmentId = null): array
     {
         $headings = ['No.', 'Date', 'Section', 'Emp no', 'Name', 'Status', 'First in', 'Last out'];
         $rows = [];
         $no = 1;
 
         foreach ($this->datesInRange($from, $to) as $date) {
-            $report = $this->buildIncomplete($date, $orgUnitId, $shiftId);
+            $report = $this->buildIncomplete($date, $orgUnitId, $shiftId, '', $callingName, $departmentId, $employeeNo, $employmentId);
             foreach ($report['groups'] as $group) {
                 foreach ($group['employees'] as $employee) {
                     $rows[] = [
@@ -588,10 +598,10 @@ final class DailyAttendanceReportService
      *     isToday: bool
      * }
      */
-    private function dayContext(string $date, string $orgUnitId, string $shiftId): array
+    private function dayContext(string $date, string $orgUnitId, string $shiftId, string $callingName = '', string $departmentId = '', string $employeeNo = '', string|int|null $employmentId = null): array
     {
         $this->orgUnitsById = null;
-        $employments = $this->employments($date, $orgUnitId, $shiftId);
+        $employments = $this->employments($date, $orgUnitId, $shiftId, $callingName, $departmentId, $employeeNo, $employmentId);
 
         if ($employments->isEmpty()) {
             return [
@@ -675,12 +685,13 @@ final class DailyAttendanceReportService
     }
 
     /**
-     * @param  list<int>  $onLeaveIds
+     * @param  Collection<int, LeaveRequest>  $leaves
      */
-    private function resolveBase(int $employmentId, int $punchCount, ?Timecard $card, array $onLeaveIds, bool $isToday): string
+    private function resolveBase(int $employmentId, int $punchCount, ?Timecard $card, Collection $leaves, bool $isToday): string
     {
-        if (in_array($employmentId, $onLeaveIds, true) && $punchCount === 0) {
-            return 'On leave';
+        $leave = $leaves->get($employmentId);
+        if ($leave !== null && $punchCount === 0) {
+            return $leave->leaveType?->countsAsPresent() ? 'Present' : 'On leave';
         }
 
         if ($isToday) {
@@ -793,7 +804,7 @@ final class DailyAttendanceReportService
     }
 
     /** @return Collection<int, Employment> */
-    private function employments(string $date, string $orgUnitId, string $shiftId): Collection
+    private function employments(string $date, string $orgUnitId, string $shiftId, string $callingName = '', string $departmentId = '', string $employeeNo = '', string|int|null $employmentId = null): Collection
     {
         $unitIds = [];
         if ($orgUnitId !== '') {
@@ -803,7 +814,7 @@ final class DailyAttendanceReportService
             }
         }
 
-        return Employment::query()
+        $query = Employment::query()
             ->with([
                 'person',
                 'assignments' => fn ($query) => $query->effectiveOn($date)->with('orgUnit'),
@@ -829,7 +840,11 @@ final class DailyAttendanceReportService
                             $query->whereNull('effective_to')->orWhereDate('effective_to', '>=', $date);
                         });
                 });
-            })
+            });
+
+        ReportEmploymentFilter::constrainEmployments($query, $callingName, $departmentId, $date, null, null, $employeeNo, $employmentId);
+
+        return $query
             ->orderBy('employee_no')
             ->get();
     }

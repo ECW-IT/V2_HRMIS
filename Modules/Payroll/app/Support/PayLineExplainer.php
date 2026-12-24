@@ -20,6 +20,8 @@ final class PayLineExplainer
             'EXTRA_DAY' => $this->extraDay($line),
             'ATT_ALLOW' => $this->attendance($employee, $line),
             'LATE' => $this->late($employee, $line),
+            'ABSENCE' => 'Absence deduction '.$this->money((string) $line->amount),
+            'HOLIDAY_WORK' => 'Holiday work '.$this->money((string) $line->amount),
             'EPF_EE', 'EPF_ER', 'ETF_ER' => $this->statutory($employee, $line),
             default => $this->defaultLine($line),
         };

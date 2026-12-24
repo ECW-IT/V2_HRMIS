@@ -9,13 +9,21 @@
         <h3 class="profile-section-title">Employment details</h3>
         <div class="profile-grid">
             <x-profile-field label="Employee no.">
-                <input type="text" value="{{ $employment->employee_no }}" readonly class="{{ $ctrl }} bg-slate-100 font-mono" />
+                <input type="text" value="{{ $employment->employee_no }}" disabled class="{{ $ctrl }} cursor-not-allowed bg-slate-100 font-mono" />
+            </x-profile-field>
+            <x-profile-field label="Pay group">
+                <select wire:model.live="payGroupId" class="{{ $ctrl }}">
+                    <option value="">Use category pay group</option>
+                    @foreach ($payGroups as $payGroup)
+                        <option value="{{ $payGroup->id }}">{{ $payGroup->name }}</option>
+                    @endforeach
+                </select>
             </x-profile-field>
             <x-profile-field label="EPF no.">
                 @if ($type === 'INTERN')
-                    <input type="text" value="" readonly class="{{ $ctrl }} bg-slate-100" placeholder="Not used for intern" />
+                    <input type="text" value="" disabled class="{{ $ctrl }} cursor-not-allowed bg-slate-100" placeholder="Not used for intern" />
                 @elseif ($epfNoLocked)
-                    <input type="text" value="{{ $epfNo }}" readonly class="{{ $ctrl }} bg-slate-100 font-mono" />
+                    <input type="text" value="{{ $epfNo }}" disabled class="{{ $ctrl }} cursor-not-allowed bg-slate-100 font-mono" />
                 @else
                     <input type="text" wire:model.live="epfNo" maxlength="20" class="{{ $ctrl }} @error('epfNo') border-red-400 @enderror" />
                     @error('epfNo')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
@@ -23,7 +31,7 @@
             </x-profile-field>
             <x-profile-field label="Finger ID">
                 @can('attendance.device.manage')
-                    <input type="number" wire:model="deviceUserId" min="1" class="{{ $ctrl }} @error('deviceUserId') border-red-400 @enderror" />
+                    <input type="number" wire:model.blur="deviceUserId" min="1" class="{{ $ctrl }} @error('deviceUserId') border-red-400 @enderror" />
                     @error('deviceUserId')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
                 @else
                     <input type="text" value="{{ $deviceUserId !== '' ? $deviceUserId : '' }}" readonly class="{{ $ctrl }} bg-slate-100" placeholder="—" />
@@ -115,7 +123,7 @@
             </x-profile-field>
 
             <x-profile-field label="Employment Regulations">
-                <select wire:model="staffWorkCategoryId" class="{{ $ctrl }}">
+                <select wire:model.live="staffWorkCategoryId" class="{{ $ctrl }}">
                     <option value="">None</option>
                     @foreach ($staffWorkCategories as $category)
                         <option value="{{ $category->id }}">{{ $category->name }} ({{ $category->code }})</option>
@@ -133,7 +141,7 @@
         <h3 class="profile-section-title">General details</h3>
         <div class="profile-grid">
             <x-profile-field label="Shift" :required="true">
-                <select wire:model="shiftId" class="{{ $ctrl }} @error('shiftId') border-red-400 @enderror">
+                <select wire:model.live="shiftId" class="{{ $ctrl }} @error('shiftId') border-red-400 @enderror">
                     <option value="">— Select —</option>
                     @foreach ($shifts as $shift)
                         <option value="{{ $shift->id }}">{{ $shift->code }} — {{ $shift->name }}</option>
@@ -142,7 +150,7 @@
                 @error('shiftId')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
             </x-profile-field>
             <x-profile-field label="OT mode" :required="true">
-                <select wire:model="otMode" class="{{ $ctrl }}">
+                <select wire:model.live="otMode" class="{{ $ctrl }}">
                     <option value="DEFAULT">Default</option>
                     @foreach ($otModes as $mode)
                         <option value="{{ $mode->value }}">{{ $mode->value }}</option>
@@ -150,7 +158,7 @@
                 </select>
             </x-profile-field>
             <x-profile-field label="Late" :required="true">
-                <select wire:model="lateDeduction" class="{{ $ctrl }}">
+                <select wire:model.live="lateDeduction" class="{{ $ctrl }}">
                     <option value="DEFAULT">Default</option>
                     <option value="YES">Yes</option>
                     <option value="NO">No</option>
@@ -158,7 +166,7 @@
             </x-profile-field>
 
             <x-profile-field label="Early" :required="true">
-                <select wire:model="eveningLate" class="{{ $ctrl }}">
+                <select wire:model.live="eveningLate" class="{{ $ctrl }}">
                     <option value="DEFAULT">Default</option>
                     <option value="YES">Yes</option>
                     <option value="NO">No</option>
@@ -181,13 +189,13 @@
                 <input type="checkbox" wire:model.live="attendanceActive" class="rounded border" @disabled($employment->isResigned()) /> Attendance active
             </label>
             <label class="inline-flex items-center gap-2">
-                <input type="checkbox" wire:model="payrollActive" class="rounded border" /> Payroll active
+                <input type="checkbox" wire:model.live="payrollActive" class="rounded border" /> Payroll active
             </label>
         </div>
         @if (! $attendanceActive && ! $employment->isResigned())
             <div class="profile-grid border-t border-slate-200 bg-white p-3">
                 <x-profile-field label="Attendance off from" :required="true">
-                    <input type="date" wire:model="attendanceInactiveFrom" class="{{ $ctrl }}" />
+                    <input type="date" wire:model.blur="attendanceInactiveFrom" class="{{ $ctrl }}" />
                 </x-profile-field>
             </div>
         @endif
