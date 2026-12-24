@@ -75,6 +75,13 @@ class ApprovalDefinitionSeeder extends Seeder
                     ['sequence' => 1, 'approver_type' => ApproverType::ROLE, 'approver_ref' => 'hr-manager'],
                 ],
             ],
+            [
+                'code' => 'PAY_RUN_UNLOCK',
+                'name' => 'Pay run unlock',
+                'steps' => [
+                    ['sequence' => 1, 'approver_type' => ApproverType::ROLE, 'approver_ref' => 'hr-manager'],
+                ],
+            ],
         ];
 
         foreach ($definitions as $row) {

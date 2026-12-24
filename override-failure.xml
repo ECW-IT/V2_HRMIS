@@ -1,0 +1,421 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\xampp8.1\htdocs\V2_HRMIS\phpunit.xml" tests="1" assertions="9" errors="0" failures="1" skipped="0" time="19.457962">
+    <testsuite name="ModulesFeature" tests="1" assertions="9" errors="0" failures="1" skipped="0" time="19.457962">
+      <testsuite name="Modules\Payroll\Tests\Feature\Screens\PayRunScreenTest" file="C:\xampp8.1\htdocs\V2_HRMIS\Modules\Payroll\tests\Feature\Screens\PayRunScreenTest.php" tests="1" assertions="9" errors="0" failures="1" skipped="0" time="19.457962">
+        <testcase name="test_officer_sets_override_from_salary_modal" file="C:\xampp8.1\htdocs\V2_HRMIS\Modules\Payroll\tests\Feature\Screens\PayRunScreenTest.php" line="401" class="Modules\Payroll\Tests\Feature\Screens\PayRunScreenTest" classname="Modules.Payroll.Tests.Feature.Screens.PayRunScreenTest" assertions="9" time="19.457962">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Modules\Payroll\Tests\Feature\Screens\PayRunScreenTest::test_officer_sets_override_from_salary_modal&#13;
+Failed asserting that '"NVp4ExlGonMpC3FB0Amp" wire:name="payroll.pay-run-show" class="p-4" x-data="{\r\n
+    running: false,\r\n
+    seconds: 0,\r\n
+    timer: null,\r\n
+    start() {\r\n
+        this.running = true;\r\n
+        this.seconds = 0;\r\n
+        if (this.timer) {\r\n
+            clearInterval(this.timer);\r\n
+        }\r\n
+        this.timer = setInterval(() =&gt; { this.seconds += 1; }, 1000);\r\n
+    },\r\n
+    label() {\r\n
+        const minutes = Math.floor(this.seconds / 60);\r\n
+        const rest = this.seconds % 60;\r\n
+        return minutes &gt; 0 ? (minutes + ' min ' + rest + ' sec') : (rest + ' sec');\r\n
+    }\r\n
+}"&gt;\r\n
+    &lt;div\r\n
+        x-show="running"\r\n
+        x-cloak\r\n
+        class="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"\r\n
+    &gt;\r\n
+        Calculating pay run. Processing time: &lt;span x-text="label()"&gt;&lt;/span&gt;\r\n
+    &lt;/div&gt;\r\n
+    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;        &lt;div class="mb-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"&gt;Override submitted for approval.&lt;/div&gt;\r\n
+    &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;\r\n
+    &lt;div class="mb-4 flex flex-wrap items-end gap-3 rounded bg-white p-3 shadow"&gt;\r\n
+        &lt;div&gt;\r\n
+            &lt;label class="mb-1 block text-xs font-medium text-gray-600" for="payRunYear"&gt;Year&lt;/label&gt;\r\n
+            &lt;select id="payRunYear" wire:model.live="year" class="rounded border px-3 py-1.5 text-sm"&gt;\r\n
+                &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                    &lt;option value="2027"&gt;2027&lt;/option&gt;\r\n
+                                    &lt;option value="2026"&gt;2026&lt;/option&gt;\r\n
+                &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;            &lt;/select&gt;\r\n
+        &lt;/div&gt;\r\n
+        &lt;div&gt;\r\n
+            &lt;label class="mb-1 block text-xs font-medium text-gray-600" for="payRunMonth"&gt;Month&lt;/label&gt;\r\n
+            &lt;select id="payRunMonth" wire:model.live="month" class="rounded border px-3 py-1.5 text-sm"&gt;\r\n
+                &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                    &lt;option value="1"&gt;January&lt;/option&gt;\r\n
+                                    &lt;option value="2"&gt;February&lt;/option&gt;\r\n
+                                    &lt;option value="3"&gt;March&lt;/option&gt;\r\n
+                                    &lt;option value="4"&gt;April&lt;/option&gt;\r\n
+                                    &lt;option value="5"&gt;May&lt;/option&gt;\r\n
+                                    &lt;option value="6"&gt;June&lt;/option&gt;\r\n
+                                    &lt;option value="7"&gt;July&lt;/option&gt;\r\n
+                                    &lt;option value="8"&gt;August&lt;/option&gt;\r\n
+                                    &lt;option value="9"&gt;September&lt;/option&gt;\r\n
+                                    &lt;option value="10"&gt;October&lt;/option&gt;\r\n
+                                    &lt;option value="11"&gt;November&lt;/option&gt;\r\n
+                                    &lt;option value="12"&gt;December&lt;/option&gt;\r\n
+                &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;            &lt;/select&gt;\r\n
+        &lt;/div&gt;\r\n
+        &lt;div&gt;\r\n
+            &lt;label class="mb-1 block text-xs font-medium text-gray-600" for="filterEmployeeNo"&gt;Employee no.&lt;/label&gt;\r\n
+            &lt;input id="filterEmployeeNo" type="text" wire:model.live.debounce.400ms="filterEmployeeNo" placeholder="Employee no."\r\n
+                class="w-36 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" /&gt;\r\n
+        &lt;/div&gt;\r\n
+        &lt;div&gt;\r\n
+            &lt;label class="mb-1 block text-xs font-medium text-gray-600" for="filterCallingName"&gt;Calling name&lt;/label&gt;\r\n
+            &lt;input id="filterCallingName" type="text" wire:model.live.debounce.400ms="filterCallingName" placeholder="Calling name"\r\n
+                class="w-40 rounded border px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" /&gt;\r\n
+        &lt;/div&gt;\r\n
+    &lt;/div&gt;\r\n
+\r\n
+    &lt;div class="mb-4 flex flex-wrap items-start justify-between gap-3"&gt;\r\n
+        &lt;div&gt;\r\n
+            &lt;h1 class="text-lg font-semibold text-slate-800"&gt;\r\n
+                &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                    Pay run 2026-12\r\n
+                &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;            &lt;/h1&gt;\r\n
+            &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                &lt;p class="text-sm text-slate-600"&gt;Status CALCULATED · 1 employees · 0 errors&lt;/p&gt;\r\n
+            &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;        &lt;/div&gt;\r\n
+        &lt;div class="flex flex-wrap gap-2"&gt;\r\n
+            &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                &lt;a href="http://localhost:8000/payroll/pay-runs/1/summary" class="rounded border px-3 py-1.5 text-sm"&gt;Summary&lt;/a&gt;\r\n
+            &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;            &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                &lt;button\r\n
+                    type="button"\r\n
+                    wire:click="calculate"\r\n
+                    x-on:click="start()"\r\n
+                    wire:loading.attr="disabled"\r\n
+                    wire:target="calculate"\r\n
+                    class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"\r\n
+                &gt;\r\n
+                    &lt;span wire:loading.remove wire:target="calculate"&gt;Calculate&lt;/span&gt;\r\n
+                    &lt;span wire:loading wire:target="calculate"&gt;Calculating…&lt;/span&gt;\r\n
+                &lt;/button&gt;\r\n
+            &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;            &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;            &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;        &lt;/div&gt;\r\n
+    &lt;/div&gt;\r\n
+\r\n
+    \r\n
+\r\n
+    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;\r\n
+    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;\r\n
+    &lt;div class="mb-4 overflow-x-auto rounded bg-white shadow"&gt;\r\n
+        &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;            &lt;div class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2"&gt;\r\n
+                &lt;div class="text-sm font-medium text-slate-700"&gt;Employees&lt;/div&gt;\r\n
+                &lt;div class="flex flex-wrap items-center gap-2"&gt;\r\n
+                    &lt;button type="button" wire:click="selectAllPayslips" class="rounded border px-2 py-1 text-xs"&gt;Select all&lt;/button&gt;\r\n
+                    &lt;button type="button" wire:click="clearPayslipSelection" class="rounded border px-2 py-1 text-xs"&gt;Clear&lt;/button&gt;\r\n
+                    &lt;a\r\n
+                        href="http://localhost:8000/pay-runs/1/payslips/batch"\r\n
+                        class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-xs font-medium text-white pointer-events-none opacity-40"\r\n
+                    &gt;\r\n
+                        Download selected (0)\r\n
+                    &lt;/a&gt;\r\n
+                &lt;/div&gt;\r\n
+            &lt;/div&gt;\r\n
+        &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;        &lt;table class="min-w-full text-sm"&gt;\r\n
+            &lt;thead class="erp-thead text-left text-xs uppercase tracking-wide"&gt;\r\n
+                &lt;tr&gt;\r\n
+                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                                &lt;th class="px-3 py-2 w-10"&gt;\r\n
+                            &lt;input\r\n
+                                type="checkbox"\r\n
+                                wire:click.prevent="selectAllPayslips"\r\n
+                                                            /&gt;\r\n
+                        &lt;/th&gt;\r\n
+                    &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                    &lt;th class="px-3 py-2"&gt;Employee&lt;/th&gt;\r\n
+                    &lt;th class="px-3 py-2"&gt;Name&lt;/th&gt;\r\n
+                    &lt;th class="px-3 py-2"&gt;Status&lt;/th&gt;\r\n
+                    &lt;th class="px-3 py-2"&gt;Error&lt;/th&gt;\r\n
+                    &lt;th class="px-3 py-2"&gt;Sheet 1&lt;/th&gt;\r\n
+                    &lt;th class="px-3 py-2"&gt;Sheet 2&lt;/th&gt;\r\n
+                    &lt;th class="px-3 py-2"&gt;Net&lt;/th&gt;\r\n
+                    &lt;th class="px-3 py-2"&gt;&lt;/th&gt;\r\n
+                &lt;/tr&gt;\r\n
+            &lt;/thead&gt;\r\n
+            &lt;tbody&gt;\r\n
+                &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                    &lt;tr class="border-t bg-slate-50" wire:key="pay-run-employee-1"&gt;\r\n
+                        &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                            &lt;td class="px-3 py-2"&gt;\r\n
+                                &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                    &lt;input type="checkbox" wire:model.live="selectedPayslipIds" value="1" /&gt;\r\n
+                                &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                            &lt;/td&gt;\r\n
+                        &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                        &lt;td class="px-3 py-2"&gt;\r\n
+                            &lt;button type="button" wire:click="selectEmployee(1)" class="font-medium text-[var(--color-erp-accent)] underline"&gt;MYD 001&lt;/button&gt;\r\n
+                        &lt;/td&gt;\r\n
+                        &lt;td class="px-3 py-2"&gt;T. Person1&lt;/td&gt;\r\n
+                        &lt;td class="px-3 py-2"&gt;OK&lt;/td&gt;\r\n
+                        &lt;td class="px-3 py-2"&gt;&lt;/td&gt;\r\n
+                        &lt;td class="px-3 py-2"&gt;65000.00&lt;/td&gt;\r\n
+                        &lt;td class="px-3 py-2"&gt;0.00&lt;/td&gt;\r\n
+                        &lt;td class="px-3 py-2"&gt;60200.00&lt;/td&gt;\r\n
+                        &lt;td class="px-3 py-2"&gt;\r\n
+                            &lt;div class="flex flex-wrap gap-2"&gt;\r\n
+                                &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                    &lt;button type="button" wire:click="recalculate(1)" class="rounded border px-2 py-1 text-xs"&gt;Recalculate&lt;/button&gt;\r\n
+                                &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                    &lt;a href="http://localhost:8000/pay-runs/1/employees/1/payslip?view=1" target="_blank" class="rounded border px-2 py-1 text-xs"&gt;View payslip&lt;/a&gt;\r\n
+                                    &lt;a href="http://localhost:8000/pay-runs/1/employees/1/payslip" class="rounded border px-2 py-1 text-xs"&gt;Download&lt;/a&gt;\r\n
+                                &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                            &lt;/div&gt;\r\n
+                        &lt;/td&gt;\r\n
+                    &lt;/tr&gt;\r\n
+                &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;            &lt;/tbody&gt;\r\n
+        &lt;/table&gt;\r\n
+    &lt;/div&gt;\r\n
+\r\n
+    \r\n
+\r\n
+    \r\n
+\r\n
+    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                &lt;div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" wire:click.self="closeSalaryDetails"&gt;\r\n
+            &lt;div class="flex max-h-[80vh] w-full max-w-3xl flex-col rounded-lg bg-white shadow-xl"&gt;\r\n
+                &lt;div class="flex items-center justify-between gap-3 border-b px-4 py-3"&gt;\r\n
+                    &lt;div&gt;\r\n
+                        &lt;h2 class="text-base font-semibold text-slate-800"&gt;Salary details&lt;/h2&gt;\r\n
+                        &lt;p class="text-sm text-slate-600"&gt;MYD 001 — T. Person1&lt;/p&gt;\r\n
+                    &lt;/div&gt;\r\n
+                    &lt;div class="flex items-center gap-2"&gt;\r\n
+                        &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                        &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                            &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;    &lt;button\r\n
+        type="button"\r\n
+        title="Add"\r\n
+        aria-label="Add"\r\n
+                class="inline-flex h-6 w-7 items-center justify-center rounded-md border bg-white/70 shadow-md backdrop-blur-sm hover:bg-white/90 border-green-600 text-green-600" wire:click="startOverrideAdd"\r\n
+    &gt;\r\n
+&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;            &lt;svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"&gt;\r\n
+                &lt;path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /&gt;\r\n
+            &lt;/svg&gt;\r\n
+            &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;    &lt;/button&gt;\r\n
+&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                        &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                        &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;    &lt;button\r\n
+        type="button"\r\n
+        title="Close"\r\n
+        aria-label="Close"\r\n
+                class="inline-flex h-6 w-7 items-center justify-center rounded-md border bg-white/70 shadow-md backdrop-blur-sm hover:bg-white/90 border-slate-900 text-slate-900" wire:click="closeSalaryDetails"\r\n
+    &gt;\r\n
+&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;            &lt;svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"&gt;\r\n
+                &lt;path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /&gt;\r\n
+            &lt;/svg&gt;\r\n
+            &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;    &lt;/button&gt;\r\n
+&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                    &lt;/div&gt;\r\n
+                &lt;/div&gt;\r\n
+                &lt;div\r\n
+                    class="overflow-y-auto px-4 py-3"\r\n
+                    x-data\r\n
+                    x-on:focus-override-form.window="$nextTick(() =&gt; { const el = document.getElementById('salary-override-form'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); const reason = el.querySelector('[data-override-reason]'); if (reason) reason.focus(); } })"\r\n
+                &gt;\r\n
+                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                        &lt;div class="mb-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"&gt;Override submitted for approval.&lt;/div&gt;\r\n
+                    &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;\r\n
+                    &lt;div class="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600"&gt;\r\n
+                        &lt;span&gt;Expected days 25.0&lt;/span&gt;\r\n
+                        &lt;span&gt;Credited days 25.00&lt;/span&gt;\r\n
+                        &lt;span&gt;No-pay days 0.00&lt;/span&gt;\r\n
+                        &lt;span&gt;Late minutes 0&lt;/span&gt;\r\n
+                        &lt;span&gt;OT hours 0.00&lt;/span&gt;\r\n
+                    &lt;/div&gt;\r\n
+                    &lt;table class="min-w-full text-sm"&gt;\r\n
+                        &lt;thead class="erp-thead sticky top-0 z-10 text-left text-xs uppercase tracking-wide"&gt;\r\n
+                            &lt;tr&gt;\r\n
+                                &lt;th class="py-1 pr-3"&gt;Name&lt;/th&gt;\r\n
+                                &lt;th class="py-1 pr-3"&gt;Kind&lt;/th&gt;\r\n
+                                &lt;th class="py-1 pr-3"&gt;Sheet&lt;/th&gt;\r\n
+                                &lt;th class="py-1 pr-3"&gt;Quantity&lt;/th&gt;\r\n
+                                &lt;th class="py-1 pr-3"&gt;Rate&lt;/th&gt;\r\n
+                                &lt;th class="py-1 pr-3"&gt;Amount&lt;/th&gt;\r\n
+                                &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                    &lt;th class="py-1 pr-3 text-right"&gt;Edit&lt;/th&gt;\r\n
+                                &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                            &lt;/tr&gt;\r\n
+                        &lt;/thead&gt;\r\n
+                        &lt;tbody&gt;\r\n
+                            &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                &lt;tr class="border-t"&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;Basic salary&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;EARNING&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;1&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;25.00&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;60000.00&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;\r\n
+                                        &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                            &lt;button\r\n
+                                                type="button"\r\n
+                                                wire:click="fillOverrideFromLine('BASIC', '60000.00')"\r\n
+                                                class="cell-editable rounded px-1 text-left font-medium text-[var(--color-erp-accent)] underline"\r\n
+                                                title="Edit amount"\r\n
+                                            &gt;60000.00&lt;/button&gt;\r\n
+                                        &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                    &lt;/td&gt;\r\n
+                                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                        &lt;td class="py-1 pr-3 text-right"&gt;\r\n
+                                            &lt;button\r\n
+                                                type="button"\r\n
+                                                wire:click="fillOverrideFromLine('BASIC', '60000.00')"\r\n
+                                                class="rounded border border-sky-500 px-2 py-0.5 text-xs font-medium text-sky-600 hover:bg-sky-50"\r\n
+                                            &gt;Edit&lt;/button&gt;\r\n
+                                        &lt;/td&gt;\r\n
+                                    &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                &lt;/tr&gt;\r\n
+                                                            &lt;tr class="border-t"&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;Fuel allowance&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;EARNING&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;1&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;\r\n
+                                        &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                            &lt;button\r\n
+                                                type="button"\r\n
+                                                wire:click="fillOverrideFromLine('FUEL', '5000.00')"\r\n
+                                                class="cell-editable rounded px-1 text-left font-medium text-[var(--color-erp-accent)] underline"\r\n
+                                                title="Edit amount"\r\n
+                                            &gt;5000.00&lt;/button&gt;\r\n
+                                        &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                    &lt;/td&gt;\r\n
+                                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                        &lt;td class="py-1 pr-3 text-right"&gt;\r\n
+                                            &lt;button\r\n
+                                                type="button"\r\n
+                                                wire:click="fillOverrideFromLine('FUEL', '5000.00')"\r\n
+                                                class="rounded border border-sky-500 px-2 py-0.5 text-xs font-medium text-sky-600 hover:bg-sky-50"\r\n
+                                            &gt;Edit&lt;/button&gt;\r\n
+                                        &lt;/td&gt;\r\n
+                                    &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                &lt;/tr&gt;\r\n
+                                                            &lt;tr class="border-t"&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;EPF (employee 8%)&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;DEDUCTION&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;1&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;\r\n
+                                        &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                            &lt;button\r\n
+                                                type="button"\r\n
+                                                wire:click="fillOverrideFromLine('EPF_EE', '4800.00')"\r\n
+                                                class="cell-editable rounded px-1 text-left font-medium text-[var(--color-erp-accent)] underline"\r\n
+                                                title="Edit amount"\r\n
+                                            &gt;4800.00&lt;/button&gt;\r\n
+                                        &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                    &lt;/td&gt;\r\n
+                                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                        &lt;td class="py-1 pr-3 text-right"&gt;\r\n
+                                            &lt;button\r\n
+                                                type="button"\r\n
+                                                wire:click="fillOverrideFromLine('EPF_EE', '4800.00')"\r\n
+                                                class="rounded border border-sky-500 px-2 py-0.5 text-xs font-medium text-sky-600 hover:bg-sky-50"\r\n
+                                            &gt;Edit&lt;/button&gt;\r\n
+                                        &lt;/td&gt;\r\n
+                                    &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                &lt;/tr&gt;\r\n
+                                                            &lt;tr class="border-t"&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;EPF (employer 12%)&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;EMPLOYER&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;1&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;\r\n
+                                        &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                            &lt;button\r\n
+                                                type="button"\r\n
+                                                wire:click="fillOverrideFromLine('EPF_ER', '7200.00')"\r\n
+                                                class="cell-editable rounded px-1 text-left font-medium text-[var(--color-erp-accent)] underline"\r\n
+                                                title="Edit amount"\r\n
+                                            &gt;7200.00&lt;/button&gt;\r\n
+                                        &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                    &lt;/td&gt;\r\n
+                                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                        &lt;td class="py-1 pr-3 text-right"&gt;\r\n
+                                            &lt;button\r\n
+                                                type="button"\r\n
+                                                wire:click="fillOverrideFromLine('EPF_ER', '7200.00')"\r\n
+                                                class="rounded border border-sky-500 px-2 py-0.5 text-xs font-medium text-sky-600 hover:bg-sky-50"\r\n
+                                            &gt;Edit&lt;/button&gt;\r\n
+                                        &lt;/td&gt;\r\n
+                                    &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                &lt;/tr&gt;\r\n
+                                                            &lt;tr class="border-t"&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;ETF (employer 3%)&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;EMPLOYER&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;1&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;&lt;/td&gt;\r\n
+                                    &lt;td class="py-1 pr-3"&gt;\r\n
+                                        &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                            &lt;button\r\n
+                                                type="button"\r\n
+                                                wire:click="fillOverrideFromLine('ETF_ER', '1800.00')"\r\n
+                                                class="cell-editable rounded px-1 text-left font-medium text-[var(--color-erp-accent)] underline"\r\n
+                                                title="Edit amount"\r\n
+                                            &gt;1800.00&lt;/button&gt;\r\n
+                                        &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                    &lt;/td&gt;\r\n
+                                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                        &lt;td class="py-1 pr-3 text-right"&gt;\r\n
+                                            &lt;button\r\n
+                                                type="button"\r\n
+                                                wire:click="fillOverrideFromLine('ETF_ER', '1800.00')"\r\n
+                                                class="rounded border border-sky-500 px-2 py-0.5 text-xs font-medium text-sky-600 hover:bg-sky-50"\r\n
+                                            &gt;Edit&lt;/button&gt;\r\n
+                                        &lt;/td&gt;\r\n
+                                    &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                &lt;/tr&gt;\r\n
+                            &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                        &lt;/tbody&gt;\r\n
+                    &lt;/table&gt;\r\n
+\r\n
+                    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                        &lt;div id="salary-override-form" class="mt-4 rounded border border-slate-200 p-3"&gt;\r\n
+                            &lt;div class="mb-2 flex items-center justify-between gap-2"&gt;\r\n
+                                &lt;h3 class="text-sm font-semibold text-slate-800"&gt;Add or edit override&lt;/h3&gt;\r\n
+                                &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;    &lt;button\r\n
+        type="button"\r\n
+        title="Add"\r\n
+        aria-label="Add"\r\n
+                class="inline-flex h-6 w-7 items-center justify-center rounded-md border bg-white/70 shadow-md backdrop-blur-sm hover:bg-white/90 border-green-600 text-green-600" wire:click="startOverrideAdd"\r\n
+    &gt;\r\n
+&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;    &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;            &lt;svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"&gt;\r\n
+                &lt;path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /&gt;\r\n
+            &lt;/svg&gt;\r\n
+            &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;&lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;    &lt;/button&gt;\r\n
+&lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                            &lt;/div&gt;\r\n
+                            &lt;div class="grid gap-3 sm:grid-cols-2"&gt;\r\n
+                                &lt;div&gt;\r\n
+                                    &lt;label class="mb-1 block text-xs font-medium text-gray-600"&gt;Component&lt;/label&gt;\r\n
+                                    &lt;select wire:model="overrideCode" class="w-full rounded border px-3 py-2 text-sm"&gt;\r\n
+                                        &lt;option value=""&gt;Choose a component&lt;/option&gt;\r\n
+                                        &lt;!--[if BLOCK]&gt;&lt;![endif]--&gt;                                            &lt;option value="ABSENCE"&gt;Absence deduction (ABSENCE)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="ACCOM"&gt;Accommodation allowance (ACCOM)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="ADVANCE"&gt;Salary advance (ADVANCE)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="APIT"&gt;APIT (tax) (APIT)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="ATT_ALLOW"&gt;Attendance allowance (ATT_ALLOW)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="BASIC"&gt;Basic salary (BASIC)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="BREAKFAST"&gt;Breakfast (BREAKFAST)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="CF"&gt;Carried forward (CF)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="DEPOSIT"&gt;Refundable deposit (DEPOSIT)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="DINNER"&gt;Dinner (DINNER)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="EPF_EE"&gt;EPF (employee 8%) (EPF_EE)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="EPF_ER"&gt;EPF (employer 12%) (EPF_ER)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="ETF_ER"&gt;ETF (employer 3%) (ETF_ER)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="EXTRA_DAY"&gt;Extra day payment (EXTRA_DAY)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="FUEL"&gt;Fuel allowance (FUEL)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="HOLIDAY_WORK"&gt;Holiday work (HOLIDAY_WORK)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="HOSTEL"&gt;Hostel (HOSTEL)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="INCENTIVE_1"&gt;Incentive I (INCENTIVE_1)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="INCENTIVE_2"&gt;Incentive II (INCENTIVE_2)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="INTERN_ALLOW"&gt;Intern allowance (INTERN_ALLOW)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="LATE"&gt;Late deduction (LATE)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="LOAN"&gt;Loan instalment (LOAN)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="LUNCH"&gt;Lunch (LUNCH)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="MEAL_BLD"&gt;Breakfast, lunch and dinner (MEAL_BLD)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="MEAL_FINE"&gt;Meal fine (MEAL_FINE)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="MEAL_L"&gt;Lunch only (MEAL_L)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="MEAL_LB"&gt;Lunch and breakfast (MEAL_LB)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="MEALS"&gt;Meals (MEALS)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="MOBILE"&gt;Mobile allowance (MOBILE)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="NIGHT_3"&gt;Night shift (three hours) (NIGHT_3)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="NIGHT_5"&gt;Night shift (NIGHT_5)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="OT"&gt;Overtime (OT)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="OTHER_DED"&gt;Other deduction (OTHER_DED)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="PERF"&gt;Performance allowance (PERF)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="PIECE_RATE"&gt;Piece rate allowance (PIECE_RATE)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="SALES_BONUS"&gt;Sales bonus (SALES_BONUS)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="SAVINGS"&gt;Savings deposit (SAVINGS)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="SPECIAL"&gt;Special allowance (SPECIAL)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="TEMP_ALLOW"&gt;Temporary allowance (TEMP_ALLOW)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="TRAVEL"&gt;Travel allowance (TRAVEL)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="VEHICLE"&gt;Vehicle allowance (VEHICLE)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="VIP_JOBS"&gt;VIP jobs (VIP_JOBS)&lt;/option&gt;\r\n
+                                                                                    &lt;option value="WELFARE"&gt;Welfare (WELFARE)&lt;/option&gt;\r\n
+                                        &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                                    &lt;/select&gt;\r\n
+                                &lt;/div&gt;\r\n
+                                &lt;div&gt;\r\n
+                                    &lt;label class="mb-1 block text-xs font-medium text-gray-600"&gt;Amount&lt;/label&gt;\r\n
+                                    &lt;input type="text" wire:model="overrideAmount" class="w-full rounded border px-3 py-2 text-sm"&gt;\r\n
+                                &lt;/div&gt;\r\n
+                                &lt;div class="sm:col-span-2"&gt;\r\n
+                                    &lt;label class="mb-1 block text-xs font-medium text-gray-600"&gt;Reason&lt;/label&gt;\r\n
+                                    &lt;input type="text" data-override-reason wire:model="overrideReason" class="w-full rounded border px-3 py-2 text-sm" placeholder="At least 10 characters"&gt;\r\n
+                                &lt;/div&gt;\r\n
+                            &lt;/div&gt;\r\n
+                            &lt;div class="mt-3 flex justify-end"&gt;\r\n
+                                &lt;button type="button" wire:click="setOverride" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white"&gt;Submit for approval&lt;/button&gt;\r\n
+                            &lt;/div&gt;\r\n
+                        &lt;/div&gt;\r\n
+                    &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;                &lt;/div&gt;\r\n
+            &lt;/div&gt;\r\n
+        &lt;/div&gt;\r\n
+    &lt;!--[if ENDBLOCK]&gt;&lt;![endif]--&gt;&lt;/div&gt;\r\n
+' [UTF-8](length: 33700) contains "PENDING" [ASCII](length: 7).
+&#13;
+C:\xampp8.1\htdocs\V2_HRMIS\vendor\livewire\livewire\src\Features\SupportTesting\MakesAssertions.php:47
+C:\xampp8.1\htdocs\V2_HRMIS\Modules\Payroll\tests\Feature\Screens\PayRunScreenTest.php:443</failure>
+        </testcase>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

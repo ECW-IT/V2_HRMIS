@@ -171,6 +171,17 @@ final class ApprovalReviewPresenter
             return self::payRunOverrideRows($payload);
         }
 
+        if ($request->definition?->code === 'PAY_RUN_UNLOCK') {
+            $period = (string) ($payload['pay_run_period'] ?? '—');
+
+            return [
+                self::row('Pay run period', '—', $period, true),
+                self::row('Year', '—', (string) ($payload['pay_run_year'] ?? '—'), true),
+                self::row('Month', '—', (string) ($payload['pay_run_month'] ?? '—'), true),
+                self::row('Reason', '—', (string) ($payload['reason'] ?? '—'), true),
+            ];
+        }
+
         if ($request->definition?->code === 'SALARY_ADVANCE') {
             return self::salaryAdvanceRows($payload);
         }

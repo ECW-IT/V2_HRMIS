@@ -253,6 +253,22 @@ class PayCalculatorTest extends TestCase
         $this->assertSame('26017.00', $r->netPay);
     }
 
+    public function test_multiple_loans_render_as_one_aggregate_deduction(): void
+    {
+        $r = $this->calc->calculate($this->standardExample([
+            'loanInstalments' => [
+                new PayItem('LOAN', '4000.00', null, 'loan_instalment', 9),
+                new PayItem('LOAN', '1000.00', null, 'loan_instalment', 10),
+            ],
+        ]));
+
+        $loanLines = array_values(array_filter($r->lines, fn ($line) => $line->code === 'LOAN'));
+
+        $this->assertCount(1, $loanLines);
+        $this->assertSame('5000.00', $loanLines[0]->amount);
+        $this->assertSame(9, $loanLines[0]->sourceId);
+    }
+
     public function test_rounding_example(): void
     {
         $r = $this->calc->calculate($this->input([

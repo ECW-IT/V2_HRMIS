@@ -10,6 +10,7 @@ use Modules\Payroll\Approvals\AdvanceHandler;
 use Modules\Payroll\Approvals\CompensationChangeHandler;
 use Modules\Payroll\Approvals\LoanHandler;
 use Modules\Payroll\Approvals\PayRunOverrideHandler;
+use Modules\Payroll\Approvals\PayRunUnlockHandler;
 use Modules\Payroll\Enums\AdvanceStatus;
 use Modules\Payroll\Enums\LoanStatus;
 use Modules\Payroll\Enums\OverrideStatus;
@@ -105,6 +106,7 @@ class PayrollServiceProvider extends ModuleServiceProvider
         ApprovalService::registerHandler('SALARY_ADVANCE_GROUP', AdvanceGroupHandler::class);
         ApprovalService::registerHandler('LOAN', LoanHandler::class);
         ApprovalService::registerHandler('PAY_RUN_OVERRIDE', PayRunOverrideHandler::class);
+        ApprovalService::registerHandler('PAY_RUN_UNLOCK', PayRunUnlockHandler::class);
 
         ApprovalRequest::updated(function (ApprovalRequest $request): void {
             if (! $request->wasChanged('status') || $request->status !== ApprovalStatus::REJECTED) {

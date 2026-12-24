@@ -41,6 +41,7 @@
                 {{-- <option value="OPEN">Active and pending</option> --}}
                 <option value="ACTIVE">Active</option>
                 <option value="PENDING">Pending</option>
+                <option value="PAID">Paid</option>
                 {{-- <option value="SETTLED">Settled</option> --}}
                 <option value="OPEN">All</option>
             </select>

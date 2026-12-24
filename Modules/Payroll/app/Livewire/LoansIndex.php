@@ -685,7 +685,8 @@ class LoansIndex extends Component
             ]))
             ->when($this->filterStatus === 'ACTIVE', fn (Builder $q) => $q->where('loans.status', LoanStatus::ACTIVE->value))
             ->when($this->filterStatus === 'PENDING', fn (Builder $q) => $q->where('loans.status', LoanStatus::PENDING->value))
-            ->when($this->filterStatus === 'SETTLED', fn (Builder $q) => $q->where('loans.status', LoanStatus::SETTLED->value))
+            ->when($this->filterStatus === 'PAID', fn (Builder $q) => $q->whereIn('loans.status', [LoanStatus::PAID->value, LoanStatus::SETTLED->value]))
+            ->when($this->filterStatus === 'SETTLED', fn (Builder $q) => $q->whereIn('loans.status', [LoanStatus::SETTLED->value, LoanStatus::PAID->value]))
             ->orderByDesc('loans.id')
             ->limit(200)
             ->get();

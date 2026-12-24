@@ -19,6 +19,8 @@ use Modules\Organisation\Models\Company;
 use Modules\Payroll\Calculator\ComponentSpec;
 use Modules\Payroll\Calculator\PayCalculator;
 use Modules\Payroll\Enums\AdvanceStatus;
+use Modules\Payroll\Enums\ArrearsKind;
+use Modules\Payroll\Enums\FundEntryKind;
 use Modules\Payroll\Enums\InstalmentStatus;
 use Modules\Payroll\Enums\LoanStatus;
 use Modules\Payroll\Enums\PayRunEmployeeStatus;
@@ -27,6 +29,8 @@ use Modules\Payroll\Exceptions\InvalidPayRunAction;
 use Modules\Payroll\Exceptions\PayCalculationError;
 use Modules\Payroll\Exceptions\PayRunBlocked;
 use Modules\Payroll\Jobs\CalculatePayRun;
+use Modules\Payroll\Models\ArrearsEntry;
+use Modules\Payroll\Models\FundEntry;
 use Modules\Payroll\Models\Loan;
 use Modules\Payroll\Models\LoanInstalment;
 use Modules\Payroll\Models\PayComponent;
@@ -37,6 +41,10 @@ use Modules\Payroll\Models\PayRunLine;
 use Modules\Payroll\Models\SalaryAdvance;
 use Modules\Payroll\Run\InputBuilder;
 use Modules\Payroll\Run\PreRunChecker;
+use Modules\Workflow\Enums\ApprovalActionType;
+use Modules\Workflow\Enums\ApprovalStatus;
+use Modules\Workflow\Models\ApprovalRequest;
+use Modules\Workflow\Services\ApprovalService;
 
 final class PayRunService
 {
@@ -49,6 +57,7 @@ final class PayRunService
         private readonly PayComponentService $components,
         private readonly ArrearsService $arrears,
         private readonly FundService $funds,
+        private readonly ApprovalService $approvals,
     ) {}
 
     public function forPeriod(PayPeriod $p): ?PayRun
@@ -232,6 +241,134 @@ final class PayRunService
         return $run->fresh();
     }
 
+    public function requestUnlock(PayRun $run, User $by, string $reason): ApprovalRequest
+    {
+        abort_unless(
+            $by->can('payrun.approve') || $by->can('payrun.manage') || $by->can('payrun.lock'),
+            403,
+        );
+        $this->canAccessCompany($by, (int) $run->company_id)
+            ?: throw new AuthorizationException('This pay run is outside your company scope.');
+        if ($run->status !== PayRunStatus::LOCKED) {
+            throw new InvalidPayRunAction('Only a locked pay run can be sent for unlock approval.');
+        }
+
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new InvalidPayRunAction('A reason is required to request unlock.');
+        }
+
+        $existing = ApprovalRequest::query()
+            ->where('subject_type', PayRun::class)
+            ->where('subject_id', $run->id)
+            ->where('status', ApprovalStatus::PENDING)
+            ->whereHas('definition', fn ($q) => $q->where('code', 'PAY_RUN_UNLOCK'))
+            ->exists();
+
+        if ($existing) {
+            throw new InvalidPayRunAction('An unlock request is already waiting for approval.');
+        }
+
+        $period = $run->payPeriod;
+        $request = $this->approvals->submit(
+            'PAY_RUN_UNLOCK',
+            (int) $run->company_id,
+            PayRun::class,
+            (int) $run->id,
+            ApprovalActionType::UPDATE,
+            [
+                'pay_run_id' => $run->id,
+                'pay_period_id' => $run->pay_period_id,
+                'pay_run_year' => (int) $period->year,
+                'pay_run_month' => (int) $period->month,
+                'pay_run_period' => sprintf('%04d-%02d', $period->year, $period->month),
+                'reason' => $reason,
+            ],
+            $by,
+        );
+
+        $this->event($run, 'UNLOCK_REQ', $reason, $by);
+
+        return $request;
+    }
+
+    public function approveUnlock(PayRun $run, User $by, string $reason): PayRun
+    {
+        if ($run->status !== PayRunStatus::LOCKED) {
+            throw new InvalidPayRunAction('Only a locked pay run can be unlocked.');
+        }
+
+        return DB::transaction(function () use ($run, $by, $reason) {
+            $run = $run->fresh(['employees.lines']);
+
+            foreach ($run->employees as $employee) {
+                SalaryAdvance::query()
+                    ->where('employment_id', $employee->employment_id)
+                    ->where('recovered_pay_run_id', $run->id)
+                    ->update([
+                        'status' => AdvanceStatus::APPROVED,
+                        'recovered_pay_run_id' => null,
+                    ]);
+
+                LoanInstalment::query()
+                    ->where('pay_run_id', $run->id)
+                    ->whereHas('loan', fn ($q) => $q->where('employment_id', $employee->employment_id))
+                    ->update([
+                        'status' => InstalmentStatus::DUE,
+                        'pay_run_id' => null,
+                    ]);
+
+                $loanIds = Loan::query()
+                    ->where('employment_id', $employee->employment_id)
+                    ->where('status', LoanStatus::PAID)
+                    ->pluck('id');
+                Loan::query()->whereIn('id', $loanIds)->update(['status' => LoanStatus::ACTIVE]);
+
+                foreach (ArrearsEntry::query()->where('pay_run_id', $run->id)->where('employment_id', $employee->employment_id)->get() as $entry) {
+                    ArrearsEntry::query()->create([
+                        'company_id' => $entry->company_id,
+                        'employment_id' => $entry->employment_id,
+                        'kind' => ArrearsKind::ADJUSTMENT,
+                        'amount' => bcmul((string) $entry->amount, '-1', 2),
+                        'pay_run_id' => null,
+                        'pay_period_id' => $entry->pay_period_id,
+                        'note' => 'Pay run unlock reversal: '.$run->id,
+                        'created_by' => $by->id,
+                        'created_at' => now(),
+                    ]);
+                }
+
+                foreach (FundEntry::query()->where('pay_run_id', $run->id)->where('employment_id', $employee->employment_id)->get() as $entry) {
+                    FundEntry::query()->create([
+                        'company_id' => $entry->company_id,
+                        'employment_id' => $entry->employment_id,
+                        'fund' => $entry->fund,
+                        'kind' => FundEntryKind::ADJUSTMENT,
+                        'amount' => bcmul((string) $entry->amount, '-1', 2),
+                        'pay_run_id' => null,
+                        'pay_period_id' => $entry->pay_period_id,
+                        'note' => 'Pay run unlock reversal: '.$run->id,
+                        'created_by' => $by->id,
+                        'created_at' => now(),
+                    ]);
+                }
+            }
+
+            $run->allowUnlockChange();
+            $run->fill([
+                'status' => PayRunStatus::CALCULATED,
+                'approved_by' => null,
+                'approved_at' => null,
+                'locked_by' => null,
+                'locked_at' => null,
+            ]);
+            $run->save();
+            $this->event($run, 'UNLOCKED', trim($reason), $by);
+
+            return $run->fresh();
+        });
+    }
+
     public function sendBack(PayRun $run, User $by, string $reason): PayRun
     {
         if (! $by->can('payrun.approve') && ! $by->can('payrun.manage')) {
@@ -282,16 +419,25 @@ final class PayRunService
                             ]);
                     }
 
-                    if ($line->code === 'LOAN' && $line->source_type === 'loan_instalment' && $line->source_id) {
-                        $instalment = LoanInstalment::query()->find($line->source_id);
-                        if ($instalment !== null) {
+                    if ($line->code === 'LOAN' && $line->source_type === 'loan_instalment') {
+                        $periodMonth = $run->payPeriod->start_date->copy()->startOfMonth();
+                        $instalments = LoanInstalment::query()
+                            ->where('status', InstalmentStatus::DUE)
+                            ->whereDate('due_month', '<=', $periodMonth)
+                            ->whereHas('loan', fn ($q) => $q
+                                ->where('employment_id', $emp->employment_id)
+                                ->where('status', LoanStatus::ACTIVE))
+                            ->get();
+
+                        foreach ($instalments as $instalment) {
                             $instalment->update([
                                 'status' => InstalmentStatus::RECOVERED,
                                 'pay_run_id' => $run->id,
                             ]);
+
                             $loan = Loan::query()->find($instalment->loan_id);
                             if ($loan !== null && ! $loan->instalmentRows()->where('status', InstalmentStatus::DUE)->exists()) {
-                                $loan->update(['status' => LoanStatus::SETTLED]);
+                                $loan->update(['status' => LoanStatus::PAID]);
                             }
                         }
                     }

@@ -15,6 +15,13 @@ use Modules\Payroll\Enums\PayRunStatus;
 
 class PayRun extends Model
 {
+    private bool $unlockChangeAllowed = false;
+
+    public function allowUnlockChange(): void
+    {
+        $this->unlockChangeAllowed = true;
+    }
+
     /** @use HasFactory<PayRunFactory> */
     use Auditable, BelongsToCompany, HasFactory;
 
@@ -105,7 +112,7 @@ class PayRun extends Model
         $original = $this->getOriginal('status');
         $wasLocked = $original === PayRunStatus::LOCKED
             || $original === PayRunStatus::LOCKED->value;
-        if ($this->exists && $wasLocked) {
+        if ($this->exists && $wasLocked && ! $this->unlockChangeAllowed) {
             throw new \LogicException('A locked pay run cannot be changed.');
         }
 

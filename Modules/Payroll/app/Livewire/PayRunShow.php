@@ -42,6 +42,8 @@ class PayRunShow extends Component
 
     public string $sendBackReason = '';
 
+    public string $unlockReason = '';
+
     public string $overrideEmploymentId = '';
 
     public string $overrideCode = '';
@@ -198,6 +200,25 @@ class PayRunShow extends Component
         }
 
         $this->sendBackReason = '';
+    }
+
+    public function requestUnlock(PayRunService $runs): void
+    {
+        $user = auth()->user();
+        abort_unless(
+            $user !== null && ($user->can('payrun.approve') || $user->can('payrun.manage') || $user->can('payrun.lock')),
+            403,
+        );
+        $this->clearMessages();
+        $run = $this->requireRun();
+
+        try {
+            $runs->requestUnlock($run->fresh(), $user, $this->unlockReason);
+            $this->unlockReason = '';
+            $this->notice = 'Unlock request submitted to My Approvals.';
+        } catch (DomainException $e) {
+            $this->formError = $e->getMessage();
+        }
     }
 
     public function lock(PayRunService $runs): void
@@ -384,10 +405,14 @@ class PayRunShow extends Component
             'canExport' => $user?->can('payroll.export') ?? false,
             'canConfigure' => $user?->can('payroll.config') ?? false,
             'canSendBack' => ($user?->can('payrun.approve') ?? false) || ($user?->can('payrun.manage') ?? false),
+            'canRequestUnlock' => ($user?->can('payrun.approve') ?? false)
+                || ($user?->can('payrun.manage') ?? false)
+                || ($user?->can('payrun.lock') ?? false),
             'openForChange' => $openForChange,
             'draft' => PayRunStatus::DRAFT,
             'calculated' => PayRunStatus::CALCULATED,
             'approved' => PayRunStatus::APPROVED,
+            'locked' => PayRunStatus::LOCKED,
             'employeeOk' => PayRunEmployeeStatus::OK,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Payroll',

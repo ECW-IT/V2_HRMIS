@@ -40,6 +40,7 @@ use Modules\Payroll\Services\FundService;
 use Modules\Payroll\Services\LoanService;
 use Modules\Payroll\Services\PayRuleService;
 use Modules\Payroll\Services\PayRunService;
+use Modules\Workflow\Enums\ApprovalStatus;
 use Modules\Workflow\Services\ApprovalService;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
@@ -149,6 +150,28 @@ class PayRunLockTest extends TestCase
             ->where('pay_run_id', $run->id)
             ->where('employment_id', $e->id)
             ->firstOrFail();
+    }
+
+    public function test_locked_run_request_unlocks_through_approval(): void
+    {
+        $e = $this->paid('2026-01-01', $this->company);
+        $this->hourly($e);
+
+        $period = $this->closedPeriod($this->company);
+        $this->summary($e, $period);
+        $run = $this->locked($period);
+
+        $runs = app(PayRunService::class);
+        $request = $runs->requestUnlock($run->fresh(), $this->officer, 'Correct December payroll');
+
+        $this->assertSame(ApprovalStatus::PENDING, $request->status);
+        $this->assertSame(PayRunStatus::LOCKED, $run->fresh()->status);
+
+        app(ApprovalService::class)->approve($request, $this->approver, 'Approved unlock');
+
+        $this->assertSame(PayRunStatus::CALCULATED, $run->fresh()->status);
+        $this->assertNull($run->fresh()->locked_by);
+        $this->assertNull($run->fresh()->locked_at);
     }
 
     public function test_lock_posts_recoveries_and_the_shortfall(): void
@@ -278,7 +301,7 @@ class PayRunLockTest extends TestCase
         $instalments = LoanInstalment::query()->where('loan_id', $loan->id)->orderBy('sequence')->get();
         $this->assertSame(InstalmentStatus::RECOVERED, $instalments[1]->status);
         $this->assertSame($januaryRun->id, (int) $instalments[1]->pay_run_id);
-        $this->assertSame(LoanStatus::SETTLED, $loan->fresh()->status);
+        $this->assertSame(LoanStatus::PAID, $loan->fresh()->status);
     }
 
     public function test_approved_advance_passes_the_payroll_and_is_marked_paid_on_lock(): void

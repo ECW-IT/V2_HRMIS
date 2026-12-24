@@ -657,21 +657,27 @@ final class PayCalculator
             );
         }
 
+        $loanCents = 0;
+        $loanSourceId = null;
         foreach ($in->loanInstalments as $item) {
             if ($item->amount === null) {
                 continue;
             }
             $cents = Money::toCents($item->amount);
-            if ($cents === 0) {
-                continue;
+            if ($cents !== 0) {
+                $loanCents += $cents;
+                $loanSourceId ??= $item->sourceId;
             }
+        }
+
+        if ($loanCents !== 0) {
             $lines[] = $this->line(
                 $in->components['LOAN'],
                 null,
                 null,
-                Money::fromCents($cents),
-                $item->sourceType,
-                $item->sourceId,
+                Money::fromCents($loanCents),
+                'loan_instalment',
+                $loanSourceId,
             );
         }
     }

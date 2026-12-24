@@ -56,15 +56,28 @@ final class PreRunChecker
 
     private function pr02(PayPeriod $p): PreRunCheck
     {
-        $hasAnyRun = PayRun::query()->where('company_id', $p->company_id)->exists();
+        $previousDate = CarbonImmutable::create(
+            (int) $p->year,
+            (int) $p->month,
+            1,
+            0,
+            0,
+            0,
+            config('app.timezone'),
+        )->subMonth();
+
+        $hasAnyRun = PayRun::query()
+            ->where('company_id', $p->company_id)
+            ->exists();
+
         if (! $hasAnyRun) {
             return $this->check('PR02', "The previous period's pay run is not locked", true, 0);
         }
 
         $previous = PayPeriod::query()
             ->where('company_id', $p->company_id)
-            ->whereDate('start_date', '<', CarbonImmutable::parse($p->start_date)->toDateString())
-            ->orderByDesc('start_date')
+            ->where('year', $previousDate->year)
+            ->where('month', $previousDate->month)
             ->first();
 
         if ($previous === null) {
@@ -72,6 +85,7 @@ final class PreRunChecker
         }
 
         $locked = PayRun::query()
+            ->where('company_id', $p->company_id)
             ->where('pay_period_id', $previous->id)
             ->where('status', PayRunStatus::LOCKED)
             ->exists();

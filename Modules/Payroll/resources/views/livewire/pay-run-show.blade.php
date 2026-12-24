@@ -81,9 +81,9 @@
                     Pay run
                 @endif
             </h1>
-            {{-- @if ($run)
+            @if ($run)
                 <p class="text-sm text-slate-600">Status {{ $run->status->value }} · {{ $run->employee_count }} employees · {{ $run->error_count }} errors</p>
-            @endif --}}
+            @endif
         </div>
         <div class="flex flex-wrap gap-2">
             @if ($run)
@@ -139,6 +139,16 @@
         </div>
     </div>
     @endif --}}
+
+    @if ($run && $canRequestUnlock && $run->status === $locked)
+        <div class="mb-4 flex flex-wrap items-end gap-2 rounded bg-white p-3 shadow">
+            <div class="min-w-64 flex-1">
+                <label class="mb-1 block text-xs font-medium text-gray-600">Reason for unlocking pay run</label>
+                <input type="text" wire:model="unlockReason" class="w-full rounded border px-3 py-2 text-sm" placeholder="Enter unlock reason">
+            </div>
+            <button type="button" wire:click="requestUnlock" class="rounded border border-amber-400 px-3 py-2 text-sm text-amber-800">Unlock</button>
+        </div>
+    @endif
 
     @if ($run && $canSendBack && $run->status === $approved)
         <div class="mb-4 flex flex-wrap items-end gap-2 rounded bg-white p-3 shadow">
@@ -243,7 +253,7 @@
         </table>
     </div>
 
-    {{-- @if ($run && $canOverride && $openForChange)
+    @if ($run && $canOverride && $openForChange)
         <div class="mb-4 rounded bg-white p-4 shadow">
             <h2 class="mb-3 text-sm font-semibold text-slate-800">Override</h2>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -307,7 +317,7 @@
                 </table>
             @endif
         </div>
-    @endif --}}
+    @endif
 
     {{-- @if ($run)
     <div class="rounded bg-white p-4 shadow">
