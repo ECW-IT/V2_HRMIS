@@ -7,6 +7,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Attendance\Enums\OtMode;
 use Modules\Attendance\Models\BiometricEnrolment;
@@ -54,22 +55,22 @@ final class EmployeeFieldImportService
     ) {}
 
     /**
-     * @param  list<array{row: int, employee_no: string, value: string}>  $rows
+     * @param  list<string>|string  $fieldKeys
+     * @param  list<array{row: int, employee_no: string, value?: string, data?: array<string, string>}>  $rows
      * @return array{success_count: int, error_count: int, skipped_count: int, errors: list<string>, updated: list<string>}
      */
     public function process(
         Company $company,
-        string $fieldKey,
+        array|string $fieldKeys,
         array $rows,
         User $user,
         ?string $effectiveFrom = null,
     ): array {
-        $field = $this->catalog->field($fieldKey, $user, true);
-        if ($field === null) {
-            throw new InvalidEmployeeField('Select a field you can upload.');
-        }
+        $keys = is_array($fieldKeys) ? $fieldKeys : [$fieldKeys];
+        $fields = $this->requireUploadFields($keys, $user);
+        $needsDate = collect($fields)->contains(fn (array $field) => $field['needs_effective_from']);
 
-        if ($field['needs_effective_from'] && ($effectiveFrom === null || trim($effectiveFrom) === '')) {
+        if ($needsDate && ($effectiveFrom === null || trim($effectiveFrom) === '')) {
             throw new InvalidEmployeeField('Select the effective from date.');
         }
 
@@ -79,29 +80,17 @@ final class EmployeeFieldImportService
         $skippedCount = 0;
         $errors = [];
         $updated = [];
+        $legacySingle = count($fields) === 1;
 
         foreach ($rows as $entry) {
             $rowNumber = $entry['row'];
             $employeeNo = trim($entry['employee_no']);
-            $value = trim($entry['value']);
-
-            if ($value === '') {
-                $skippedCount++;
-
-                continue;
-            }
+            $data = $entry['data'] ?? [];
+            $legacyValue = array_key_exists('value', $entry) ? trim((string) $entry['value']) : null;
 
             try {
                 if ($employeeNo === '') {
                     throw new InvalidEmployeeField('Employee number is required.');
-                }
-
-                if (str_starts_with($value, '=')) {
-                    throw new InvalidEmployeeField('The Data cell still contains a formula. Paste values and upload again.');
-                }
-
-                if (preg_match('/^#(N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NULL!|GETTING_DATA)$/', $value) === 1) {
-                    throw new InvalidEmployeeField('The Data cell has an Excel error.');
                 }
 
                 $employment = Employment::query()
@@ -115,20 +104,45 @@ final class EmployeeFieldImportService
                     throw new InvalidEmployeeField('Unknown employee number.');
                 }
 
-                $currentValue = $this->export->currentValue($employment, $fieldKey, $user);
-                if ($this->sameValue($currentValue, $value)) {
-                    $skippedCount++;
+                $pending = [];
+                foreach ($fields as $fieldKey => $field) {
+                    $value = $this->rowValue($data, $field, $legacySingle, $legacyValue);
 
+                    if ($value === '') {
+                        $skippedCount++;
+
+                        continue;
+                    }
+
+                    if (str_starts_with($value, '=')) {
+                        throw new InvalidEmployeeField($field['label'].' still contains a formula. Paste values and upload again.');
+                    }
+
+                    if (preg_match('/^#(N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NULL!|GETTING_DATA)$/', $value) === 1) {
+                        throw new InvalidEmployeeField($field['label'].' has an Excel error.');
+                    }
+
+                    $currentValue = $this->export->currentValue($employment, $fieldKey, $user);
+                    if ($this->sameValue($currentValue, $value)) {
+                        $skippedCount++;
+
+                        continue;
+                    }
+
+                    $pending[$fieldKey] = $value;
+                }
+
+                if ($pending === []) {
                     continue;
                 }
 
                 $rowFrom = $this->effectiveFromOnOrAfterHire($employment, $effectiveFrom);
 
-                DB::transaction(function () use ($employment, $fieldKey, $value, $rowFrom, $asOf) {
-                    $this->apply($employment, $fieldKey, $value, $rowFrom, $asOf);
+                DB::transaction(function () use ($employment, $pending, $rowFrom, $asOf) {
+                    $this->applyPending($employment, $pending, $rowFrom, $asOf);
                 });
 
-                $successCount++;
+                $successCount += count($pending);
                 $updated[] = $employeeNo;
             } catch (DomainException|ValidationException|\InvalidArgumentException $e) {
                 $errorCount++;
@@ -149,6 +163,160 @@ final class EmployeeFieldImportService
             'errors' => $errors,
             'updated' => $updated,
         ];
+    }
+
+    /**
+     * @param  list<string>  $fieldKeys
+     * @return array<string, array{
+     *   key: string,
+     *   label: string,
+     *   group: string,
+     *   value_heading: string,
+     *   uploadable: bool,
+     *   needs_effective_from: bool
+     * }>
+     */
+    private function requireUploadFields(array $fieldKeys, User $user): array
+    {
+        $keys = array_values(array_unique(array_filter($fieldKeys, fn ($key) => is_string($key) && $key !== '')));
+        if ($keys === []) {
+            throw new InvalidEmployeeField('Select a field you can upload.');
+        }
+
+        $fields = [];
+        foreach ($keys as $fieldKey) {
+            $field = $this->catalog->field($fieldKey, $user, true);
+            if ($field === null) {
+                throw new InvalidEmployeeField('Select a field you can upload.');
+            }
+            $fields[$fieldKey] = $field;
+        }
+
+        return $fields;
+    }
+
+    /**
+     * @param  array<string, string>  $data
+     * @param  array{key: string, label: string, value_heading: string}  $field
+     */
+    private function rowValue(array $data, array $field, bool $legacySingle, ?string $legacyValue): string
+    {
+        if ($legacyValue !== null) {
+            return trim($legacyValue);
+        }
+
+        if ($legacySingle) {
+            foreach (['data', 'amount'] as $legacyKey) {
+                if (array_key_exists($legacyKey, $data)) {
+                    return trim($data[$legacyKey]);
+                }
+            }
+        }
+
+        foreach ($this->headingKeys($field) as $headingKey) {
+            if (array_key_exists($headingKey, $data)) {
+                return trim($data[$headingKey]);
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * @param  array{key: string, label: string}  $field
+     * @return list<string>
+     */
+    private function headingKeys(array $field): array
+    {
+        return array_values(array_unique([
+            Str::slug($field['label'], '_'),
+            str_replace('.', '_', $field['key']),
+            $field['key'],
+        ]));
+    }
+
+    /**
+     * @param  array<string, string>  $pending
+     */
+    private function applyPending(Employment $employment, array $pending, ?string $effectiveFrom, string $asOf): void
+    {
+        $handled = [];
+
+        foreach (array_keys($pending) as $fieldKey) {
+            if (isset($handled[$fieldKey])) {
+                continue;
+            }
+
+            $employment->refresh();
+            $employment->load(['person.contacts', 'person.addresses', 'person.emergencyContacts']);
+
+            if (in_array($fieldKey, ['address_line_1', 'city'], true)) {
+                $this->upsertAddressValues(
+                    $employment,
+                    $pending['address_line_1'] ?? null,
+                    $pending['city'] ?? null,
+                );
+                $handled['address_line_1'] = true;
+                $handled['city'] = true;
+
+                continue;
+            }
+
+            if (str_starts_with($fieldKey, 'emergency_')) {
+                $this->upsertEmergencyValues($employment, $pending);
+                foreach (['emergency_name', 'emergency_relationship', 'emergency_phone', 'emergency_address'] as $emergencyKey) {
+                    $handled[$emergencyKey] = true;
+                }
+
+                continue;
+            }
+
+            $this->apply($employment, $fieldKey, $pending[$fieldKey], $effectiveFrom, $asOf);
+            $handled[$fieldKey] = true;
+        }
+    }
+
+    private function upsertAddressValues(Employment $employment, ?string $line1, ?string $city): void
+    {
+        $address = $employment->person->addresses->first(
+            fn ($row) => ($row->type instanceof AddressType ? $row->type : AddressType::tryFrom((string) $row->type)) === AddressType::PERMANENT
+        );
+
+        $nextLine1 = $line1 ?? (string) ($address?->line1 ?? '');
+        $nextCity = $city ?? (string) ($address?->city ?? '');
+        if ($nextLine1 === '' || $nextCity === '') {
+            throw new InvalidEmployeeField('Address and city are both required.');
+        }
+
+        $this->persons->update($employment->person, [
+            'addresses' => [[
+                'type' => AddressType::PERMANENT->value,
+                'line1' => $nextLine1,
+                'line2' => $address?->line2,
+                'city' => $nextCity,
+                'district' => $address?->district,
+                'postal_code' => $address?->postal_code,
+            ]],
+        ]);
+    }
+
+    /** @param  array<string, string>  $pending */
+    private function upsertEmergencyValues(Employment $employment, array $pending): void
+    {
+        $existing = $employment->person->emergencyContacts->sortBy('id')->first();
+        $payload = [
+            'id' => $existing?->id,
+            'name' => $pending['emergency_name'] ?? (string) ($existing?->name ?? ''),
+            'relationship' => $pending['emergency_relationship'] ?? (string) ($existing?->relationship ?? ''),
+            'phone' => $pending['emergency_phone'] ?? (string) ($existing?->phone ?? ''),
+            'address' => $pending['emergency_address'] ?? (string) ($existing?->address ?? ''),
+        ];
+
+        if ($payload['name'] === '' || $payload['relationship'] === '' || $payload['phone'] === '') {
+            throw new InvalidEmployeeField('Emergency contact name, relationship and phone are required.');
+        }
+
+        $this->persons->upsertChild($employment->person, 'emergency', $payload);
     }
 
     private function apply(

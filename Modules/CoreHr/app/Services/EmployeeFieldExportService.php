@@ -28,18 +28,27 @@ final class EmployeeFieldExportService
         private readonly TimeProfileService $timeProfiles,
     ) {}
 
-    /** @return list<string> */
-    public function headings(string $fieldKey, User $user): array
+    /**
+     * @param  list<string>  $fieldKeys
+     * @return list<string>
+     */
+    public function headings(array $fieldKeys, User $user): array
     {
-        $field = $this->requireField($fieldKey, $user, false);
+        $headings = ['Emp no'];
+        foreach ($this->requireFields($fieldKeys, $user, false) as $field) {
+            $headings[] = $field['label'];
+        }
 
-        return ['Emp no', $field['label'], $field['value_heading']];
+        return $headings;
     }
 
-    /** @return list<list<string>> */
-    public function rows(Company $company, string $fieldKey, User $user): array
+    /**
+     * @param  list<string>  $fieldKeys
+     * @return list<list<string>>
+     */
+    public function rows(Company $company, array $fieldKeys, User $user): array
     {
-        $this->requireField($fieldKey, $user, false);
+        $fields = $this->requireFields($fieldKeys, $user, false);
         $asOf = CarbonImmutable::now(config('app.timezone'))->toDateString();
 
         $employments = Employment::query()
@@ -58,20 +67,24 @@ final class EmployeeFieldExportService
 
         $rows = [];
         foreach ($employments as $employment) {
-            $current = $this->value($employment, $fieldKey, $asOf);
-            $rows[] = [
-                (string) $employment->employee_no,
-                $current,
-                $current,
-            ];
+            $row = [(string) $employment->employee_no];
+            foreach (array_keys($fields) as $fieldKey) {
+                $row[] = $this->value($employment, $fieldKey, $asOf);
+            }
+            $rows[] = $row;
         }
 
         return $rows;
     }
 
-    public function filename(string $fieldKey): string
+    /** @param  list<string>  $fieldKeys */
+    public function filename(array $fieldKeys): string
     {
-        $safe = preg_replace('/[^a-z0-9]+/i', '_', $fieldKey) ?: 'field';
+        if (count($fieldKeys) !== 1) {
+            return 'employee_fields.xlsx';
+        }
+
+        $safe = preg_replace('/[^a-z0-9]+/i', '_', $fieldKeys[0]) ?: 'field';
 
         return 'employee_field_'.$safe.'.xlsx';
     }
@@ -109,6 +122,32 @@ final class EmployeeFieldExportService
         }
 
         return $field;
+    }
+
+    /**
+     * @param  list<string>  $fieldKeys
+     * @return array<string, array{
+     *   key: string,
+     *   label: string,
+     *   group: string,
+     *   value_heading: string,
+     *   uploadable: bool,
+     *   needs_effective_from: bool
+     * }>
+     */
+    private function requireFields(array $fieldKeys, User $user, bool $forUpload): array
+    {
+        $keys = array_values(array_unique(array_filter($fieldKeys, fn ($key) => is_string($key) && $key !== '')));
+        if ($keys === []) {
+            throw new InvalidEmployeeField('Select at least one field to export.');
+        }
+
+        $fields = [];
+        foreach ($keys as $fieldKey) {
+            $fields[$fieldKey] = $this->requireField($fieldKey, $user, $forUpload);
+        }
+
+        return $fields;
     }
 
     private function value(Employment $employment, string $fieldKey, string $asOf): string

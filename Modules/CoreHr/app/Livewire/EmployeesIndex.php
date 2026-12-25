@@ -143,9 +143,11 @@ class EmployeesIndex extends Component
 
     public bool $showFieldUpload = false;
 
-    public string $exportFieldKey = '';
+    /** @var list<string> */
+    public array $exportFieldKeys = [];
 
-    public string $uploadFieldKey = '';
+    /** @var list<string> */
+    public array $uploadFieldKeys = [];
 
     /** @var mixed */
     public $fieldExcelFile = null;
@@ -465,14 +467,24 @@ class EmployeesIndex extends Component
         $this->authorize('employee.view');
         abort_unless($this->showExportDataActions(), 403);
         $this->showExportData = true;
-        $this->exportFieldKey = '';
+        $this->exportFieldKeys = [];
         $this->listError = '';
     }
 
     public function closeExportData(): void
     {
         $this->showExportData = false;
-        $this->exportFieldKey = '';
+        $this->exportFieldKeys = [];
+    }
+
+    public function selectAllExportFields(): void
+    {
+        $this->exportFieldKeys = array_keys(app(EmployeeFieldCatalog::class)->fields(auth()->user(), false));
+    }
+
+    public function deselectAllExportFields(): void
+    {
+        $this->exportFieldKeys = [];
     }
 
     public function downloadExportData(EmployeeFieldExportService $export): BinaryFileResponse
@@ -485,16 +497,22 @@ class EmployeesIndex extends Component
             abort(403, 'Select a company in the header first.');
         }
 
-        $field = app(EmployeeFieldCatalog::class)->field($this->exportFieldKey, auth()->user(), false);
-        if ($field === null) {
-            abort(422, 'Select a field to export.');
+        $fieldKeys = $this->normalizedKeys($this->exportFieldKeys);
+        if ($fieldKeys === []) {
+            abort(422, 'Select at least one field to export.');
+        }
+
+        foreach ($fieldKeys as $fieldKey) {
+            if (app(EmployeeFieldCatalog::class)->field($fieldKey, auth()->user(), false) === null) {
+                abort(422, 'Select a field to export.');
+            }
         }
 
         $company = Company::query()->findOrFail($companyId);
 
         return Excel::download(
-            new EmployeeFieldTemplateExport($company, $this->exportFieldKey, auth()->user()),
-            $export->filename($this->exportFieldKey),
+            new EmployeeFieldTemplateExport($company, $fieldKeys, auth()->user()),
+            $export->filename($fieldKeys),
         );
     }
 
@@ -503,7 +521,7 @@ class EmployeesIndex extends Component
         abort_unless($this->showExportDataActions(), 403);
         $this->authorizeFieldUploadAccess();
         $this->showFieldUpload = true;
-        $this->uploadFieldKey = '';
+        $this->uploadFieldKeys = [];
         $this->fieldExcelFile = null;
         $this->fieldEffectiveFrom = CarbonImmutable::now(config('app.timezone'))->startOfMonth()->toDateString();
         $this->fieldImportMessage = '';
@@ -513,10 +531,20 @@ class EmployeesIndex extends Component
     public function closeFieldUpload(): void
     {
         $this->showFieldUpload = false;
-        $this->uploadFieldKey = '';
+        $this->uploadFieldKeys = [];
         $this->fieldExcelFile = null;
         $this->fieldImportMessage = '';
         $this->fieldImportErrors = [];
+    }
+
+    public function selectAllUploadFields(): void
+    {
+        $this->uploadFieldKeys = array_keys(app(EmployeeFieldCatalog::class)->fields(auth()->user(), true));
+    }
+
+    public function deselectAllUploadFields(): void
+    {
+        $this->uploadFieldKeys = [];
     }
 
     public function uploadFieldData(EmployeeFieldImportService $importService): void
@@ -532,18 +560,30 @@ class EmployeesIndex extends Component
             return;
         }
 
-        $field = app(EmployeeFieldCatalog::class)->field($this->uploadFieldKey, auth()->user(), true);
-        if ($field === null) {
-            $this->fieldImportErrors = ['Select a field you can upload.'];
+        $fieldKeys = $this->normalizedKeys($this->uploadFieldKeys);
+        $needsDate = false;
+        if ($fieldKeys === []) {
+            $this->fieldImportErrors = ['Select at least one field you can upload.'];
             $this->fieldImportMessage = '';
 
             return;
         }
 
+        foreach ($fieldKeys as $fieldKey) {
+            $field = app(EmployeeFieldCatalog::class)->field($fieldKey, auth()->user(), true);
+            if ($field === null) {
+                $this->fieldImportErrors = ['Select a field you can upload.'];
+                $this->fieldImportMessage = '';
+
+                return;
+            }
+            $needsDate = $needsDate || (bool) $field['needs_effective_from'];
+        }
+
         $rules = [
             'fieldExcelFile' => ['required', 'file', 'mimes:xlsx,xls', 'max:10240'],
         ];
-        if ($field['needs_effective_from']) {
+        if ($needsDate) {
             $rules['fieldEffectiveFrom'] = ['required', 'date'];
         }
         $this->validate($rules);
@@ -570,10 +610,10 @@ class EmployeesIndex extends Component
         try {
             $result = $importService->process(
                 $company,
-                $this->uploadFieldKey,
+                $fieldKeys,
                 $import->rows,
                 auth()->user(),
-                $field['needs_effective_from'] ? $this->fieldEffectiveFrom : null,
+                $needsDate ? $this->fieldEffectiveFrom : null,
             );
         } catch (InvalidEmployeeField $e) {
             $this->fieldImportErrors = [$e->getMessage()];
@@ -858,13 +898,26 @@ class EmployeesIndex extends Component
 
     private function uploadFieldNeedsDate(): bool
     {
-        if ($this->uploadFieldKey === '') {
-            return false;
+        foreach ($this->normalizedKeys($this->uploadFieldKeys) as $fieldKey) {
+            $field = app(EmployeeFieldCatalog::class)->field($fieldKey, auth()->user(), true);
+            if ((bool) ($field['needs_effective_from'] ?? false)) {
+                return true;
+            }
         }
 
-        $field = app(EmployeeFieldCatalog::class)->field($this->uploadFieldKey, auth()->user(), true);
+        return false;
+    }
 
-        return (bool) ($field['needs_effective_from'] ?? false);
+    /**
+     * @param  list<mixed>  $keys
+     * @return list<string>
+     */
+    private function normalizedKeys(array $keys): array
+    {
+        return array_values(array_unique(array_filter(
+            $keys,
+            fn ($key) => is_string($key) && $key !== '',
+        )));
     }
 
     private function applySearch(Builder $query): void

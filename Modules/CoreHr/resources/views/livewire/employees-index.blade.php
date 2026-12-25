@@ -323,8 +323,12 @@
                     <x-action-icon-button variant="close" wire:click="closeExportData" />
                 </div>
                 <p class="mb-3 text-xs text-gray-600">
-                    Select one field. The file lists every active employee number with the current value.
+                    Select one or more fields. The file lists every active employee number with the current values.
                 </p>
+                <div class="mb-2 flex flex-wrap items-center gap-2">
+                    <button type="button" wire:click="selectAllExportFields" class="rounded border px-2 py-0.5 text-xs">Select all</button>
+                    <button type="button" wire:click="deselectAllExportFields" class="rounded border px-2 py-0.5 text-xs">Deselect all</button>
+                </div>
                 <div class="mb-3 min-h-0 flex-1 overflow-y-auto rounded border border-slate-200 p-3">
                     @foreach($exportFieldGroups as $group => $fields)
                         <div class="mb-3">
@@ -332,7 +336,7 @@
                             <div class="flex flex-wrap gap-2">
                                 @foreach($fields as $field)
                                     <label class="flex cursor-pointer items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100">
-                                        <input type="radio" wire:model.live="exportFieldKey" value="{{ $field['key'] }}" class="border">
+                                        <input type="checkbox" wire:model.live="exportFieldKeys" value="{{ $field['key'] }}" class="rounded border">
                                         {{ $field['label'] }}
                                     </label>
                                 @endforeach
@@ -346,7 +350,7 @@
                         Cancel
                     </button>
                     <button type="button" wire:click="downloadExportData" wire:loading.attr="disabled" wire:target="downloadExportData"
-                        @disabled($exportFieldKey === '')
+                        @disabled($exportFieldKeys === [])
                         class="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
                         Download
                     </button>
@@ -363,9 +367,13 @@
                     <x-action-icon-button variant="close" wire:click="closeFieldUpload" />
                 </div>
                 <p class="mb-3 text-xs text-gray-600">
-                    Select the same field as the template. Edit the Data or Amount column, then upload.
+                    Select the same fields as the template. Edit those columns, then upload.
                     Empty cells are skipped. Changes apply immediately.
                 </p>
+                <div class="mb-2 flex flex-wrap items-center gap-2">
+                    <button type="button" wire:click="selectAllUploadFields" class="rounded border px-2 py-0.5 text-xs">Select all</button>
+                    <button type="button" wire:click="deselectAllUploadFields" class="rounded border px-2 py-0.5 text-xs">Deselect all</button>
+                </div>
                 <div class="mb-3 min-h-0 flex-1 overflow-y-auto rounded border border-slate-200 p-3">
                     @foreach($uploadFieldGroups as $group => $fields)
                         <div class="mb-3">
@@ -373,7 +381,7 @@
                             <div class="flex flex-wrap gap-2">
                                 @foreach($fields as $field)
                                     <label class="flex cursor-pointer items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100">
-                                        <input type="radio" wire:model.live="uploadFieldKey" value="{{ $field['key'] }}" class="border">
+                                        <input type="checkbox" wire:model.live="uploadFieldKeys" value="{{ $field['key'] }}" class="rounded border">
                                         {{ $field['label'] }}
                                     </label>
                                 @endforeach

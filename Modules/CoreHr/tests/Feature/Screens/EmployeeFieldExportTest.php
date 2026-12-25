@@ -75,18 +75,18 @@ class EmployeeFieldExportTest extends TestCase
         Excel::fake();
 
         Livewire::test(EmployeesIndex::class)
-            ->set('exportFieldKey', 'calling_name')
+            ->set('exportFieldKeys', ['calling_name'])
             ->call('downloadExportData');
 
         Excel::assertDownloaded('employee_field_calling_name.xlsx', function (EmployeeFieldTemplateExport $export) use ($active, $second, $foreign, $exited) {
-            $this->assertSame(['Emp no', 'Calling name', 'Data'], $export->headings());
+            $this->assertSame(['Emp no', 'Calling name'], $export->headings());
 
             $rows = collect($export->array())->keyBy(fn (array $row) => $row[0]);
 
             return $rows->has($active->employee_no)
-                && $rows[$active->employee_no][2] === 'Sunil'
+                && $rows[$active->employee_no][1] === 'Sunil'
                 && $rows->has($second->employee_no)
-                && $rows[$second->employee_no][2] === 'Nimal'
+                && $rows[$second->employee_no][1] === 'Nimal'
                 && ! $rows->has($foreign->employee_no)
                 && ! $rows->has($exited->employee_no);
         });
@@ -104,7 +104,7 @@ class EmployeeFieldExportTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(EmployeesIndex::class)
-            ->set('uploadFieldKey', 'calling_name')
+            ->set('uploadFieldKeys', ['calling_name'])
             ->set('fieldExcelFile', $this->excelFile('Calling name', [
                 [$employee->employee_no, 'Old Name', 'New Name'],
             ]))
@@ -125,7 +125,7 @@ class EmployeeFieldExportTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(EmployeesIndex::class)
-            ->set('uploadFieldKey', 'calling_name')
+            ->set('uploadFieldKeys', ['calling_name'])
             ->set('fieldExcelFile', $this->formulaExcelFile('Calling name', $employee->employee_no, 'Old Name', '="New Name"'))
             ->call('uploadFieldData')
             ->assertHasNoErrors()
@@ -161,7 +161,7 @@ class EmployeeFieldExportTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(EmployeesIndex::class)
-            ->set('uploadFieldKey', 'subsection')
+            ->set('uploadFieldKeys', ['subsection'])
             ->set('fieldEffectiveFrom', '2026-09-01')
             ->set('fieldExcelFile', $this->excelFile('Subsection', [
                 [$employee->employee_no, '', 'Upholstery - C'],
@@ -200,7 +200,7 @@ class EmployeeFieldExportTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(EmployeesIndex::class)
-            ->set('uploadFieldKey', 'subsection')
+            ->set('uploadFieldKeys', ['subsection'])
             ->set('fieldEffectiveFrom', '2026-09-01')
             ->set('fieldExcelFile', $this->excelFile('Subsection', [
                 [$employee->employee_no, '', 'Upholstery - C'],
@@ -222,7 +222,7 @@ class EmployeeFieldExportTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(EmployeesIndex::class)
-            ->set('uploadFieldKey', 'pay_component.travel')
+            ->set('uploadFieldKeys', ['pay_component.travel'])
             ->set('fieldEffectiveFrom', '2026-12-01')
             ->set('fieldExcelFile', $this->excelFile('Travel allowance', [
                 [$employee->employee_no, '1000.00', '2500.00'],
@@ -265,7 +265,7 @@ class EmployeeFieldExportTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(EmployeesIndex::class)
-            ->set('uploadFieldKey', 'attendance_tier_code')
+            ->set('uploadFieldKeys', ['attendance_tier_code'])
             ->set('fieldEffectiveFrom', '2026-12-01')
             ->set('fieldExcelFile', $this->excelFile('Attendance tier', [
                 [$employee->employee_no, '', 'T1'],
@@ -307,7 +307,7 @@ class EmployeeFieldExportTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(EmployeesIndex::class)
-            ->set('uploadFieldKey', 'account_no')
+            ->set('uploadFieldKeys', ['account_no'])
             ->set('fieldEffectiveFrom', '2026-12-01')
             ->set('fieldExcelFile', $this->excelFile('Account number', [
                 [$employee->employee_no, '', '0012345678'],
@@ -335,7 +335,7 @@ class EmployeeFieldExportTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(EmployeesIndex::class)
-            ->set('uploadFieldKey', 'calling_name')
+            ->set('uploadFieldKeys', ['calling_name'])
             ->set('fieldExcelFile', $this->excelFile('Calling name', [
                 [$employee->employee_no, 'Keep Me', ''],
             ]))
@@ -353,7 +353,7 @@ class EmployeeFieldExportTest extends TestCase
         CompanyContext::set($company->id);
 
         Livewire::test(EmployeesIndex::class)
-            ->set('uploadFieldKey', 'calling_name')
+            ->set('uploadFieldKeys', ['calling_name'])
             ->set('fieldExcelFile', $this->excelFile('Calling name', [
                 ['NO-SUCH', '', 'Ghost'],
             ]))
@@ -394,6 +394,56 @@ class EmployeeFieldExportTest extends TestCase
             ->assertDontSee('Travel allowance');
     }
 
+    public function test_multiple_fields_export_includes_each_selected_column(): void
+    {
+        $company = $this->company();
+        $employee = $this->hired(c: $company);
+        $employee->person->update(['calling_name' => 'Sunil', 'first_name' => 'Sunil']);
+
+        $this->loginAs('hr-officer', $company);
+        CompanyContext::set($company->id);
+
+        Excel::fake();
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('exportFieldKeys', ['calling_name', 'first_name'])
+            ->call('downloadExportData');
+
+        Excel::assertDownloaded('employee_fields.xlsx', function (EmployeeFieldTemplateExport $export) use ($employee) {
+            $this->assertSame(['Emp no', 'Calling name', 'First name'], $export->headings());
+
+            $rows = collect($export->array())->keyBy(fn (array $row) => $row[0]);
+
+            return $rows->has($employee->employee_no)
+                && $rows[$employee->employee_no][1] === 'Sunil'
+                && $rows[$employee->employee_no][2] === 'Sunil';
+        });
+    }
+
+    public function test_multiple_fields_upload_updates_each_column(): void
+    {
+        $company = $this->company();
+        $employee = $this->hired(c: $company);
+        $employee->person->update(['calling_name' => 'Old Call', 'first_name' => 'Old First']);
+
+        $this->loginAs('hr-officer', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('uploadFieldKeys', ['calling_name', 'first_name'])
+            ->set('fieldExcelFile', $this->multiExcelFile(
+                ['Calling name', 'First name'],
+                [[$employee->employee_no, 'New Call', 'New First']],
+            ))
+            ->call('uploadFieldData')
+            ->assertHasNoErrors()
+            ->assertSet('fieldImportErrors', []);
+
+        $person = $employee->person->fresh();
+        $this->assertSame('New Call', $person->calling_name);
+        $this->assertSame('New First', $person->first_name);
+    }
+
     /**
      * @param  list<array{0: string, 1: string, 2: string}>  $rows
      */
@@ -426,6 +476,41 @@ class EmployeeFieldExportTest extends TestCase
         $path = Storage::disk('local')->path($relative);
 
         return UploadedFile::fake()->createWithContent('field.xlsx', file_get_contents($path));
+    }
+
+    /**
+     * @param  list<string>  $fieldLabels
+     * @param  list<list<string>>  $rows
+     */
+    private function multiExcelFile(array $fieldLabels, array $rows): UploadedFile
+    {
+        $export = new class($fieldLabels, $rows) implements FromArray, WithHeadings
+        {
+            /**
+             * @param  list<string>  $fieldLabels
+             * @param  list<list<string>>  $rows
+             */
+            public function __construct(
+                private array $fieldLabels,
+                private array $rows,
+            ) {}
+
+            public function headings(): array
+            {
+                return array_merge(['Emp no'], $this->fieldLabels);
+            }
+
+            public function array(): array
+            {
+                return $this->rows;
+            }
+        };
+
+        $relative = 'testing/fields-'.uniqid('', true).'.xlsx';
+        Excel::store($export, $relative, 'local');
+        $path = Storage::disk('local')->path($relative);
+
+        return UploadedFile::fake()->createWithContent('fields.xlsx', file_get_contents($path));
     }
 
     private function formulaExcelFile(string $fieldLabel, string $employeeNo, string $current, string $formula): UploadedFile

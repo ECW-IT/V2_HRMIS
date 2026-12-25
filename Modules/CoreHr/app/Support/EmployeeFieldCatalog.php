@@ -7,7 +7,7 @@ use Modules\Payroll\Enums\CalcMethod;
 use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Models\PayComponent;
 
-/** Hire-form fields that can be exported (and usually uploaded) one at a time. */
+/** Hire-form fields that can be exported and uploaded. */
 final class EmployeeFieldCatalog
 {
     public const PAY_COMPONENT_PREFIX = 'pay_component.';

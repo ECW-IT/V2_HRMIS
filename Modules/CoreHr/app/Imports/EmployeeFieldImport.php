@@ -9,7 +9,7 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 
 final class EmployeeFieldImport implements ToCollection, WithCalculatedFormulas, WithHeadingRow
 {
-    /** @var list<array{row: int, employee_no: string, value: string}> */
+    /** @var list<array{row: int, employee_no: string, data: array<string, string>}> */
     public array $rows = [];
 
     public function collection(Collection $collection): void
@@ -27,7 +27,7 @@ final class EmployeeFieldImport implements ToCollection, WithCalculatedFormulas,
             $this->rows[] = [
                 'row' => $index + 2,
                 'employee_no' => $this->employeeNo($data),
-                'value' => $this->fieldValue($data),
+                'data' => $data,
             ];
         }
     }
@@ -44,20 +44,6 @@ final class EmployeeFieldImport implements ToCollection, WithCalculatedFormulas,
         $first = reset($data);
 
         return is_string($first) ? trim($first) : '';
-    }
-
-    /** @param  array<string, string>  $data */
-    private function fieldValue(array $data): string
-    {
-        foreach (['data', 'amount'] as $key) {
-            if (array_key_exists($key, $data)) {
-                return trim($data[$key]);
-            }
-        }
-
-        $values = array_values($data);
-
-        return trim((string) ($values[2] ?? $values[count($values) - 1] ?? ''));
     }
 
     /** @param  array<string, string>  $data */
