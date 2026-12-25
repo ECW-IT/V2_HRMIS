@@ -250,72 +250,6 @@
         </table>
     </div>
 
-    @if ($run && $canOverride && $openForChange)
-        <div class="mb-4 rounded bg-white p-4 shadow">
-            <h2 class="mb-3 text-sm font-semibold text-slate-800">Override</h2>
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Employee</label>
-                    <select wire:model="overrideEmploymentId" class="w-full rounded border px-3 py-2 text-sm">
-                        <option value="">Choose an employee</option>
-                        @foreach ($run->employees as $employee)
-                            <option value="{{ $employee->employment_id }}">{{ $employee->employee_no }} — {{ $employee->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Component</label>
-                    <select wire:model="overrideCode" class="w-full rounded border px-3 py-2 text-sm">
-                        <option value="">Choose a component</option>
-                        @foreach ($components as $component)
-                            <option value="{{ $component->code }}">{{ $component->code }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Amount</label>
-                    <input type="text" wire:model="overrideAmount" class="w-full rounded border px-3 py-2 text-sm">
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Reason</label>
-                    <input type="text" wire:model="overrideReason" class="w-full rounded border px-3 py-2 text-sm">
-                </div>
-            </div>
-            <div class="mt-3 flex justify-end">
-                <button type="button" wire:click="setOverride" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Submit for approval</button>
-            </div>
-
-            @if ($run->overrides->isNotEmpty())
-                <table class="mt-4 min-w-full text-sm">
-                    <thead class="erp-thead text-left text-xs uppercase tracking-wide">
-                        <tr>
-                            <th class="py-1 pr-3">Employee</th>
-                            <th class="py-1 pr-3">Component</th>
-                            <th class="py-1 pr-3">Amount</th>
-                            <th class="py-1 pr-3">Status</th>
-                            <th class="py-1 pr-3">Reason</th>
-                            <th class="py-1"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($run->overrides as $override)
-                            <tr class="border-t" wire:key="override-{{ $override->id }}">
-                                <td class="py-1 pr-3">{{ $override->employment?->employee_no }}</td>
-                                <td class="py-1 pr-3">{{ $override->payComponent?->code }}</td>
-                                <td class="py-1 pr-3">{{ $override->amount }}</td>
-                                <td class="py-1 pr-3">{{ $override->status->value }}</td>
-                                <td class="py-1 pr-3">{{ $override->reason }}</td>
-                                <td class="py-1">
-                                    <button type="button" wire:click="cancelOverride({{ $override->id }})" class="rounded border px-2 py-1 text-xs">Cancel</button>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            @endif
-        </div>
-    @endif
-
     {{-- @if ($run)
     <div class="rounded bg-white p-4 shadow">
         <h2 class="mb-2 text-sm font-semibold text-slate-800">Events</h2>
@@ -360,17 +294,10 @@
                                 class="rounded border px-2 py-1 text-xs {{ $showHowCalculated ? 'border-[var(--color-erp-accent)] bg-[var(--color-erp-accent)] text-white' : 'text-slate-700' }}"
                             >How calculated</button>
                         @endif
-                        @if ($canOverride && $openForChange)
-                            <x-action-icon-button variant="add" wire:click="startOverrideAdd" />
-                        @endif
                         <x-action-icon-button variant="close" wire:click="closeSalaryDetails" />
                     </div>
                 </div>
-                <div
-                    class="overflow-y-auto px-4 py-3"
-                    x-data
-                    x-on:focus-override-form.window="$nextTick(() => { const el = document.getElementById('salary-override-form'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); const reason = el.querySelector('[data-override-reason]'); if (reason) reason.focus(); } })"
-                >
+                <div class="overflow-y-auto px-4 py-3">
                     @if ($formError)
                         <div class="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $formError }}</div>
                     @endif
@@ -397,9 +324,6 @@
                                 @if ($canSeeHowCalculated && $showHowCalculated)
                                     <th class="py-1 pr-3">How calculated</th>
                                 @endif
-                                @if ($canOverride && $openForChange)
-                                    <th class="py-1 pr-3 text-right">Edit</th>
-                                @endif
                             </tr>
                         </thead>
                         <tbody>
@@ -410,69 +334,18 @@
                                     <td class="py-1 pr-3">{{ $line->sheet }}</td>
                                     <td class="py-1 pr-3">{{ $line->quantity }}</td>
                                     <td class="py-1 pr-3">{{ $line->rate }}</td>
-                                    <td class="py-1 pr-3">
-                                        @if ($canOverride && $openForChange)
-                                            <button
-                                                type="button"
-                                                wire:click="fillOverrideFromLine('{{ $line->code }}', '{{ $line->amount }}')"
-                                                class="cell-editable rounded px-1 text-left font-medium text-[var(--color-erp-accent)] underline"
-                                                title="Edit amount"
-                                            >{{ $line->amount }}</button>
-                                        @else
-                                            {{ $line->amount }}
-                                        @endif
-                                    </td>
+                                    <td class="py-1 pr-3">{{ $line->amount }}</td>
                                     @if ($canSeeHowCalculated && $showHowCalculated)
                                         <td class="py-1 pr-3 text-slate-600">{{ $explainer->explain($employee, $line) }}</td>
-                                    @endif
-                                    @if ($canOverride && $openForChange)
-                                        <td class="py-1 pr-3 text-right">
-                                            <button
-                                                type="button"
-                                                wire:click="fillOverrideFromLine('{{ $line->code }}', '{{ $line->amount }}')"
-                                                class="rounded border border-sky-500 px-2 py-0.5 text-xs font-medium text-sky-600 hover:bg-sky-50"
-                                            >Edit</button>
-                                        </td>
                                     @endif
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="{{ $lineColspan + (($canOverride && $openForChange) ? 1 : 0) }}" class="py-2 text-slate-500">No lines.</td>
+                                    <td colspan="{{ $lineColspan }}" class="py-2 text-slate-500">No lines.</td>
                                 </tr>
                             @endforelse
                         </tbody>
                     </table>
-
-                    @if ($canOverride && $openForChange)
-                        <div id="salary-override-form" class="mt-4 rounded border border-slate-200 p-3">
-                            <div class="mb-2 flex items-center justify-between gap-2">
-                                <h3 class="text-sm font-semibold text-slate-800">Add or edit override</h3>
-                                <x-action-icon-button variant="add" wire:click="startOverrideAdd" />
-                            </div>
-                            <div class="grid gap-3 sm:grid-cols-2">
-                                <div>
-                                    <label class="mb-1 block text-xs font-medium text-gray-600">Component</label>
-                                    <select wire:model="overrideCode" class="w-full rounded border px-3 py-2 text-sm">
-                                        <option value="">Choose a component</option>
-                                        @foreach ($components as $component)
-                                            <option value="{{ $component->code }}">{{ $component->name }} ({{ $component->code }})</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="mb-1 block text-xs font-medium text-gray-600">Amount</label>
-                                    <input type="text" wire:model="overrideAmount" class="w-full rounded border px-3 py-2 text-sm">
-                                </div>
-                                <div class="sm:col-span-2">
-                                    <label class="mb-1 block text-xs font-medium text-gray-600">Reason</label>
-                                    <input type="text" data-override-reason wire:model="overrideReason" class="w-full rounded border px-3 py-2 text-sm" placeholder="At least 10 characters">
-                                </div>
-                            </div>
-                            <div class="mt-3 flex justify-end">
-                                <button type="button" wire:click="setOverride" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm text-white">Submit for approval</button>
-                            </div>
-                        </div>
-                    @endif
                 </div>
             </div>
         </div>

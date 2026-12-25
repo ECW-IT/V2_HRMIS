@@ -15,7 +15,6 @@ use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Models\Company;
 use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Enums\ExtraDayMethod;
-use Modules\Payroll\Enums\OverrideStatus;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Livewire\CategoryPayRulesIndex;
 use Modules\Payroll\Livewire\PayRunShow;
@@ -26,8 +25,6 @@ use Modules\Payroll\Models\PayRunLine;
 use Modules\Payroll\Models\PayRunOverride;
 use Modules\Payroll\Services\PayRuleService;
 use Modules\Payroll\Services\PayRunService;
-use Modules\Workflow\Models\ApprovalRequest;
-use Modules\Workflow\Services\ApprovalService;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -393,88 +390,20 @@ class PayRunScreenTest extends TestCase
             ->assertDontSeeHtml('>How calculated</th>');
     }
 
-    public function test_officer_sets_override_from_salary_modal(): void
+    public function test_salary_modal_does_not_show_override_controls(): void
     {
-        $this->seed(ApprovalDefinitionSeeder::class);
-        $this->travelTo('2026-12-15');
-
         $company = $this->company();
-        $officer = $this->loginAs('payroll-officer', $company);
+        $this->loginAs('payroll-officer', $company);
         CompanyContext::set($company->id);
 
-        $employment = $this->paid('2026-01-01', $company, [], ['FUEL' => '5000.00']);
-        app(PayRuleService::class)->setExtraDayMethod(
-            $this->categoryFor($employment),
-            ExtraDayMethod::HOURLY,
-            '2026-01-01',
-        );
+        [$run, $employee] = $this->calculatedRunWithBasicLine($company);
 
-        $period = $this->closedPeriod($company);
-        $this->summary($employment, $period);
-
-        $runs = app(PayRunService::class);
-        $run = $runs->calculate($runs->open($period, $officer), $officer)->fresh();
-        $employee = PayRunEmployee::query()
-            ->where('pay_run_id', $run->id)
-            ->where('employment_id', $employment->id)
-            ->firstOrFail();
-        $fuelLine = $employee->lines()->where('code', 'FUEL')->firstOrFail();
-        $originalAmount = (string) $fuelLine->amount;
-
-        $component = Livewire::test(PayRunShow::class, ['run' => $run])
+        Livewire::test(PayRunShow::class, ['run' => $run])
             ->call('selectEmployee', $employee->id)
             ->assertSee('Salary details')
-            ->assertSee('Add or edit override')
-            ->assertSee($originalAmount)
-            ->assertSet('overrideEmploymentId', (string) $employment->id)
-            ->call('fillOverrideFromLine', 'FUEL', $originalAmount)
-            ->assertSet('overrideCode', 'FUEL')
-            ->assertSet('overrideAmount', $originalAmount)
-            ->assertSet('overrideReason', '')
-            ->set('overrideAmount', '2000.00')
-            ->set('overrideReason', 'Fuel card was withdrawn')
-            ->call('setOverride')
-            ->assertSee('Override submitted for approval.')
-            ->assertSee('PENDING')
-            ->assertSet('overrideCode', '')
-            ->assertSet('overrideAmount', '')
-            ->assertSet('overrideReason', '');
-
-        $override = PayRunOverride::query()->whereNull('cancelled_at')->firstOrFail();
-        $this->assertSame(OverrideStatus::PENDING, $override->status);
-        $this->assertSame(
-            $originalAmount,
-            (string) PayRunLine::query()
-                ->where('pay_run_employee_id', $employee->id)
-                ->where('code', 'FUEL')
-                ->value('amount'),
-        );
-
-        $approver = User::factory()
-            ->forCompanies([$company])
-            ->withRole('hr-manager')
-            ->withPermissions('approval.act')
-            ->create(['must_change_password' => false]);
-        app(ApprovalService::class)->approve(
-            ApprovalRequest::query()->findOrFail($override->approval_request_id),
-            $approver,
-        );
-
-        $refreshedEmployee = PayRunEmployee::query()
-            ->where('pay_run_id', $run->id)
-            ->where('employment_id', $employment->id)
-            ->firstOrFail();
-        $this->assertSame(
-            '2000.00',
-            (string) $refreshedEmployee->lines()->where('code', 'FUEL')->value('amount'),
-        );
-        $this->assertSame(OverrideStatus::APPROVED, $override->fresh()->status);
-
-        $component
-            ->set('selectedEmployeeId', (int) $refreshedEmployee->id)
-            ->call('selectEmployee', (int) $refreshedEmployee->id)
-            ->assertSet('selectedEmployeeId', null)
-            ->assertDontSee('Salary details');
+            ->assertDontSee('Override')
+            ->assertDontSee('Add or edit override')
+            ->assertDontSeeHtml('>Edit</button>');
     }
 
     public function test_user_without_override_permission_does_not_see_modal_override_form(): void
