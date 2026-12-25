@@ -125,6 +125,79 @@ final class CompensationService
         return $saved->fresh();
     }
 
+    /** Changes only the attendance tier and keeps the current salary and OT values. */
+    public function setAttendanceTier(Employment $e, string $from, mixed $tierCode, ?string $changeReason = null): EmployeeCompensation
+    {
+        $from = $this->dateString($from);
+        $hire = $this->dateString($e->hire_date);
+
+        if ($from < $hire) {
+            throw new InvalidCompensation('Compensation effective date is before the hire date.');
+        }
+
+        $this->assertPeriodNotLocked($from);
+
+        $existing = EmployeeCompensation::query()->where('employment_id', $e->id)->exists();
+        if ($existing && ! $this->isFirstOfMonth($from)) {
+            throw new InvalidCompensation('A compensation change must start on the first day of a month.');
+        }
+
+        if (! $existing && $from !== $hire && ! $this->isFirstOfMonth($from)) {
+            throw new InvalidCompensation('A compensation change must start on the first day of a month.');
+        }
+
+        $current = $this->on($e, $from)
+            ?? $this->on($e, CarbonImmutable::now(config('app.timezone'))->toDateString());
+        if ($current === null) {
+            throw new InvalidCompensation('No compensation exists to update.');
+        }
+
+        $tierCode = $tierCode !== null && $tierCode !== '' ? (string) $tierCode : null;
+        if ($tierCode !== null && $this->payRules->tier($tierCode, $from) === null) {
+            throw new InvalidCompensation('Unknown attendance tier.');
+        }
+
+        $mode = $current->ot_rate_mode instanceof OtRateMode
+            ? $current->ot_rate_mode
+            : OtRateMode::from((string) $current->ot_rate_mode);
+
+        $payload = [
+            'company_id' => $e->company_id,
+            'employment_id' => $e->id,
+            'effective_from' => $from,
+            'basic_salary' => $this->money($current->basic_salary),
+            'ot_rate_mode' => $mode,
+            'ot_rate' => $mode === OtRateMode::FIXED ? $this->money($current->ot_rate) : null,
+            'attendance_tier_code' => $tierCode,
+            'change_reason' => $changeReason,
+            'approval_request_id' => null,
+        ];
+
+        $sameStart = EmployeeCompensation::query()
+            ->where('employment_id', $e->id)
+            ->whereDate('effective_from', $from)
+            ->first();
+
+        if ($sameStart !== null) {
+            $sameStart->fill([
+                'basic_salary' => $payload['basic_salary'],
+                'ot_rate_mode' => $mode,
+                'ot_rate' => $payload['ot_rate'],
+                'attendance_tier_code' => $tierCode,
+                'change_reason' => $changeReason,
+                'approval_request_id' => null,
+            ]);
+            $sameStart->save();
+
+            return $sameStart->fresh();
+        }
+
+        /** @var EmployeeCompensation $saved */
+        $saved = EffectiveDating::insert(new EmployeeCompensation($payload));
+
+        return $saved->fresh();
+    }
+
     public function on(Employment $e, \DateTimeInterface|string $date): ?EmployeeCompensation
     {
         return EmployeeCompensation::query()

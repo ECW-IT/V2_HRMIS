@@ -17,6 +17,9 @@ use Modules\CoreHr\Livewire\EmployeesIndex;
 use Modules\CoreHr\Services\EmploymentService;
 use Modules\Organisation\Enums\OrgUnitType;
 use Modules\Organisation\Models\OrgUnit;
+use Modules\Payroll\Database\Seeders\PayRuleSeeder;
+use Modules\Payroll\Enums\OtRateMode;
+use Modules\Payroll\Models\EmployeeCompensation;
 use Modules\Payroll\Models\EmployeeComponent;
 use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Services\CompensationService;
@@ -235,6 +238,43 @@ class EmployeeFieldExportTest extends TestCase
 
         $this->assertSame('2500.00', number_format((float) $amount, 2, '.', ''));
         $this->assertNotNull(app(CompensationService::class)->on($employee, '2026-12-15'));
+    }
+
+    public function test_attendance_tier_upload_updates_tier_without_checking_basic_salary(): void
+    {
+        $company = $this->company();
+        $employee = $this->hired(c: $company);
+        $this->seed(PayRuleSeeder::class);
+        EmployeeCompensation::query()->create([
+            'company_id' => $company->id,
+            'employment_id' => $employee->id,
+            'effective_from' => '2026-01-01',
+            'effective_to' => null,
+            'basic_salary' => '0.00',
+            'ot_rate_mode' => OtRateMode::CALCULATED,
+            'ot_rate' => null,
+            'attendance_tier_code' => null,
+            'change_reason' => null,
+            'approval_request_id' => null,
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('uploadFieldKey', 'attendance_tier_code')
+            ->set('fieldEffectiveFrom', '2026-12-01')
+            ->set('fieldExcelFile', $this->excelFile('Attendance tier', [
+                [$employee->employee_no, '', 'T1'],
+            ]))
+            ->call('uploadFieldData')
+            ->assertHasNoErrors()
+            ->assertSet('fieldImportErrors', []);
+
+        $current = app(CompensationService::class)->on($employee, '2026-12-15');
+        $this->assertNotNull($current);
+        $this->assertSame('T1', $current->attendance_tier_code);
+        $this->assertSame('0.00', $current->basic_salary);
     }
 
     public function test_empty_data_cell_is_skipped(): void

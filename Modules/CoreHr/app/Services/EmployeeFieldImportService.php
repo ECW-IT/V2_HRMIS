@@ -221,7 +221,7 @@ final class EmployeeFieldImportService
                 'ot_rate_mode' => OtRateMode::FIXED,
                 'ot_rate' => $this->money($value),
             ], (string) $effectiveFrom),
-            'attendance_tier_code' => $this->changeCompensation($employment, ['attendance_tier_code' => $value], (string) $effectiveFrom),
+            'attendance_tier_code' => $this->changeAttendanceTier($employment, $value, (string) $effectiveFrom),
             'is_cash', 'bank', 'bank_branch', 'account_no' => $this->changeBank($employment, $fieldKey, $value, (string) $effectiveFrom, $asOf),
             'emergency_name', 'emergency_relationship', 'emergency_phone', 'emergency_address' => $this->upsertEmergency($employment, $fieldKey, $value),
             'fingerprint_id' => $this->enrolFingerprint($employment, $value, (string) $effectiveFrom, $asOf),
@@ -397,6 +397,12 @@ final class EmployeeFieldImportService
             'evening_late' => $current->evening_late,
             'break_available' => $current->break_available,
         ], $changes));
+    }
+
+    private function changeAttendanceTier(Employment $employment, string $tierCode, string $from): void
+    {
+        $from = $this->compensationFrom($employment, $from);
+        $this->compensation->setAttendanceTier($employment, $from, $tierCode, 'Excel field upload');
     }
 
     /** @param  array<string, mixed>  $changes */
