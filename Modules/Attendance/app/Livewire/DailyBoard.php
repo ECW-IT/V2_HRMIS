@@ -405,6 +405,7 @@ class DailyBoard extends Component
                 'shift' => (string) ($profile?->shift?->code ?? ''),
                 'status' => $status,
                 'base_status' => $base,
+                'day_value' => $this->dayValueLabel($card),
                 'first_in' => $first,
                 'last_out' => $last,
                 'late_in' => $lateIn > 0 ? (string) $lateIn : '',
@@ -468,15 +469,33 @@ class DailyBoard extends Component
         }
 
         return match ($card->exception) {
-            TimecardException::MISSING_PUNCH => 'Incomplete',
-            TimecardException::NO_PROFILE => 'No time profile',
-            TimecardException::SHORT_PRESENCE => 'Incomplete',
+            TimecardException::MISSING_PUNCH,
+            TimecardException::NO_PROFILE,
+            TimecardException::SHORT_PRESENCE => $card->exception->label(),
             default => match ($card->day_type) {
                 DayType::FULL => 'Present',
                 DayType::HALF => 'Half',
                 DayType::SHORT => 'Short',
                 default => (int) $card->punch_count === 0 ? 'Absent' : 'None',
             },
+        };
+    }
+
+    private function dayValueLabel(?Timecard $card): string
+    {
+        if ($card === null) {
+            return '';
+        }
+
+        if ($card->exception !== null) {
+            return $card->exception->label();
+        }
+
+        return match ($card->day_type) {
+            DayType::FULL => 'Full',
+            DayType::HALF => 'Half',
+            DayType::SHORT => 'Short',
+            default => 'None',
         };
     }
 

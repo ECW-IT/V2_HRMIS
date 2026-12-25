@@ -18,9 +18,8 @@
     @endif
 
     <div class="flex flex-wrap gap-2 text-xs">
-        <button type="button" wire:click="$set('tab', 'missing')" class="rounded border px-3 py-1 {{ $tab === 'missing' ? 'border-blue-600 text-blue-700' : 'text-gray-600' }}">Missing punch ({{ $counts['missing'] }})</button>
+        <button type="button" wire:click="$set('tab', 'missing')" class="rounded border px-3 py-1 {{ $tab === 'missing' || $tab === 'short' ? 'border-blue-600 text-blue-700' : 'text-gray-600' }}">Incomplete ({{ $counts['incomplete'] }})</button>
         <button type="button" wire:click="$set('tab', 'profile')" class="rounded border px-3 py-1 {{ $tab === 'profile' ? 'border-blue-600 text-blue-700' : 'text-gray-600' }}">No time profile ({{ $counts['profile'] }})</button>
-        <button type="button" wire:click="$set('tab', 'short')" class="rounded border px-3 py-1 {{ $tab === 'short' ? 'border-blue-600 text-blue-700' : 'text-gray-600' }}">Too little presence ({{ $counts['short'] }})</button>
         <a href="{{ route('attendance.unresolved.index') }}" class="rounded border px-3 py-1 text-gray-600 hover:text-blue-700">Unidentified punches ({{ $counts['unidentified'] }})</a>
         <a href="{{ route('approvals.index') }}" class="rounded border px-3 py-1 text-gray-600 hover:text-blue-700">Pending adjustments ({{ $counts['pending'] }})</a>
     </div>
@@ -40,7 +39,7 @@
         <table class="w-full table-compact text-sm">
             <thead class="erp-thead border-b">
                 <tr>
-                    @if($tab === 'missing')
+                    @if($tab === 'missing' || $tab === 'short')
                         <th class="px-3 py-2"></th>
                     @endif
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Employee no.</th>
@@ -53,7 +52,7 @@
             <tbody class="divide-y">
                 @forelse($rows as $row)
                     <tr class="hover:bg-gray-50" wire:key="ex-{{ $row['kind'] }}-{{ $row['id'] ?? $row['employment_id'] }}">
-                        @if($tab === 'missing')
+                        @if($tab === 'missing' || $tab === 'short')
                             <td class="px-3 py-1.5"><input type="checkbox" wire:model="selected" value="{{ $row['id'] }}" /></td>
                         @endif
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['employee_no'] }}</td>
@@ -63,7 +62,7 @@
                         <td class="px-3 py-1.5 text-xs">
                             @if(($row['kind'] ?? '') === 'profile')
                                 <a href="{{ $row['href'] }}" class="text-blue-700 hover:underline">Time</a>
-                            @elseif($canManage && $tab === 'missing')
+                            @elseif($canManage && ($tab === 'missing' || $tab === 'short'))
                                 <button type="button" wire:click="openAdd({{ $row['id'] }})" class="text-blue-700 hover:underline">Add punch</button>
                             @endif
                         </td>

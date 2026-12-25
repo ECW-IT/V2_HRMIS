@@ -24,7 +24,7 @@ class AttendanceReportsIndex extends Component
     public const TYPES = [
         'present' => 'Present report',
         'absent' => 'Absent report',
-        'invalid' => 'Invalid report',
+        'invalid' => 'Incomplete report',
         'ot' => 'OT report',
         'summary' => 'Attendance summary individual',
     ];
@@ -117,7 +117,7 @@ class AttendanceReportsIndex extends Component
         $this->authorize('timecard.view');
 
         if (! $this->canDownloadPdf()) {
-            throw new RuntimeException('PDF download is available for present, absent, and invalid reports when From and To are the same date.');
+            throw new RuntimeException('PDF download is available for present, absent, and incomplete reports when From and To are the same date.');
         }
 
         $date = $this->dateFrom;

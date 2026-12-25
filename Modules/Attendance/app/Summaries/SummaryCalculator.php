@@ -66,14 +66,15 @@ final class SummaryCalculator
             $dayValues = [];
 
             foreach ($cards as $card) {
-                $worked += (float) $card->day_value;
+                $payable = $card->payableDayValue();
+                $worked += $payable;
                 $full += $card->day_type === DayType::FULL ? 1 : 0;
                 $half += $card->day_type === DayType::HALF ? 1 : 0;
                 $short += $card->day_type === DayType::SHORT ? 1 : 0;
                 $shortLeave += $card->short_leave ? 1 : 0;
                 $lateTotal += LateWaiverService::chargeable($card);
                 $otNormal += (int) ($card->ot_approved_minutes ?? 0);
-                $dayValues[$card->work_date->toDateString()] = (float) $card->day_value;
+                $dayValues[$card->work_date->toDateString()] = $payable;
             }
 
             $credited = 0.0;

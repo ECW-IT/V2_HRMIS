@@ -60,12 +60,20 @@ class SummaryCalculatorTest extends TestCase
         $this->assertSame([27.0, 2.0, 0.0], [$f->workedDays, $f->extraDays, $f->nopayDays]);
     }
 
-    public function test_short_day_counts_a_quarter(): void
+    public function test_short_day_is_not_counted_as_worked(): void
     {
         $e = $this->profiled('2026-01-01');
         $this->work($e, ['2026-12-01' => ['10:30', '14:00']]);
         $f = $this->fig($e);
-        $this->assertSame([0.25, 1, 24.75], [$f->workedDays, $f->shortDays, $f->nopayDays]);
+        $this->assertSame([0.0, 1, 25.0], [$f->workedDays, $f->shortDays, $f->nopayDays]);
+    }
+
+    public function test_incomplete_day_is_not_counted_as_worked(): void
+    {
+        $e = $this->profiled('2026-01-01');
+        $this->work($e, ['2026-12-01' => ['08:00']]);
+        $f = $this->fig($e);
+        $this->assertSame([0.0, 25.0], [$f->workedDays, $f->nopayDays]);
     }
 
     public function test_late_minutes_above_the_grace_are_chargeable(): void

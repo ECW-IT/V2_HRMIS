@@ -74,7 +74,7 @@ final class IndividualAttendanceSummaryService
             $ot = $card === null ? 0 : (int) $card->ot_morning_minutes + (int) $card->ot_evening_minutes;
             $late = $card === null ? 0 : (int) $card->late_in_minutes + (int) $card->early_out_minutes;
 
-            $cardValue = $card === null ? 0.0 : (float) $card->day_value;
+            $cardValue = $card === null ? 0.0 : $card->payableDayValue();
             $presentLeaveDays = 0.0;
             $leaveNames = [];
             foreach ($dayLeaves as $leave) {
@@ -151,9 +151,9 @@ final class IndividualAttendanceSummaryService
         }
 
         return match ($card->exception) {
-            TimecardException::MISSING_PUNCH => 'Missing punch',
-            TimecardException::NO_PROFILE => 'No time profile',
-            TimecardException::SHORT_PRESENCE => 'Too little presence',
+            TimecardException::MISSING_PUNCH,
+            TimecardException::NO_PROFILE,
+            TimecardException::SHORT_PRESENCE => $card->exception->label(),
             default => match ($card->day_type) {
                 DayType::FULL => 'Full',
                 DayType::HALF => 'Half',

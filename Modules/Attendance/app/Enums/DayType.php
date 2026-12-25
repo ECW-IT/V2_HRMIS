@@ -8,4 +8,9 @@ enum DayType: string
     case HALF = 'HALF';
     case SHORT = 'SHORT';
     case NONE = 'NONE';
+
+    public function countsTowardPay(): bool
+    {
+        return $this === self::FULL || $this === self::HALF;
+    }
 }

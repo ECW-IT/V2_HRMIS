@@ -69,7 +69,7 @@ class AttendanceReportsTest extends TestCase
             ->assertSee('To')
             ->assertSee('Present report')
             ->assertSee('Absent report')
-            ->assertSee('Invalid report')
+            ->assertSee('Incomplete report')
             ->assertSee('OT report')
             ->assertSee('Attendance summary individual')
             ->assertDontSee('Correction report')
@@ -225,6 +225,60 @@ class AttendanceReportsTest extends TestCase
             ->assertSet('error', null)
             ->assertSee('2026-12-01')
             ->assertSee('Full');
+    }
+
+    public function test_individual_summary_counts_only_full_and_half_days(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company);
+        $period = app(PayPeriodService::class)->ensure($company, 2026, 12);
+
+        Timecard::factory()->create([
+            'company_id' => $company->id,
+            'employment_id' => $employment->id,
+            'work_date' => '2026-12-01',
+            'pay_period_id' => $period->id,
+            'first_in' => '2026-12-01 08:00:00',
+            'last_out' => '2026-12-01 17:00:00',
+            'punch_count' => 2,
+            'day_type' => DayType::FULL,
+            'day_value' => 1,
+        ]);
+        Timecard::factory()->create([
+            'company_id' => $company->id,
+            'employment_id' => $employment->id,
+            'work_date' => '2026-12-02',
+            'pay_period_id' => $period->id,
+            'first_in' => '2026-12-02 08:00:00',
+            'last_out' => '2026-12-02 14:00:00',
+            'punch_count' => 2,
+            'day_type' => DayType::HALF,
+            'day_value' => 0.5,
+        ]);
+        Timecard::factory()->create([
+            'company_id' => $company->id,
+            'employment_id' => $employment->id,
+            'work_date' => '2026-12-03',
+            'pay_period_id' => $period->id,
+            'first_in' => '2026-12-03 10:30:00',
+            'last_out' => '2026-12-03 14:00:00',
+            'punch_count' => 2,
+            'day_type' => DayType::SHORT,
+            'day_value' => 0.25,
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(AttendanceReportsIndex::class)
+            ->set('reportType', 'summary')
+            ->set('employmentId', $employment->id)
+            ->set('dateFrom', '2026-12-01')
+            ->set('dateTo', '2026-12-03')
+            ->call('runReport')
+            ->assertSet('error', null)
+            ->assertSee('1.50');
     }
 
     public function test_individual_summary_displays_leave_days_and_counts_present_leave(): void

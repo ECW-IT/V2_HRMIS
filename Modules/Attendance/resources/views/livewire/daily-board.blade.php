@@ -165,6 +165,7 @@
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Org unit</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Shift</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Status</th>
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Day value</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">First in</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Last out</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Morning late</th>
@@ -204,6 +205,7 @@
                                 'text-gray-700' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Incomplete'], true) && empty($row['is_incomplete']),
                             ])>{{ $row['status'] }}</span>
                         </td>
+                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['day_value'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['first_in'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['last_out'] }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['late_in'] }}</td>
@@ -227,7 +229,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $canSelect ? 14 : 13 }}" class="px-3 py-6 text-center text-sm text-gray-500">No employees for this date range.</td>
+                        <td colspan="{{ $canSelect ? 15 : 14 }}" class="px-3 py-6 text-center text-sm text-gray-500">No employees for this date range.</td>
                     </tr>
                 @endforelse
             </tbody>

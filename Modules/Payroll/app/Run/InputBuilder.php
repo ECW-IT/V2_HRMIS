@@ -3,6 +3,7 @@
 namespace Modules\Payroll\Run;
 
 use Carbon\CarbonImmutable;
+use Modules\Attendance\Enums\DayType;
 use Modules\Attendance\Models\PeriodTimeSummary;
 use Modules\Attendance\Models\Timecard;
 use Modules\Calendar\Enums\HolidayKind;
@@ -270,7 +271,8 @@ final class InputBuilder
         $days = Timecard::query()
             ->where('employment_id', $employment->id)
             ->whereIn('work_date', $dates)
-            ->where('day_value', '>', 0)
+            ->whereNull('exception')
+            ->whereIn('day_type', [DayType::FULL->value, DayType::HALF->value])
             ->count();
 
         return number_format($days, 2, '.', '');

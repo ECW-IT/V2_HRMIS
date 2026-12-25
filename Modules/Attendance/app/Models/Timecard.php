@@ -73,6 +73,15 @@ class Timecard extends Model
         ];
     }
 
+    public function payableDayValue(): float
+    {
+        if ($this->exception !== null || ! $this->day_type->countsTowardPay()) {
+            return 0.0;
+        }
+
+        return (float) $this->day_value;
+    }
+
     public function employment(): BelongsTo
     {
         return $this->belongsTo(Employment::class);

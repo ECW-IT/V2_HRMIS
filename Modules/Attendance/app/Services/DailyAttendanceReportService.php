@@ -583,7 +583,7 @@ final class DailyAttendanceReportService
         }
 
         return [
-            'title' => $this->rangeTitle('Invalid report', $from, $to),
+            'title' => $this->rangeTitle('Incomplete report', $from, $to),
             'headings' => $headings,
             'rows' => $rows,
         ];
@@ -791,9 +791,9 @@ final class DailyAttendanceReportService
         }
 
         return match ($card->exception) {
-            TimecardException::MISSING_PUNCH => 'Incomplete',
-            TimecardException::NO_PROFILE => 'No time profile',
-            TimecardException::SHORT_PRESENCE => 'Incomplete',
+            TimecardException::MISSING_PUNCH,
+            TimecardException::NO_PROFILE,
+            TimecardException::SHORT_PRESENCE => $card->exception->label(),
             default => match ($card->day_type) {
                 DayType::FULL => 'Present',
                 DayType::HALF => 'Half',

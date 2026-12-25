@@ -374,9 +374,9 @@ class EmployeeTimecards extends Component
         }
 
         return match ($card->exception) {
-            TimecardException::MISSING_PUNCH => 'Incomplete',
-            TimecardException::NO_PROFILE => 'No time profile',
-            TimecardException::SHORT_PRESENCE => 'Incomplete',
+            TimecardException::MISSING_PUNCH,
+            TimecardException::NO_PROFILE,
+            TimecardException::SHORT_PRESENCE => $card->exception->label(),
             default => match ($card->day_type) {
                 DayType::FULL => 'Full',
                 DayType::HALF => 'Half',

@@ -107,7 +107,7 @@ final class PeriodCloseService
             $this->item('C08', 'No leave requests are waiting', true, $this->leave->pendingCount($p)),
             $this->item('C09', 'No unidentified punches', true, $c09),
             $this->item('C10', 'All late is decided', true, $this->lateApproval->undecidedCount($p)),
-            $this->item('W01', 'Days with too little presence', false, $w01),
+            $this->item('W01', 'Days with incomplete attendance', false, $w01),
             $this->item('W02', 'Employees with overrides', false, $w02),
         ];
     }

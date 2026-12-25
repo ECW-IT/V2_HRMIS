@@ -343,6 +343,34 @@ class DailyBoardTest extends TestCase
             ->assertFileDownloaded('incomplete-attendance-report-2026-12-10.pdf');
     }
 
+    public function test_board_shows_day_value_as_full_half_or_incomplete(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $full = $this->profiled('2026-01-01', $company);
+        $half = $this->profiled('2026-01-01', $company);
+        $incomplete = $this->profiled('2026-01-01', $company);
+        $this->punch($full, '2026-12-01 08:00:00');
+        $this->punch($full, '2026-12-01 17:00:00');
+        $this->punch($half, '2026-12-01 08:00:00');
+        $this->punch($half, '2026-12-01 14:00:00');
+        $this->punch($incomplete, '2026-12-01 08:00:00');
+        app(TimecardService::class)->compute($full, '2026-12-01');
+        app(TimecardService::class)->compute($half, '2026-12-01');
+        app(TimecardService::class)->compute($incomplete, '2026-12-01');
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        $html = Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->assertSee('Day value')
+            ->html();
+
+        $this->assertMatchesRegularExpression('/'.preg_quote($full->employee_no, '/').'.{0,1200}Full/s', $html);
+        $this->assertMatchesRegularExpression('/'.preg_quote($half->employee_no, '/').'.{0,1200}Half/s', $html);
+        $this->assertMatchesRegularExpression('/'.preg_quote($incomplete->employee_no, '/').'.{0,1200}Incomplete/s', $html);
+    }
+
     public function test_board_shows_morning_and_evening_late_separately(): void
     {
         Carbon::setTestNow('2026-12-10 09:00:00');

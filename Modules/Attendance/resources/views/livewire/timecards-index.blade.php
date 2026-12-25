@@ -53,7 +53,7 @@
                         {{-- <td class="px-3 py-2">{{ $card->day_value }}</td> --}}
                         <td class="px-3 py-2">{{ $card->first_in?->timezone(config('app.timezone'))->format('H:i:s') }}</td>
                         <td class="px-3 py-2">{{ $card->last_out?->timezone(config('app.timezone'))->format('H:i:s') }}</td>
-                        <td class="px-3 py-2">{{ $card->exception?->value }}</td>
+                        <td class="px-3 py-2">{{ $card->exception?->label() }}</td>
                         @if ($canAdjust)
                             <td class="px-3 py-2 text-right">
                                 <button type="button" wire:click="openEdit({{ $card->id }})" class="text-blue-700 hover:underline">Edit</button>
@@ -123,7 +123,7 @@
                         <select wire:model="formException" class="w-full rounded border px-3 py-1.5 text-sm">
                             <option value="">None</option>
                             @foreach ($exceptions as $exception)
-                                <option value="{{ $exception->value }}">{{ $exception->value }}</option>
+                                <option value="{{ $exception->value }}">{{ $exception->label() }}</option>
                             @endforeach
                         </select>
                         @error('formException') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror

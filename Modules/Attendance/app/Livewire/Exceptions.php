@@ -119,22 +119,17 @@ class Exceptions extends Component
     private function counts(?PayPeriod $period): array
     {
         if ($period === null) {
-            return ['missing' => 0, 'profile' => 0, 'short' => 0, 'unidentified' => 0, 'pending' => 0];
+            return ['incomplete' => 0, 'profile' => 0, 'unidentified' => 0, 'pending' => 0];
         }
 
-        $missing = Timecard::query()
+        $incomplete = Timecard::query()
             ->where('pay_period_id', $period->id)
-            ->where('exception', TimecardException::MISSING_PUNCH)
-            ->count();
-        $short = Timecard::query()
-            ->where('pay_period_id', $period->id)
-            ->where('exception', TimecardException::SHORT_PRESENCE)
+            ->whereIn('exception', [TimecardException::MISSING_PUNCH, TimecardException::SHORT_PRESENCE])
             ->count();
 
         return [
-            'missing' => $missing,
+            'incomplete' => $incomplete,
             'profile' => $this->withoutProfile($period)->count(),
-            'short' => $short,
             'unidentified' => $this->unidentified($period),
             'pending' => app(AdjustmentService::class)->pendingCount($period),
         ];
@@ -153,24 +148,23 @@ class Exceptions extends Component
             ]);
         }
 
-        if ($this->tab === 'short') {
-            return $this->timecardRows($period, TimecardException::SHORT_PRESENCE);
-        }
-
-        if ($this->tab === 'missing') {
-            return $this->timecardRows($period, TimecardException::MISSING_PUNCH);
+        if ($this->tab === 'missing' || $this->tab === 'short') {
+            return $this->timecardRows($period, [TimecardException::MISSING_PUNCH, TimecardException::SHORT_PRESENCE]);
         }
 
         return collect();
     }
 
-    /** @return Collection<int, array<string, mixed>> */
-    private function timecardRows(PayPeriod $period, TimecardException $exception): Collection
+    /**
+     * @param  list<TimecardException>  $exceptions
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function timecardRows(PayPeriod $period, array $exceptions): Collection
     {
         return Timecard::query()
             ->with('employment.person')
             ->where('pay_period_id', $period->id)
-            ->where('exception', $exception)
+            ->whereIn('exception', $exceptions)
             ->orderBy('work_date')
             ->orderBy('employment_id')
             ->get()

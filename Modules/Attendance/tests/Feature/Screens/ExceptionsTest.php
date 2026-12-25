@@ -45,9 +45,10 @@ class ExceptionsTest extends TestCase
         $this->loginAs('hr-officer', $company);
 
         Livewire::test(Exceptions::class)
-            ->assertSee('Missing punch (1)')
+            ->assertSee('Incomplete (1)')
             ->assertSee('No time profile (0)')
-            ->assertSee('Too little presence (0)')
+            ->assertDontSee('Missing punch')
+            ->assertDontSee('Too little presence')
             ->assertSee('Unidentified punches (0)')
             ->assertSee('Pending adjustments (0)');
     }
