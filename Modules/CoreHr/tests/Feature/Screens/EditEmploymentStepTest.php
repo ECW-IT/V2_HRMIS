@@ -273,6 +273,33 @@ class EditEmploymentStepTest extends TestCase
             ->assertSee('Fingerprint');
     }
 
+    public function test_saving_an_edit_does_not_treat_the_employees_own_fingerprint_as_taken(): void
+    {
+        $company = $this->company();
+        $employment = $this->hired('2026-01-01', $company);
+        DeviceGroup::factory()->create(['code' => 'NIT', 'name' => 'Nittambuwa', 'is_active' => true]);
+        BiometricEnrolment::factory()->create([
+            'employment_id' => $employment->id,
+            'device_group' => 'NIT',
+            'device_user_id' => 55,
+            'valid_from' => '2026-01-01',
+            'valid_to' => null,
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment, 'profileSheet' => true])
+            ->set('enrolFrom', '2026-12-01')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertDontSee('already held by '.$employment->employee_no)
+            ->assertDontSee('Device user ID is already held')
+            ->call('saveEnrolment')
+            ->assertHasNoErrors()
+            ->assertDontSee('already held by '.$employment->employee_no)
+            ->assertDontSee('Device user ID is already held');
+    }
+
     public function test_fingerprint_enrolment_sends_for_approval(): void
     {
         $company = $this->company();

@@ -52,6 +52,7 @@ final class EmploymentRequestService
                 (string) $data['device_group'],
                 (int) $data['device_user_id'],
                 $data['from'],
+                exceptEmploymentId: (int) $e->id,
             );
         }
 

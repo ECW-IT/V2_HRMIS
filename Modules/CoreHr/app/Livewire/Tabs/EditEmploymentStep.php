@@ -1604,7 +1604,7 @@ class EditEmploymentStep extends Component
             $sent++;
         }
 
-        if (trim($this->deviceGroup) !== '' && $this->deviceUserId !== null && $this->deviceUserId !== ''
+        if ($this->fingerprintChanged() && trim($this->deviceGroup) !== '' && $this->deviceUserId !== null && $this->deviceUserId !== ''
             && auth()->user()?->can('attendance.device.manage')) {
             $this->saveEnrolment();
             if ($this->errorMessage !== '' && $this->enrolMessage === '') {
@@ -1800,6 +1800,23 @@ class EditEmploymentStep extends Component
             $this->foodDinner,
             $on,
         ));
+    }
+
+    private function fingerprintChanged(): bool
+    {
+        $enrolment = BiometricEnrolment::query()
+            ->where('employment_id', $this->employment->id)
+            ->whereNull('valid_to')
+            ->orderByDesc('valid_from')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($enrolment === null) {
+            return $this->deviceUserId !== null && $this->deviceUserId !== '';
+        }
+
+        return trim($this->deviceGroup) !== (string) $enrolment->device_group
+            || (int) $this->deviceUserId !== (int) $enrolment->device_user_id;
     }
 
     private function formatMealAmount(string $amount): string

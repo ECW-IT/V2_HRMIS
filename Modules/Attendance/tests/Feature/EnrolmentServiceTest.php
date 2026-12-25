@@ -43,6 +43,17 @@ class EnrolmentServiceTest extends TestCase
         $this->svc->enrol($b, 'NIT', 116, '2026-06-01');
     }
 
+    public function test_the_current_holder_can_keep_the_same_device_user_id(): void
+    {
+        $e = $this->hired('2026-01-01');
+        $this->svc->enrol($e, 'NIT', 116, '2026-01-01');
+
+        $this->svc->assertAvailable('NIT', 116, '2026-06-01', exceptEmploymentId: $e->id);
+
+        $this->expectException(DeviceUserIdInUse::class);
+        $this->svc->assertAvailable('NIT', 116, '2026-06-01');
+    }
+
     public function test_same_id_in_another_device_group_is_allowed(): void
     {
         $a = $this->hired();

@@ -491,6 +491,18 @@ final class EmployeeFieldImportService
         $this->compensation->addComponent($employment, $code, $amount, $from);
     }
 
+    /** @return array{0: int, 1: int} */
+    private function defaultBankAndBranch(): array
+    {
+        $bank = Bank::query()->whereKey(1)->where('is_active', true)->first();
+        $branch = BankBranch::query()->whereKey(1)->where('is_active', true)->first();
+        if ($bank === null || $branch === null || (int) $branch->bank_id !== (int) $bank->id) {
+            throw new InvalidEmployeeField('Bank 1 and branch 1 are required to save an account number.');
+        }
+
+        return [(int) $bank->id, (int) $branch->id];
+    }
+
     private function changeBank(Employment $employment, string $fieldKey, string $value, string $from, string $asOf): void
     {
         $current = $this->banks->on($employment, $asOf);
@@ -524,6 +536,9 @@ final class EmployeeFieldImportService
         } elseif ($fieldKey === 'account_no') {
             $accountNo = $value;
             $isCash = false;
+            if ($bankId === null || $branchId === null) {
+                [$bankId, $branchId] = $this->defaultBankAndBranch();
+            }
         }
 
         $this->banks->set($employment, [

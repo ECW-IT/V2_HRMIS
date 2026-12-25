@@ -14,6 +14,9 @@ use Maatwebsite\Excel\Facades\Excel;
 use Modules\CoreHr\Enums\ExitReason;
 use Modules\CoreHr\Exports\EmployeeFieldTemplateExport;
 use Modules\CoreHr\Livewire\EmployeesIndex;
+use Modules\CoreHr\Models\Bank;
+use Modules\CoreHr\Models\BankBranch;
+use Modules\CoreHr\Services\BankAccountService;
 use Modules\CoreHr\Services\EmploymentService;
 use Modules\Organisation\Enums\OrgUnitType;
 use Modules\Organisation\Models\OrgUnit;
@@ -275,6 +278,51 @@ class EmployeeFieldExportTest extends TestCase
         $this->assertNotNull($current);
         $this->assertSame('T1', $current->attendance_tier_code);
         $this->assertSame('0.00', $current->basic_salary);
+    }
+
+    public function test_account_number_upload_saves_bank_1_and_branch_1_when_missing(): void
+    {
+        $company = $this->company();
+        $employee = $this->hired(c: $company);
+        $employee->person->update(['name_with_initials' => 'A. Tester']);
+        app(BankAccountService::class)->set($employee, [
+            'effective_from' => '2026-01-01',
+            'is_cash' => true,
+        ]);
+        Bank::query()->forceCreate([
+            'id' => 1,
+            'code' => 'B001',
+            'name' => 'Commercial Bank',
+            'is_active' => true,
+        ]);
+        BankBranch::query()->forceCreate([
+            'id' => 1,
+            'bank_id' => 1,
+            'code' => 'C01',
+            'name' => 'Nittabuwa',
+            'is_active' => true,
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('uploadFieldKey', 'account_no')
+            ->set('fieldEffectiveFrom', '2026-12-01')
+            ->set('fieldExcelFile', $this->excelFile('Account number', [
+                [$employee->employee_no, '', '0012345678'],
+            ]))
+            ->call('uploadFieldData')
+            ->assertHasNoErrors()
+            ->assertSet('fieldImportErrors', []);
+
+        $account = app(BankAccountService::class)->on($employee, '2026-12-15');
+        $this->assertNotNull($account);
+        $this->assertFalse((bool) $account->is_cash);
+        $this->assertSame(1, (int) $account->bank_id);
+        $this->assertSame(1, (int) $account->bank_branch_id);
+        $this->assertSame('0012345678', $account->account_no);
+        $this->assertSame('A. Tester', $account->account_name);
     }
 
     public function test_empty_data_cell_is_skipped(): void

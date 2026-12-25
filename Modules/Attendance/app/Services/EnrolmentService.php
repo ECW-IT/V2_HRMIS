@@ -34,7 +34,7 @@ final class EnrolmentService
                 $openSameGroup->update(['valid_to' => $closeOn]);
             }
 
-            $this->assertAvailable($deviceGroup, $deviceUserId, $fromDate, lock: true);
+            $this->assertAvailable($deviceGroup, $deviceUserId, $fromDate, lock: true, exceptEmploymentId: (int) $e->id);
 
             $enrolment = BiometricEnrolment::query()->create([
                 'employment_id' => $e->id,
@@ -51,13 +51,17 @@ final class EnrolmentService
     }
 
     /** Rejects when an overlapping enrolment already holds the same device user ID in the group. */
-    public function assertAvailable(string $deviceGroup, int $deviceUserId, \DateTimeInterface|string $from, bool $lock = false): void
+    public function assertAvailable(string $deviceGroup, int $deviceUserId, \DateTimeInterface|string $from, bool $lock = false, ?int $exceptEmploymentId = null): void
     {
         $fromDate = $this->dateString($from);
 
         $query = BiometricEnrolment::query()
             ->where('device_group', $deviceGroup)
             ->where('device_user_id', $deviceUserId);
+
+        if ($exceptEmploymentId !== null) {
+            $query->where('employment_id', '!=', $exceptEmploymentId);
+        }
 
         if ($lock) {
             $query->lockForUpdate();
