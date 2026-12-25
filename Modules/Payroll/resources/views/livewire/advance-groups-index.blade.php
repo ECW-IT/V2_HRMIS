@@ -22,10 +22,7 @@
                     <select wire:model="selectedGroupId" class="w-full rounded border px-3 py-2 text-sm">
                         <option value="">Choose a group</option>
                         @foreach ($groups as $group)
-                            <option value="{{ $group->id }}">
-                                {{ $group->name }}
-                                · {{ $group->status->value }}
-                            </option>
+                            <option value="{{ $group->id }}">{{ $group->scheduled_date?->toDateString() }}</option>
                         @endforeach
                     </select>
                     @error('selectedGroupId')
