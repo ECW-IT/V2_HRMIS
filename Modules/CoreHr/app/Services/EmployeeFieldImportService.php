@@ -271,6 +271,15 @@ final class EmployeeFieldImportService
                 continue;
             }
 
+            if (in_array($fieldKey, ['is_cash', 'bank', 'bank_branch', 'account_no'], true)) {
+                $this->changeBankValues($employment, $pending, (string) $effectiveFrom, $asOf);
+                foreach (['is_cash', 'bank', 'bank_branch', 'account_no'] as $bankKey) {
+                    $handled[$bankKey] = true;
+                }
+
+                continue;
+            }
+
             $this->apply($employment, $fieldKey, $pending[$fieldKey], $effectiveFrom, $asOf);
             $handled[$fieldKey] = true;
         }
@@ -673,17 +682,25 @@ final class EmployeeFieldImportService
 
     private function changeBank(Employment $employment, string $fieldKey, string $value, string $from, string $asOf): void
     {
+        $this->changeBankValues($employment, [$fieldKey => $value], $from, $asOf);
+    }
+
+    /** @param  array<string, string>  $pending */
+    private function changeBankValues(Employment $employment, array $pending, string $from, string $asOf): void
+    {
         $current = $this->banks->on($employment, $asOf);
         $isCash = $current?->is_cash ?? false;
         $bankId = $current?->bank_id;
         $branchId = $current?->bank_branch_id;
         $accountNo = $current?->account_no;
-        $accountName = $current?->account_name ?: ($employment->person?->name_with_initials ?? 'Account');
+        $accountName = $this->bankAccountName($employment, $current?->account_name);
 
-        if ($fieldKey === 'is_cash') {
-            $isCash = $this->boolValue($value);
-        } elseif ($fieldKey === 'bank') {
-            $bank = $this->uniqueByName(Bank::query()->where('is_active', true)->where('name', $value)->get(), 'bank');
+        if (isset($pending['is_cash'])) {
+            $isCash = $this->boolValue($pending['is_cash']);
+        }
+
+        if (isset($pending['bank'])) {
+            $bank = $this->uniqueByName(Bank::query()->where('is_active', true)->where('name', $pending['bank'])->get(), 'bank');
             $bankId = $bank->id;
             $isCash = false;
             if ($branchId !== null) {
@@ -692,8 +709,10 @@ final class EmployeeFieldImportService
                     $branchId = null;
                 }
             }
-        } elseif ($fieldKey === 'bank_branch') {
-            $branchQuery = BankBranch::query()->where('is_active', true)->where('name', $value);
+        }
+
+        if (isset($pending['bank_branch'])) {
+            $branchQuery = BankBranch::query()->where('is_active', true)->where('name', $pending['bank_branch']);
             if ($bankId !== null) {
                 $branchQuery->where('bank_id', $bankId);
             }
@@ -701,8 +720,10 @@ final class EmployeeFieldImportService
             $branchId = $branch->id;
             $bankId = $branch->bank_id;
             $isCash = false;
-        } elseif ($fieldKey === 'account_no') {
-            $accountNo = $value;
+        }
+
+        if (isset($pending['account_no'])) {
+            $accountNo = $pending['account_no'];
             $isCash = false;
             if ($bankId === null || $branchId === null) {
                 [$bankId, $branchId] = $this->defaultBankAndBranch();
@@ -717,6 +738,23 @@ final class EmployeeFieldImportService
             'account_no' => $accountNo,
             'account_name' => $accountName,
         ]);
+    }
+
+    private function bankAccountName(Employment $employment, mixed $currentName): string
+    {
+        foreach ([
+            $currentName,
+            $employment->person?->name_with_initials,
+            $employment->person?->full_name,
+            'Account',
+        ] as $candidate) {
+            $name = trim((string) ($candidate ?? ''));
+            if ($name !== '') {
+                return $name;
+            }
+        }
+
+        return 'Account';
     }
 
     private function upsertEmergency(Employment $employment, string $fieldKey, string $value): void

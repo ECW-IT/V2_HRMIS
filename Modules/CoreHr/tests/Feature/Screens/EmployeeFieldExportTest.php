@@ -325,6 +325,50 @@ class EmployeeFieldExportTest extends TestCase
         $this->assertSame('A. Tester', $account->account_name);
     }
 
+    public function test_bank_columns_upload_without_account_name(): void
+    {
+        $company = $this->company();
+        $employee = $this->hired(c: $company);
+        $employee->person->update(['name_with_initials' => 'A. Tester']);
+        app(BankAccountService::class)->set($employee, [
+            'effective_from' => '2026-01-01',
+            'is_cash' => true,
+        ]);
+        $bank = Bank::query()->forceCreate([
+            'code' => 'COMB',
+            'name' => 'Commercial Bank',
+            'is_active' => true,
+        ]);
+        $branch = BankBranch::query()->forceCreate([
+            'bank_id' => $bank->id,
+            'code' => 'N01',
+            'name' => 'Nittambuwa',
+            'is_active' => true,
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeesIndex::class)
+            ->set('uploadFieldKeys', ['is_cash', 'bank', 'bank_branch', 'account_no'])
+            ->set('fieldEffectiveFrom', '2026-12-01')
+            ->set('fieldExcelFile', $this->multiExcelFile(
+                ['Paid in cash', 'Bank', 'Branch', 'Account number'],
+                [[$employee->employee_no, 'No', 'Commercial Bank', 'Nittambuwa', '0012345678']],
+            ))
+            ->call('uploadFieldData')
+            ->assertHasNoErrors()
+            ->assertSet('fieldImportErrors', []);
+
+        $account = app(BankAccountService::class)->on($employee, '2026-12-15');
+        $this->assertNotNull($account);
+        $this->assertFalse((bool) $account->is_cash);
+        $this->assertSame($bank->id, (int) $account->bank_id);
+        $this->assertSame($branch->id, (int) $account->bank_branch_id);
+        $this->assertSame('0012345678', $account->account_no);
+        $this->assertSame('A. Tester', $account->account_name);
+    }
+
     public function test_empty_data_cell_is_skipped(): void
     {
         $company = $this->company();
