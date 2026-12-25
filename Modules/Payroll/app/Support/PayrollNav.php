@@ -20,7 +20,7 @@ final class PayrollNav
     }
 
     /**
-     * Top bar: three dropdowns — Payroll, Loan, Advance.
+     * Top bar: four dropdowns — Payroll, Payroll settings, Loan, Advance.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -37,8 +37,6 @@ final class PayrollNav
             //     ? self::child('Statutory rates', 'payroll.statutory-rates', 'statutory-rates', $active) : null,
             // NavPermissionCatalog::allows('nav.payroll.tax-slabs')
             //     ? self::child('Tax slabs', 'payroll.tax-slabs', 'tax-slabs', $active) : null,
-            NavPermissionCatalog::allows('nav.payroll.attendance-tiers')
-                ? self::child('Attendance Allowances', 'payroll.attendance-tiers', 'attendance-tiers', $active) : null,
             // NavPermissionCatalog::allows('nav.payroll.category-pay-rules')
             //     ? self::child('Category pay rules', 'payroll.category-pay-rules', 'category-pay-rules', $active) : null,
             // NavPermissionCatalog::allows('nav.payroll.company-pay-settings')
@@ -51,8 +49,6 @@ final class PayrollNav
                 ? self::child('Payroll entries', 'payroll.pay-entries', 'pay-entries', $active) : null,
             // NavPermissionCatalog::allows('nav.payroll.compensation')
             //     ? self::child('Compensation', 'payroll.compensation', 'compensation', $active) : null,
-            NavPermissionCatalog::allows('nav.payroll.pay-rates')
-                ? self::child('Fix rates', 'payroll.pay-rates', 'pay-rates', $active) : null,
             // NavPermissionCatalog::allows('nav.payroll.current-earnings')
             //     ? self::child('Current earnings', 'payroll.current-earnings', 'current-earnings', $active) : null,
             // NavPermissionCatalog::allows('nav.payroll.ytd-openings')
@@ -62,13 +58,8 @@ final class PayrollNav
             $items[] = self::group('💰', 'Payroll', $payrollChildren);
         }
 
+       
 
-
-        
-        
-        
-        
-        
         $loanChildren = array_values(array_filter([
             NavPermissionCatalog::allows('nav.payroll.loans')
                 ? self::child('Loans', 'payroll.loans', 'loans', $active) : null,
@@ -87,6 +78,16 @@ final class PayrollNav
         ]));
         if ($advanceChildren !== []) {
             $items[] = self::group('💸', 'Advance', $advanceChildren);
+        }
+
+         $payrollSettingChildren = array_values(array_filter([
+            NavPermissionCatalog::allows('nav.payroll.attendance-tiers')
+                ? self::child('Attendance Allowances', 'payroll.attendance-tiers', 'attendance-tiers', $active) : null,
+            NavPermissionCatalog::allows('nav.payroll.pay-rates')
+                ? self::child('Fix rates', 'payroll.pay-rates', 'pay-rates', $active) : null,
+        ]));
+        if ($payrollSettingChildren !== []) {
+            $items[] = self::group('⚙️', 'Payroll settings', $payrollSettingChildren);
         }
 
         return $items;
