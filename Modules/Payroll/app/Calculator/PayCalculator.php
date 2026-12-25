@@ -23,6 +23,17 @@ final class PayCalculator
 
     private const POST_OVERRIDES = ['LATE', 'EPF_EE', 'APIT'];
 
+    /** @return list<string> */
+    public static function forbiddenOverrideCodes(): array
+    {
+        return self::FORBIDDEN_OVERRIDES;
+    }
+
+    public static function allowsOverride(string $code): bool
+    {
+        return ! in_array($code, self::FORBIDDEN_OVERRIDES, true);
+    }
+
     public function calculate(PayInput $in): PayResult
     {
         $lines = [];
@@ -707,7 +718,7 @@ final class PayCalculator
     /** @param  list<PayLine>  $lines */
     private function applyOverride(array &$lines, PayInput $in, string $code, string $amount): void
     {
-        if (in_array($code, self::FORBIDDEN_OVERRIDES, true) || ! isset($in->components[$code])) {
+        if (! self::allowsOverride($code) || ! isset($in->components[$code])) {
             throw new PayCalculationError('Override not allowed for: '.$code);
         }
 

@@ -38,6 +38,48 @@ class PayLineExplainerTest extends TestCase
         );
     }
 
+    public function test_basic_wages_board_absence_uses_divisor_26(): void
+    {
+        $employee = $this->employee([
+            'basic_salary' => '45000.00',
+            'expected_days' => '25.0',
+            'credited_days' => '21.00',
+            'nopay_days' => '4.00',
+        ]);
+        $line = $this->line([
+            'code' => 'BASIC',
+            'quantity' => '21.00',
+            'rate' => '45000.00',
+            'amount' => '38076.92',
+        ]);
+
+        $this->assertSame(
+            '45000.00 - (45000.00 ÷ 26 × 4.00) = 38076.92',
+            $this->explainer->explain($employee, $line),
+        );
+    }
+
+    public function test_basic_shop_office_absence_uses_divisor_30(): void
+    {
+        $employee = $this->employee([
+            'basic_salary' => '45000.00',
+            'expected_days' => '25.0',
+            'credited_days' => '23.00',
+            'nopay_days' => '2.00',
+        ]);
+        $line = $this->line([
+            'code' => 'BASIC',
+            'quantity' => '23.00',
+            'rate' => '45000.00',
+            'amount' => '42000.00',
+        ]);
+
+        $this->assertSame(
+            '45000.00 - (45000.00 ÷ 30 × 2.00) = 42000.00',
+            $this->explainer->explain($employee, $line),
+        );
+    }
+
     public function test_basic_full_month(): void
     {
         $employee = $this->employee([

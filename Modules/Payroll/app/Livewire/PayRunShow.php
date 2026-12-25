@@ -14,6 +14,7 @@ use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Models\Company;
 use Modules\Organisation\Models\EmployeeCategory;
+use Modules\Payroll\Calculator\PayCalculator;
 use Modules\Payroll\Enums\PayRunEmployeeStatus;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Exceptions\PayRunBlocked;
@@ -376,7 +377,6 @@ class PayRunShow extends Component
                         'lines' => fn ($q) => $q->orderBy('display_order')->with('payComponent'),
                     ]),
                     'events' => fn ($q) => $q->orderBy('id')->with('user'),
-                    'overrides' => fn ($q) => $q->whereNull('cancelled_at')->with(['payComponent', 'employment']),
                 ])
                 ->findOrFail($this->run->id);
 
@@ -395,7 +395,11 @@ class PayRunShow extends Component
             'selectedEmployee' => $selectedEmployee,
             'years' => $this->yearOptions(),
             'months' => $this->monthOptions(),
-            'components' => PayComponent::query()->where('is_active', true)->orderBy('code')->get(),
+            'components' => PayComponent::query()
+                ->where('is_active', true)
+                ->whereNotIn('code', PayCalculator::forbiddenOverrideCodes())
+                ->orderBy('code')
+                ->get(),
             'explainer' => app(PayLineExplainer::class),
             'canManage' => $user?->can('payrun.manage') ?? false,
             'canApprove' => $user?->can('payrun.approve') ?? false,

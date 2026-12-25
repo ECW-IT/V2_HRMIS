@@ -58,6 +58,13 @@ class DailyBoard extends Component
     /** @var list<int|string> */
     public array $selected = [];
 
+    public bool $showIncompleteModal = false;
+
+    /** @var list<string> */
+    public array $incompleteEmployeeNos = [];
+
+    public bool $incompleteConfirmed = false;
+
     public function mount(): void
     {
         $this->authorize('timecard.view');
@@ -72,6 +79,7 @@ class DailyBoard extends Component
         $this->error = '';
         $this->notice = '';
         $this->selected = [];
+        $this->closeIncompleteModal();
         $this->safeRange();
     }
 
@@ -90,7 +98,18 @@ class DailyBoard extends Component
         $this->notice = '';
 
         if ($this->selected !== []) {
+            $this->authorizeApprove();
+            if (! $this->incompleteConfirmed) {
+                $incompleteNos = $this->incompleteEmployeeNos($this->build()['rows'], true);
+                if ($incompleteNos !== []) {
+                    $this->openIncompleteModal($incompleteNos);
+
+                    return;
+                }
+            }
+
             $this->approveSelected($overtime, $lateApproval);
+            $this->incompleteConfirmed = false;
 
             return;
         }
@@ -104,14 +123,16 @@ class DailyBoard extends Component
             return;
         }
 
-        $incomplete = (int) ($this->incompleteReport($reports, $from, $to)['totals']['incomplete_count'] ?? 0);
-        if ($incomplete > 0) {
-            $this->error = 'Fix '.$incomplete.' incomplete attendance '
-                .($incomplete === 1 ? 'row' : 'rows')
-                .' before completing this date.';
+        if (! $this->incompleteConfirmed) {
+            $incompleteNos = $this->incompleteEmployeeNosFromReport($reports, $from, $to);
+            if ($incompleteNos !== []) {
+                $this->openIncompleteModal($incompleteNos);
 
-            return;
+                return;
+            }
         }
+
+        $this->incompleteConfirmed = false;
 
         $ids = $this->undecidedOtTimecardIds($from);
         if ($ids === []) {
@@ -126,6 +147,21 @@ class DailyBoard extends Component
         $this->notice = 'OT approved '.$approved
             .($skipped > 0 ? '; skipped '.$skipped : '')
             .'.';
+    }
+
+    public function confirmCompleteDate(DailyAttendanceReportService $reports, OtApprovalService $overtime, LateApprovalService $lateApproval): void
+    {
+        $this->authorize('timecard.view');
+        $this->showIncompleteModal = false;
+        $this->incompleteConfirmed = true;
+        $this->completeDate($reports, $overtime, $lateApproval);
+        $this->incompleteEmployeeNos = [];
+    }
+
+    public function cancelCompleteDate(): void
+    {
+        $this->authorize('timecard.view');
+        $this->closeIncompleteModal();
     }
 
     public function export(): BinaryFileResponse
@@ -194,17 +230,10 @@ class DailyBoard extends Component
             : 0;
         $canSelect = $this->canApprove();
         $visibleKeys = array_map(fn (array $row): string => $this->rowKey($row), $built['rows']);
-        $selectedIncomplete = $this->selectedIncompleteCount($built['rows']);
-        $canComplete = $canSelect && $this->selected !== [] && $selectedIncomplete === 0;
+        $canComplete = $canSelect && $this->selected !== [];
         $completeHint = ! $canSelect
             ? 'OT approval permission required.'
-            : ($this->selected === []
-                ? ''
-                : ($selectedIncomplete > 0
-                    ? 'Fix '.$selectedIncomplete.' incomplete selected '
-                        .($selectedIncomplete === 1 ? 'row' : 'rows')
-                        .' first.'
-                    : ''));
+            : '';
 
         return view('attendance::livewire.daily-board', [
             'rows' => $built['rows'],
@@ -769,15 +798,26 @@ class DailyBoard extends Component
         }
 
         $incomplete = 0;
+        $ready = [];
         foreach ($chosen as $row) {
             if (! empty($row['is_incomplete'])) {
                 $incomplete++;
+
+                continue;
             }
+            $ready[] = $row;
         }
-        if ($incomplete > 0) {
+        if ($incomplete > 0 && ! $this->incompleteConfirmed) {
             $this->error = 'Fix '.$incomplete.' incomplete selected '
                 .($incomplete === 1 ? 'row' : 'rows')
                 .' before approval.';
+
+            return;
+        }
+        $chosen = $ready;
+        if ($chosen === []) {
+            $this->notice = 'Nothing to approve on the selected rows.';
+            $this->selected = [];
 
             return;
         }
@@ -862,18 +902,60 @@ class DailyBoard extends Component
         return array_map(fn (array $row): string => $this->rowKey($row), $this->build()['rows']);
     }
 
-    /** @param  list<array<string, mixed>>  $rows */
-    private function selectedIncompleteCount(array $rows): int
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<string>
+     */
+    private function incompleteEmployeeNos(array $rows, bool $selectedOnly): array
     {
         $selected = array_map('strval', $this->selected);
-        $count = 0;
+        $nos = [];
         foreach ($rows as $row) {
-            if (in_array($this->rowKey($row), $selected, true) && ! empty($row['is_incomplete'])) {
-                $count++;
+            if (empty($row['is_incomplete'])) {
+                continue;
+            }
+            if ($selectedOnly && ! in_array($this->rowKey($row), $selected, true)) {
+                continue;
+            }
+            $nos[] = (string) $row['employee_no'];
+        }
+
+        $nos = array_values(array_unique($nos));
+        sort($nos);
+
+        return $nos;
+    }
+
+    /** @return list<string> */
+    private function incompleteEmployeeNosFromReport(DailyAttendanceReportService $reports, string $from, string $to): array
+    {
+        $report = $this->incompleteReport($reports, $from, $to);
+        $nos = [];
+        foreach ($report['groups'] as $group) {
+            foreach ($group['employees'] as $employee) {
+                $nos[] = (string) $employee['employee_no'];
             }
         }
 
-        return $count;
+        $nos = array_values(array_unique($nos));
+        sort($nos);
+
+        return $nos;
+    }
+
+    /** @param  list<string>  $employeeNos */
+    private function openIncompleteModal(array $employeeNos): void
+    {
+        $this->incompleteEmployeeNos = $employeeNos;
+        $this->showIncompleteModal = true;
+        $this->incompleteConfirmed = false;
+    }
+
+    private function closeIncompleteModal(): void
+    {
+        $this->showIncompleteModal = false;
+        $this->incompleteEmployeeNos = [];
+        $this->incompleteConfirmed = false;
     }
 
     /** @param  array<string, mixed>  $row */

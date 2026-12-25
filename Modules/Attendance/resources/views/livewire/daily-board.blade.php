@@ -1,7 +1,7 @@
 <div class="relative w-full space-y-4 px-4 py-4">
     <div
         wire:loading.flex
-        wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate"
+        wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate,confirmCompleteDate"
         class="fixed inset-0 z-50 items-center justify-center bg-slate-900/40"
         role="status"
         aria-live="polite"
@@ -22,22 +22,22 @@
         <div class="flex flex-wrap items-center gap-2">
             <span
                 wire:loading.inline-flex
-                wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate"
+                wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate,confirmCompleteDate"
                 class="items-center gap-1.5 text-xs text-blue-700"
             >
                 <span class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" aria-hidden="true"></span>
                 Processing…
             </span>
-            <button type="button" wire:click="export" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate" title="Export" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
+            <button type="button" wire:click="export" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate,confirmCompleteDate" title="Export" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
             </button>
-            <button type="button" wire:click="downloadReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate" title="Absent report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
+            <button type="button" wire:click="downloadReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate,confirmCompleteDate" title="Absent report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-person-x" aria-hidden="true"></i>
             </button>
-            <button type="button" wire:click="downloadAttendanceReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate" title="Attendance report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
+            <button type="button" wire:click="downloadAttendanceReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate,confirmCompleteDate" title="Attendance report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-person-check" aria-hidden="true"></i>
             </button>
-            <button type="button" wire:click="downloadIncompleteReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate" title="Incomplete report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
+            <button type="button" wire:click="downloadIncompleteReport" wire:loading.attr="disabled" wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate,confirmCompleteDate" title="Incomplete report" class="inline-flex items-center gap-1.5 rounded border border-blue-600 px-3 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60">
                 <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
             </button>
             @if ($canSelect)
@@ -45,7 +45,7 @@
                     type="button"
                     wire:click="completeDate"
                     wire:loading.attr="disabled"
-                    wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate"
+                    wire:target="export,downloadReport,downloadAttendanceReport,downloadIncompleteReport,completeDate,confirmCompleteDate"
                     @disabled(! $canComplete)
                     title="{{ $completeHint !== '' ? $completeHint : 'Approve late and OT for selected rows' }}"
                     class="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
@@ -235,4 +235,40 @@
             </tbody>
         </table>
     </div>
+
+    @if ($showIncompleteModal)
+        <div
+            class="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="incomplete-approval-title"
+            wire:click.self="cancelCompleteDate"
+        >
+            <div class="popup w-full max-w-md bg-white p-4 shadow-xl">
+                <h2 id="incomplete-approval-title" class="text-base font-semibold text-gray-800">Incomplete attendance</h2>
+                <p class="mt-2 text-sm text-gray-700">This attendance is incomplete. First edit this attendance time.</p>
+                <p class="mt-3 text-xs font-semibold text-gray-600">Employee no.</p>
+                <ul class="mt-1 max-h-48 list-disc overflow-y-auto pl-5 text-sm text-gray-800">
+                    @foreach ($incompleteEmployeeNos as $employeeNo)
+                        <li wire:key="incomplete-emp-{{ $employeeNo }}">{{ $employeeNo }}</li>
+                    @endforeach
+                </ul>
+                <p class="mt-3 text-sm text-gray-700">If you do not edit it, approve the date?</p>
+                <div class="mt-4 flex justify-end gap-2">
+                    <button
+                        type="button"
+                        wire:click="cancelCompleteDate"
+                        class="rounded border border-slate-300 px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    >No</button>
+                    <button
+                        type="button"
+                        wire:click="confirmCompleteDate"
+                        wire:loading.attr="disabled"
+                        wire:target="confirmCompleteDate"
+                        class="rounded bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60"
+                    >Yes</button>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>

@@ -34,12 +34,39 @@ final class PayLineExplainer
         $expected = $this->days1((string) $employee->expected_days);
         $credited = $this->money((string) $employee->credited_days);
         $amount = $this->money((string) $line->amount);
+        $absent = $this->money((string) $employee->nopay_days);
 
-        if (bccomp((string) $employee->credited_days, (string) $employee->expected_days, 2) < 0) {
+        $absence = $this->absenceExplanation($rate, $absent, $amount);
+        if ($absence !== null) {
+            return $absence;
+        }
+
+        if (bccomp((string) $employee->credited_days, (string) $employee->expected_days, 2) < 0
+            && bccomp($amount, $rate, 2) < 0) {
             return $rate.' × '.$qty.' ÷ '.$expected.' = '.$amount;
         }
 
         return 'Full basic '.$rate.' (credited days '.$credited.' at or above expected '.$expected.')';
+    }
+
+    private function absenceExplanation(string $basic, string $absent, string $amount): ?string
+    {
+        if (bccomp($absent, '0.00', 2) <= 0 || bccomp($amount, $basic, 2) >= 0) {
+            return null;
+        }
+
+        $basicCents = Money::toCents($basic);
+        $absentHundredths = Money::toHundredths($absent);
+        $amountCents = Money::toCents($amount);
+
+        foreach ([26, 30] as $divisor) {
+            $deduction = min($basicCents, Money::ratio($basicCents, $absentHundredths, $divisor * 100));
+            if (max(0, $basicCents - $deduction) === $amountCents) {
+                return $basic.' - ('.$basic.' ÷ '.$divisor.' × '.$absent.') = '.$amount;
+            }
+        }
+
+        return null;
     }
 
     private function ot(PayRunLine $line): ?string

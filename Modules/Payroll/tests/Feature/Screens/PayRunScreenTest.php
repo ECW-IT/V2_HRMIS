@@ -15,6 +15,7 @@ use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Models\Company;
 use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Enums\ExtraDayMethod;
+use Modules\Payroll\Enums\OverrideStatus;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Livewire\CategoryPayRulesIndex;
 use Modules\Payroll\Livewire\PayRunShow;
@@ -390,7 +391,7 @@ class PayRunScreenTest extends TestCase
             ->assertDontSeeHtml('>How calculated</th>');
     }
 
-    public function test_salary_modal_does_not_show_override_controls(): void
+    public function test_salary_modal_shows_edit_and_add_override_for_payroll_officer(): void
     {
         $company = $this->company();
         $this->loginAs('payroll-officer', $company);
@@ -401,9 +402,52 @@ class PayRunScreenTest extends TestCase
         Livewire::test(PayRunShow::class, ['run' => $run])
             ->call('selectEmployee', $employee->id)
             ->assertSee('Salary details')
-            ->assertDontSee('Override')
-            ->assertDontSee('Add or edit override')
-            ->assertDontSeeHtml('>Edit</button>');
+            ->assertSee('Add or edit override')
+            ->assertSee('Submit for approval')
+            ->assertSeeHtml('>Edit</button>');
+    }
+
+    public function test_salary_modal_override_submit_creates_a_pending_override(): void
+    {
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $this->travelTo('2026-12-15');
+
+        $company = $this->company();
+        $officer = $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $employment = $this->paid('2026-01-01', $company);
+        app(PayRuleService::class)->setExtraDayMethod(
+            $this->categoryFor($employment),
+            ExtraDayMethod::HOURLY,
+            '2026-01-01',
+        );
+
+        $period = $this->closedPeriod($company);
+        $this->summary($employment, $period);
+        $run = app(PayRunService::class)->calculate(
+            app(PayRunService::class)->open($period, $officer),
+            $officer,
+        );
+        $employee = PayRunEmployee::query()
+            ->where('pay_run_id', $run->id)
+            ->where('employment_id', $employment->id)
+            ->firstOrFail();
+        $basicAmount = (string) $employee->lines()->where('code', 'BASIC')->value('amount');
+
+        Livewire::test(PayRunShow::class, ['run' => $run->fresh()])
+            ->call('selectEmployee', $employee->id)
+            ->call('fillOverrideFromLine', 'BASIC', $basicAmount)
+            ->set('overrideAmount', '40000.00')
+            ->set('overrideReason', 'Corrected basic after review')
+            ->call('setOverride')
+            ->assertSee('Override submitted for approval.');
+
+        $override = PayRunOverride::query()->first();
+        $this->assertNotNull($override);
+        $this->assertSame(OverrideStatus::PENDING, $override->status);
+        $this->assertSame('40000.00', (string) $override->amount);
+        $this->assertSame($basicAmount, (string) $employee->fresh()->lines()->where('code', 'BASIC')->value('amount'));
     }
 
     public function test_user_without_override_permission_does_not_see_modal_override_form(): void
