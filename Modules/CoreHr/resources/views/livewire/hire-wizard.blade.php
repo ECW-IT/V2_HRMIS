@@ -307,7 +307,7 @@
                     @error('type')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Join date <span class="text-red-500">*</span></label>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Date of Join<span class="text-red-500">*</span></label>
                     <input wire:model.live="hireDate" type="date" class="{{ $input }} @error('hireDate') border-red-400 @enderror" />
                     @error('hireDate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>

@@ -79,7 +79,7 @@
         'NIC' => $person->nic_as_entered ?: $person->nic ?: '—',
         'Passport number' => $dash($person->passport_no),
         'Date of birth' => $person->date_of_birth?->format('Y-m-d') ?? '—',
-        'Hire date / join date' => $employment->hire_date->format('Y-m-d'),
+        'Date of Join' => $employment->hire_date->format('Y-m-d'),
         'Date of appointment' => ($employment->appointment_date ?? $employment->hire_date)->format('Y-m-d'),
         'Marital status' => $person->marital_status ? ucfirst(strtolower($person->marital_status->value)) : '—',
         'Region' => $dash($person->region),
