@@ -8,7 +8,6 @@
         <div>
             <a href="{{ route('payroll.pay-runs.show', $run) }}" class="text-sm text-[var(--color-erp-accent)] underline">Back to pay run</a>
             <h1 class="text-lg font-semibold text-slate-800">{{ $report['title'] }}</h1>
-            <p class="text-sm text-slate-600">Status {{ $run->status->value }}</p>
         </div>
         @if ($canExport && $error === null)
             <x-action-icon-button variant="excel" wire:click="downloadExcel" />

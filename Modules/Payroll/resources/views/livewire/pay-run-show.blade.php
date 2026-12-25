@@ -81,9 +81,6 @@
                     Pay run
                 @endif
             </h1>
-            @if ($run)
-                <p class="text-sm text-slate-600">Status {{ $run->status->value }} · {{ $run->employee_count }} employees · {{ $run->error_count }} errors</p>
-            @endif
         </div>
         <div class="flex flex-wrap gap-2">
             @if ($run)
