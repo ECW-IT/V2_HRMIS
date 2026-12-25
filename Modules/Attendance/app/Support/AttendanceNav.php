@@ -37,27 +37,27 @@ final class AttendanceNav
             }
         }
 
-        $devices = array_values(array_filter([
-            NavPermissionCatalog::allows('nav.attendance.device-groups')
-                ? self::child('Device groups', 'attendance.device-groups.index', 'device-groups', $active) : null,
-            NavPermissionCatalog::allows('nav.attendance.devices')
-                ? self::child('Devices', 'attendance.devices.index', 'devices', $active) : null,
-            // NavPermissionCatalog::allows('nav.attendance.punches')
-            //     ? self::child('Punches', 'attendance.punches.index', 'punches', $active) : null,
-            // NavPermissionCatalog::allows('nav.attendance.unresolved')
-            //     ? self::child('Unresolved punches', 'attendance.unresolved.index', 'unresolved', $active) : null,
-        ]));
-        if ($devices !== []) {
-            $items[] = self::group('🖥️', 'Devices', $devices);
-        }
+        // $devices = array_values(array_filter([
+        //     NavPermissionCatalog::allows('nav.attendance.device-groups')
+        //         ? self::child('Device groups', 'attendance.device-groups.index', 'device-groups', $active) : null,
+        //     NavPermissionCatalog::allows('nav.attendance.devices')
+        //         ? self::child('Devices', 'attendance.devices.index', 'devices', $active) : null,
+        //     // NavPermissionCatalog::allows('nav.attendance.punches')
+        //     //     ? self::child('Punches', 'attendance.punches.index', 'punches', $active) : null,
+        //     // NavPermissionCatalog::allows('nav.attendance.unresolved')
+        //     //     ? self::child('Unresolved punches', 'attendance.unresolved.index', 'unresolved', $active) : null,
+        // ]));
+        // if ($devices !== []) {
+        //     $items[] = self::group('🖥️', 'Devices', $devices);
+        // }
 
         $shifts = array_values(array_filter([
             NavPermissionCatalog::allows('nav.attendance.shifts')
                 ? self::child('Shifts', 'attendance.shifts.index', 'shifts', $active) : null,
-            NavPermissionCatalog::allows('nav.attendance.time-profiles')
-                ? self::child('Bulk time profiles', 'attendance.time-profiles.bulk', 'time-profiles', $active) : null,
-            NavPermissionCatalog::allows('nav.attendance.period-shifts')
-                ? self::child('Pay month shifts', 'attendance.period-shifts.index', 'period-shifts', $active) : null,
+            // NavPermissionCatalog::allows('nav.attendance.time-profiles')
+            //     ? self::child('Bulk time profiles', 'attendance.time-profiles.bulk', 'time-profiles', $active) : null,
+            // NavPermissionCatalog::allows('nav.attendance.period-shifts')
+            //     ? self::child('Pay month shifts', 'attendance.period-shifts.index', 'period-shifts', $active) : null,
         ]));
         if ($shifts !== []) {
             $items[] = self::group('🕐', 'Shifts', $shifts);

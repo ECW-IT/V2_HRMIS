@@ -251,6 +251,28 @@ class EditEmploymentStepTest extends TestCase
             ->assertSee('Sent for approval');
     }
 
+    public function test_existing_fingerprint_is_loaded_in_the_edit_form(): void
+    {
+        $company = $this->company();
+        $employment = $this->hired('2026-01-01', $company);
+        DeviceGroup::factory()->create(['code' => 'NIT', 'name' => 'Nittambuwa', 'is_active' => true]);
+        BiometricEnrolment::factory()->create([
+            'employment_id' => $employment->id,
+            'device_group' => 'NIT',
+            'device_user_id' => 55,
+            'valid_from' => '2026-01-01',
+            'valid_to' => null,
+        ]);
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment])
+            ->assertSet('deviceGroup', 'NIT')
+            ->assertSet('deviceUserId', 55)
+            ->assertSet('enrolFrom', '2026-01-01')
+            ->assertSee('Fingerprint');
+    }
+
     public function test_fingerprint_enrolment_sends_for_approval(): void
     {
         $company = $this->company();

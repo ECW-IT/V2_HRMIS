@@ -218,6 +218,18 @@ class EditEmploymentStep extends Component
         $this->enrolFrom = $this->effectiveFrom;
         $this->deviceGroup = HireWizard::DEFAULT_DEVICE_GROUP;
 
+        $enrolment = BiometricEnrolment::query()
+            ->where('employment_id', $employment->id)
+            ->whereNull('valid_to')
+            ->orderByDesc('valid_from')
+            ->orderByDesc('id')
+            ->first();
+        if ($enrolment !== null) {
+            $this->deviceGroup = $enrolment->device_group;
+            $this->deviceUserId = $enrolment->device_user_id;
+            $this->enrolFrom = $enrolment->valid_from->toDateString();
+        }
+
         $profile = $profiles->on($employment, $today);
         $this->shiftId = $profile?->shift_id;
         $this->otMode = $profile?->ot_mode instanceof OtMode ? $profile->ot_mode->value : 'DEFAULT';
