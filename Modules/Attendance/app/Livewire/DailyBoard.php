@@ -199,7 +199,7 @@ class DailyBoard extends Component
         $completeHint = ! $canSelect
             ? 'OT approval permission required.'
             : ($this->selected === []
-                ? 'Select one or more rows.'
+                ? ''
                 : ($selectedIncomplete > 0
                     ? 'Fix '.$selectedIncomplete.' incomplete selected '
                         .($selectedIncomplete === 1 ? 'row' : 'rows')
