@@ -11,7 +11,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
-<body class="h-full bg-slate-50 font-sans antialiased">
+<body class="h-full bg-white font-sans antialiased">
 @php
     $withSidebar = $showSidebar && auth()->check();
 @endphp
@@ -54,6 +54,12 @@
                         </div>
                     </div>
                 </div>
+
+                @isset($title)
+                    @unless (isset($moduleMenu))
+                        <span class="truncate text-sm font-semibold text-white">{{ $title }}</span>
+                    @endunless
+                @endisset
 
                 @isset($moduleMenu)
                     <div class="mx-1 h-4 w-px bg-white/25"></div>
@@ -122,10 +128,7 @@
         @endif
 
         <div class="{{ $withSidebar ? 'dash-main-scroll' : 'min-h-0 flex-1 relative' }}">
-            <div class="page-watermark" aria-hidden="true">
-                <img src="{{ asset('images/edirisingha-logo.png') }}" alt="" draggable="false">
-            </div>
-            <div class="relative z-[1] min-h-full bg-transparent">
+            <div class="relative z-[1] min-h-full bg-white">
                 {{ $slot }}
             </div>
         </div>

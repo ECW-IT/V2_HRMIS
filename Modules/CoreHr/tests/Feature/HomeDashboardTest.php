@@ -175,9 +175,13 @@ class HomeDashboardTest extends TestCase
 
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('Total employees')
-            ->assertSee('Today birthdays')
-            ->assertSee('3 months completed');
+            ->assertSee('Total Employee')
+            ->assertSee('Today Birthday')
+            ->assertSee('3 Months Completed (This Month)')
+            ->assertSee('Total Employees — Department Wise')
+            ->assertSee('Good morning')
+            ->assertSee($user->name)
+            ->assertDontSee('Attendance Bar Chart');
     }
 
     public function test_attendance_kpis_are_blank_without_timecard_view(): void
@@ -195,7 +199,7 @@ class HomeDashboardTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(HomeDashboard::class)
-            ->assertSee('Total employees')
+            ->assertSee('Total Employee')
             ->assertSee('—');
     }
 
@@ -244,6 +248,7 @@ class HomeDashboardTest extends TestCase
         Livewire::actingAs($user)
             ->test(HomeDashboard::class)
             ->assertSee('Total Employees — Department Wise')
+            ->assertDontSee('Attendance Bar Chart')
             ->call('openDetails', 'total_employees')
             ->assertSet('showDetails', false)
             ->assertSet('detailKey', 'total_employees')

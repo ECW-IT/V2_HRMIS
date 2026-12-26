@@ -439,11 +439,16 @@ class HomeDashboard extends Component
         $includeAttendance = auth()->user()?->can('timecard.view') ?? false;
 
         $metrics = $dashboard->summary($includeAttendance);
+        $hour = (int) now(config('app.timezone'))->format('G');
+        $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening');
 
         return view('corehr::livewire.home-dashboard', [
             'metrics' => $metrics,
             'overviewDepts' => $this->departmentCounts($metrics['total_employees']['people'] ?? []),
             'birthdayTemplates' => $wishes->templates(),
+            'greeting' => $greeting,
+            'userName' => (string) (auth()->user()?->name ?? ''),
+            'canOpenEmployees' => auth()->user()?->can('employee.view') ?? false,
         ]);
     }
 }

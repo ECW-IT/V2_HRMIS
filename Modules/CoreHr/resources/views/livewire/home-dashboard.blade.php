@@ -1,13 +1,13 @@
 ﻿@php
     $allCards = [
-        ['key' => 'total_employees', 'label' => 'Total Employees', 'tone' => 'blue', 'icon' => 'bi-people-fill'],
-        ['key' => 'today_present', 'label' => 'Today Present', 'tone' => 'green', 'icon' => 'bi-check-circle-fill'],
-        ['key' => 'today_absent', 'label' => 'Today Absent', 'tone' => 'red', 'icon' => 'bi-x-circle-fill'],
-        ['key' => 'today_late', 'label' => 'Today Late', 'tone' => 'amber', 'icon' => 'bi-clock-fill'],
-        ['key' => 'today_birthdays', 'label' => 'Today Birthdays', 'tone' => 'teal', 'icon' => 'bi-cake2-fill'],
-        ['key' => 'tomorrow_birthdays', 'label' => 'Tomorrow Birthdays', 'tone' => 'violet', 'icon' => 'bi-gift-fill'],
-        ['key' => 'three_month', 'label' => '3 Months Completed', 'tone' => 'sky', 'icon' => 'bi-flag-fill'],
-        ['key' => 'six_month', 'label' => '6 Months Confirmation Due', 'tone' => 'indigo', 'icon' => 'bi-award-fill'],
+        ['key' => 'total_employees', 'label' => 'Total Employee', 'tone' => 'blue', 'icon' => 'bi-people-fill'],
+        ['key' => 'today_present', 'label' => 'Today Attendance', 'tone' => 'green', 'icon' => 'bi-person-check-fill'],
+        ['key' => 'today_late', 'label' => 'Today Late Attendance', 'tone' => 'orange', 'icon' => 'bi-clock-fill'],
+        ['key' => 'today_absent', 'label' => 'Today Absent', 'tone' => 'red', 'icon' => 'bi-person-x-fill'],
+        ['key' => 'today_birthdays', 'label' => 'Today Birthday', 'tone' => 'pink', 'icon' => 'bi-cake2-fill'],
+        ['key' => 'tomorrow_birthdays', 'label' => 'Tomorrow Birthday', 'tone' => 'violet', 'icon' => 'bi-gift-fill'],
+        ['key' => 'three_month', 'label' => '3 Months Completed (This Month)', 'tone' => 'sky', 'icon' => 'bi-flag-fill'],
+        ['key' => 'six_month', 'label' => '6 Months Completed (This Month)', 'tone' => 'indigo', 'icon' => 'bi-award-fill'],
     ];
     $total = (int) ($metrics['total_employees']['count'] ?? 0);
     $deptMax = max(1, ...(array_column($overviewDepts, 'count') ?: [1]));
@@ -16,58 +16,74 @@
     $presentTotal = (int) ($metrics['today_present']['count'] ?? 0);
 @endphp
 
-<div>
+<div class="home-dash">
+    <section class="home-hello" style="--shell-bg-image: url('{{ asset('images/shell2.jpg') }}')">
+        <div class="home-hello-copy">
+            <h1>{{ $greeting }} {{ $userName }}</h1>
+            {{-- <p>
+                @if ($metrics['today_present'] !== null)
+                    Today {{ $presentTotal }} present, {{ $absentTotal }} absent.
+                @endif
+                {{ $total }} employees on the roster. Have a good day at work.
+            </p>
+            @if ($canOpenEmployees)
+                <a href="{{ route('employees.index') }}" class="home-hello-btn" wire:navigate>View employees</a>
+            @endif --}}
+            <p> Welcome to the dashboard. Have a good day at work. </p>
+        </div>
+        <div class="home-hello-art" aria-hidden="true">
+            <img src="{{ asset('images/dashboard-hello.png') }}" alt="">
+        </div>
+    </section>
+
     <div class="dash-kpis">
         @foreach ($allCards as $card)
             @php $block = $metrics[$card['key']] ?? null; @endphp
             <button
                 type="button"
-                class="dash-kpi dash-kpi--{{ $card['tone'] }} {{ ($detailKey === $card['key'] || ($card['key'] === 'total_employees' && $detailKey === '')) ? 'is-on' : '' }}"
+                class="dash-kpi dash-kpi--{{ $card['tone'] }} {{ $detailKey === $card['key'] ? 'is-on' : '' }}"
                 @if ($block !== null) wire:click="openDetails('{{ $card['key'] }}')" @endif
                 @disabled($block === null)
             >
-                <p class="dash-kpi-label">{{ $card['label'] }}</p>
-                <p class="dash-kpi-value">{{ $block === null ? '—' : $block['count'] }}</p>
-                <span class="dash-kpi-more">View More <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></span>
-                <span class="dash-kpi-ico dash-kpi-ico--{{ $card['tone'] }}">
-                    <i class="bi {{ $card['icon'] }}" aria-hidden="true"></i>
+                <span class="dash-kpi-top">
+                    <span class="dash-kpi-ico" aria-hidden="true">
+                        <i class="bi {{ $card['icon'] }}"></i>
+                    </span>
+                    <span class="dash-kpi-more">View More <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+                </span>
+                <span class="dash-kpi-copy">
+                    <p class="dash-kpi-label">{{ $card['label'] }}</p>
+                    <p class="dash-kpi-value">{{ $block === null ? '—' : $block['count'] }}</p>
                 </span>
             </button>
         @endforeach
     </div>
 
     @if ($detailKey === '' || $detailKey === 'total_employees')
-        <div class="att-trend" style="margin-top:0.55rem;">
-            <div class="att-trend-head">
-                <div style="display:flex;align-items:center;gap:0.5rem;">
-                    <span style="display:inline-flex;height:1.6rem;width:1.6rem;align-items:center;justify-content:center;border-radius:0.4rem;background:rgb(255 255 255 / 0.12);font-size:0.75rem;">👥</span>
-                    <h2>Total Employees — Department Wise</h2>
-                </div>
-                <span class="att-trend-badge">{{ $total }} total</span>
-            </div>
-            <div class="att-trend-body att-trend-body--dept">
-                @if (count($overviewDepts) === 0)
-                    <p class="sub">No department data.</p>
-                @else
-                    <div class="dash-dept-chart">
-                        @foreach ($overviewDepts as $row)
-                            @php $pct = max(4, round(($row['count'] / $deptMax) * 100)); @endphp
-                            <div class="dash-dept-col">
-                                <div class="dash-dept-n">{{ $row['count'] }}</div>
-                                <div class="dash-dept-plot">
-                                    <span class="dash-dept-bar" style="height: {{ $pct }}%;" title="{{ $row['label'] }}: {{ $row['count'] }}"></span>
-                                </div>
-                                <div class="dash-dept-m" title="{{ $row['label'] }}">{{ $row['label'] }}</div>
+        <div class="home-chart-card">
+            <h2>Total Employees — Department Wise</h2>
+            @if (count($overviewDepts) === 0)
+                <p class="sub">No department data.</p>
+            @else
+                <div class="dash-dept-chart">
+                    @foreach ($overviewDepts as $row)
+                        @php $pct = max(4, round(($row['count'] / $deptMax) * 100)); @endphp
+                        <div class="dash-dept-col">
+                            <div class="dash-dept-n">{{ $row['count'] }}</div>
+                            <div class="dash-dept-plot">
+                                <span class="dash-dept-bar" style="height: {{ $pct }}%;" title="{{ $row['label'] }}: {{ $row['count'] }}"></span>
                             </div>
-                        @endforeach
-                    </div>
-                @endif
-            </div>
+                            <div class="dash-dept-m" title="{{ $row['label'] }}">{{ $row['label'] }}</div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+            <p class="home-chart-total">{{ $total }} total</p>
         </div>
     @endif
 
     @if ($detailKey === 'today_absent' && $showDetails)
-        <div class="att-trend" style="margin-top:0.55rem;">
+        <div class="att-trend" style="margin-top:0.85rem;">
             <div class="att-trend-head" style="background:linear-gradient(90deg,#dc2626,#f97316);">
                 <div style="display:flex;align-items:center;gap:0.5rem;">
                     <span style="display:inline-flex;height:1.6rem;width:1.6rem;align-items:center;justify-content:center;border-radius:0.4rem;background:rgb(255 255 255 / 0.12);font-size:0.75rem;">🚫</span>
@@ -178,7 +194,7 @@
     @endif
 
     @if ($showDetails && $detailKey !== 'total_employees' && $detailKey !== 'today_absent')
-        <div class="dash-card" style="margin-top:0.55rem;">
+        <div class="dash-card" style="margin-top:0.85rem;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem;">
                 <h2>{{ $detailTitle }}</h2>
                 <div style="display:flex;gap:0.35rem;align-items:center;">
