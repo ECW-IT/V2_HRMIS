@@ -153,8 +153,7 @@
             </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">OT mode <span class="text-red-500">*</span></label>
-                <select wire:model="otMode" class="{{ $input }} @error('otMode') border-red-400 @enderror">
-                    <option value="DEFAULT">Default</option>
+                <select wire:model.live="otMode" class="{{ $input }} {{ $otModeClass }} @error('otMode') border-red-400 @enderror">
                     @foreach ($otModes as $mode)
                         <option value="{{ $mode->value }}">{{ $mode->value }}</option>
                     @endforeach
@@ -163,8 +162,7 @@
             </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Late <span class="text-red-500">*</span></label>
-                <select wire:model="lateDeduction" class="{{ $input }} @error('lateDeduction') border-red-400 @enderror">
-                    <option value="DEFAULT">Default</option>
+                <select wire:model.live="lateDeduction" class="{{ $input }} {{ $lateDeductionClass }} @error('lateDeduction') border-red-400 @enderror">
                     <option value="YES">Yes</option>
                     <option value="NO">No</option>
                 </select>
@@ -172,8 +170,7 @@
             </div>
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Early <span class="text-red-500">*</span></label>
-                <select wire:model="eveningLate" class="{{ $input }} @error('eveningLate') border-red-400 @enderror">
-                    <option value="DEFAULT">Default</option>
+                <select wire:model.live="eveningLate" class="{{ $input }} {{ $eveningLateClass }} @error('eveningLate') border-red-400 @enderror">
                     <option value="YES">Yes</option>
                     <option value="NO">No</option>
                 </select>

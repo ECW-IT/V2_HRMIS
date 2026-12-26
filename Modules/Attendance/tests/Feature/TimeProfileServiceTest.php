@@ -109,6 +109,21 @@ class TimeProfileServiceTest extends TestCase
         $this->assertTrue($resolved['evening_late']);
     }
 
+    public function test_first_profile_assigns_category_evening_late_when_omitted(): void
+    {
+        $category = EmployeeCategory::factory()->create(['evening_late' => false]);
+        $employment = $this->hired('2026-01-01');
+        $employment->update(['employee_category_id' => $category->id]);
+
+        $profile = $this->svc->set($employment, [
+            'effective_from' => '2026-01-01',
+            'shift_id' => $this->shift()->id,
+        ]);
+
+        $this->assertFalse($profile->evening_late);
+        $this->assertFalse($this->svc->resolve($employment->fresh(), $profile)['evening_late']);
+    }
+
     public function test_profile_before_hire_date_is_refused(): void
     {
         $this->expectException(InvalidTimeProfile::class);

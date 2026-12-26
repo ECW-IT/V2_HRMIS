@@ -139,6 +139,9 @@
 
     <section class="profile-section">
         <h3 class="profile-section-title">General details</h3>
+        @if ($categoryTimeStatus !== '')
+            <p class="px-3 pt-3 text-xs text-slate-600">{{ $categoryTimeStatus }}</p>
+        @endif
         <div class="profile-grid">
             <x-profile-field label="Shift" :required="true">
                 <select wire:model.live="shiftId" class="{{ $ctrl }} @error('shiftId') border-red-400 @enderror">
@@ -150,24 +153,21 @@
                 @error('shiftId')<p class="mt-0.5 text-xs text-red-500">{{ $message }}</p>@enderror
             </x-profile-field>
             <x-profile-field label="OT mode" :required="true">
-                <select wire:model.live="otMode" class="{{ $ctrl }}">
-                    <option value="DEFAULT">Default</option>
+                <select wire:model.live="otMode" class="{{ $ctrl }} {{ $otModeClass }}">
                     @foreach ($otModes as $mode)
                         <option value="{{ $mode->value }}">{{ $mode->value }}</option>
                     @endforeach
                 </select>
             </x-profile-field>
             <x-profile-field label="Late" :required="true">
-                <select wire:model.live="lateDeduction" class="{{ $ctrl }}">
-                    <option value="DEFAULT">Default</option>
+                <select wire:model.live="lateDeduction" class="{{ $ctrl }} {{ $lateDeductionClass }}">
                     <option value="YES">Yes</option>
                     <option value="NO">No</option>
                 </select>
             </x-profile-field>
 
             <x-profile-field label="Early" :required="true">
-                <select wire:model.live="eveningLate" class="{{ $ctrl }}">
-                    <option value="DEFAULT">Default</option>
+                <select wire:model.live="eveningLate" class="{{ $ctrl }} {{ $eveningLateClass }}">
                     <option value="YES">Yes</option>
                     <option value="NO">No</option>
                 </select>

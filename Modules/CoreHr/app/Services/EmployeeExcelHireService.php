@@ -548,12 +548,15 @@ final class EmployeeExcelHireService
                 $this->compensation->addComponent($employment, strtoupper($deductionType), str_replace(',', '', $deductionAmount), $hireDate);
             }
 
+            $category = $categoryId !== null ? EmployeeCategory::query()->find($categoryId) : null;
+
             $this->timeProfiles->set($employment, [
                 'effective_from' => $hireDate,
                 'shift_id' => $shift->id,
                 'attendance_mode' => AttendanceMode::PUNCH->value,
                 'ot_mode' => $otMode,
                 'late_deduction' => $lateDeduction,
+                'evening_late' => $category?->evening_late ?? true,
             ]);
 
             if ($canEnrol) {

@@ -19,6 +19,7 @@ use Modules\CoreHr\Livewire\EmployeesIndex;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Models\Region;
 use Modules\Organisation\Models\Designation;
+use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Models\Location;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Payroll\Enums\CalcMethod;
@@ -461,6 +462,56 @@ class EmployeeExcelHireTest extends TestCase
         $this->assertNotNull($second);
         $this->assertSame('NONE', $first->timeProfiles()->latest('id')->first()?->ot_mode?->value);
         $this->assertSame('EVENING', $second->timeProfiles()->latest('id')->first()?->ot_mode?->value);
+    }
+
+    public function test_upload_assigns_category_early_when_the_sheet_has_no_early_column(): void
+    {
+        $a = $this->company();
+        $this->loginAs('hr-officer', $a);
+        CompanyContext::set($a->id);
+
+        $category = EmployeeCategory::factory()->create([
+            'name' => 'Early Staff',
+            'evening_late' => false,
+        ]);
+        $org = OrgUnit::factory()->create(['company_id' => $a->id, 'name' => 'Early Shop', 'is_active' => true]);
+        $designation = Designation::factory()->create(['name' => 'Early Worker', 'is_active' => true]);
+        $location = Location::factory()->create(['name' => 'Early Site', 'is_active' => true]);
+        $shift = $this->shift(['name' => 'Early Day', 'code' => 'EARLYDAY']);
+
+        $upload = $this->makeHireUpload([$this->baseHireRow([
+            'passport_no' => 'PP-EARLY-001',
+            'first_name' => 'Early',
+            'last_name' => 'Worker',
+            'name_with_initials' => 'E. Worker',
+            'calling_name' => 'Early',
+            'date_of_birth' => '1992-04-04',
+            'mobile' => '0773000001',
+            'address_line_1' => '4 Road',
+            'city' => 'Colombo',
+            'hire_date' => '2026-09-01',
+            'org_unit' => $org->name,
+            'designation' => $designation->name,
+            'location' => $location->name,
+            'shift' => $shift->name,
+            'employee_category' => $category->name,
+            'basic_salary' => '32000.00',
+            'emergency_contact_name' => 'Contact',
+            'emergency_contact_relationship' => 'Friend',
+            'emergency_contact_phone' => '0773000002',
+        ])]);
+
+        Livewire::test(EmployeesIndex::class)
+            ->call('openHireUpload')
+            ->set('hireExcelFile', $upload)
+            ->call('uploadHires')
+            ->assertHasNoErrors()
+            ->assertSet('hireImportErrors', [])
+            ->assertSee('Success: 1');
+
+        $employment = Employment::query()->whereHas('person', fn ($q) => $q->where('passport_no', 'PP-EARLY-001'))->first();
+        $this->assertNotNull($employment);
+        $this->assertSame(false, $employment->timeProfiles()->latest('id')->first()?->evening_late);
     }
 
     public function test_upload_resolves_shift_time_range_and_blank_grade(): void

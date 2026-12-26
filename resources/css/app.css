@@ -843,6 +843,15 @@
     .profile-field-control {
         min-width: 0;
     }
+    select.time-field-category {
+        background-color: #e6f5fc !important;
+        border-color: #7eb8d8 !important;
+    }
+    select.time-field-individual {
+        background-color: #fcf5dd !important;
+        border-color: #fcdf88 !important;
+        color: #856404;
+    }
     .profile-section table thead th {
         background: #2A527A !important;
         color: #fff !important;

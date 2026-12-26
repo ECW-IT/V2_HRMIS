@@ -75,6 +75,36 @@ class HrReportsScreenTest extends TestCase
             ->assertSet('reportType', 'active');
     }
 
+    public function test_active_report_column_picker_includes_requested_employee_columns(): void
+    {
+        $c = $this->company();
+        $this->loginAs('hr-manager', $c);
+        CompanyContext::set($c->id);
+
+        $html = Livewire::test(HrReportsIndex::class)
+            ->set('reportType', 'active')
+            ->html();
+
+        foreach ([
+            'Date of join',
+            'Date of appointment',
+            'Driving licence no.',
+            'Email',
+            'Distance (km)',
+            'Department',
+            'Section',
+            'Subsection',
+            'Fingerprint ID',
+            'Employment Regulations',
+            'Shift',
+            'OT mode',
+            'Late',
+            'Early',
+        ] as $label) {
+            $this->assertStringContainsString($label, $html);
+        }
+    }
+
     public function test_active_list_excludes_inactive_employees(): void
     {
         $c = $this->company();

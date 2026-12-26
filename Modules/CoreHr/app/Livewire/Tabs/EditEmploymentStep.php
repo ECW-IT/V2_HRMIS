@@ -9,6 +9,7 @@ use Livewire\Component;
 use Modules\Attendance\Enums\OtMode;
 use Modules\Attendance\Models\BiometricEnrolment;
 use Modules\Attendance\Models\DeviceGroup;
+use Modules\Attendance\Models\EmploymentTimeProfile;
 use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Services\TimeProfileService;
 use Modules\CoreHr\Enums\EmploymentStatus;
@@ -232,9 +233,9 @@ class EditEmploymentStep extends Component
 
         $profile = $profiles->on($employment, $today);
         $this->shiftId = $profile?->shift_id;
-        $this->otMode = $profile?->ot_mode instanceof OtMode ? $profile->ot_mode->value : 'DEFAULT';
-        $this->lateDeduction = $this->yesNo($profile?->late_deduction);
-        $this->eveningLate = $this->yesNo($profile?->evening_late);
+        $this->otMode = $this->displayedOt($profile);
+        $this->lateDeduction = $this->displayedLate($profile);
+        $this->eveningLate = $this->displayedEarly($profile);
         $this->breakAvailable = $this->yesNo($profile?->break_available);
 
         $this->loadAssignmentFields();
@@ -882,7 +883,7 @@ class EditEmploymentStep extends Component
             return;
         }
 
-        $currentMode = $current->ot_mode instanceof OtMode ? $current->ot_mode->value : 'DEFAULT';
+        $currentMode = $this->displayedOt($current);
 
         if ($currentMode === $this->otMode) {
             $this->otModeError = 'Nothing was changed.';
@@ -930,8 +931,8 @@ class EditEmploymentStep extends Component
             return;
         }
 
-        $morningChanged = $this->yesNo($current->late_deduction) !== $this->lateDeduction;
-        $eveningChanged = $this->yesNo($current->evening_late) !== $this->eveningLate;
+        $morningChanged = $this->displayedLate($current) !== $this->lateDeduction;
+        $eveningChanged = $this->displayedEarly($current) !== $this->eveningLate;
 
         if (! $morningChanged && ! $eveningChanged) {
             $this->lateDeductionError = 'Nothing was changed.';
@@ -1094,11 +1095,11 @@ class EditEmploymentStep extends Component
         ]);
 
         $current = $profiles->on($this->employment, $this->shiftEffectiveFrom);
-        $currentOt = $current?->ot_mode instanceof OtMode ? $current->ot_mode->value : 'DEFAULT';
+        $currentOt = $this->displayedOt($current);
         $shiftChanged = $current === null || (int) $current->shift_id !== (int) $this->shiftId;
         $otChanged = $current !== null && $this->otMode !== $currentOt;
-        $lateChanged = $current !== null && $this->lateDeduction !== $this->yesNo($current->late_deduction);
-        $eveningChanged = $current !== null && $this->eveningLate !== $this->yesNo($current->evening_late);
+        $lateChanged = $current !== null && $this->lateDeduction !== $this->displayedLate($current);
+        $eveningChanged = $current !== null && $this->eveningLate !== $this->displayedEarly($current);
         $breakChanged = $current !== null && $this->breakAvailable !== $this->yesNo($current->break_available);
 
         if (! $shiftChanged && ! $otChanged && ! $lateChanged && ! $eveningChanged && ! $breakChanged) {
@@ -1355,17 +1356,17 @@ class EditEmploymentStep extends Component
         );
         $compare(
             'ot_mode',
-            EditChangePreview::choiceLabel($profile?->ot_mode instanceof OtMode ? $profile->ot_mode->value : 'DEFAULT'),
-            EditChangePreview::choiceLabel($this->otMode !== '' ? $this->otMode : 'DEFAULT'),
+            EditChangePreview::choiceLabel($this->displayedOt($profile)),
+            EditChangePreview::choiceLabel($this->otMode !== '' ? $this->otMode : $this->categoryOtValue()),
         );
         $compare(
             'late_deduction',
-            EditChangePreview::choiceLabel($this->yesNo($profile?->late_deduction)),
+            EditChangePreview::choiceLabel($this->displayedLate($profile)),
             EditChangePreview::choiceLabel($this->lateDeduction),
         );
         $compare(
             'evening_late',
-            EditChangePreview::choiceLabel($this->yesNo($profile?->evening_late)),
+            EditChangePreview::choiceLabel($this->displayedEarly($profile)),
             EditChangePreview::choiceLabel($this->eveningLate),
         );
 
@@ -1509,12 +1510,12 @@ class EditEmploymentStep extends Component
             $timeProfile = $this->shiftEffectiveFrom !== ''
                 ? $profiles->on($employment, $this->shiftEffectiveFrom)
                 : null;
-            $currentOt = $timeProfile?->ot_mode instanceof OtMode ? $timeProfile->ot_mode->value : 'DEFAULT';
+            $currentOt = $this->displayedOt($timeProfile);
             $shiftChanged = $this->shiftId !== null && $this->shiftId !== ''
                 && ($timeProfile === null || (int) $timeProfile->shift_id !== (int) $this->shiftId);
             $otChanged = $timeProfile !== null && $this->otMode !== $currentOt;
-            $lateChanged = $timeProfile !== null && $this->lateDeduction !== $this->yesNo($timeProfile->late_deduction);
-            $eveningChanged = $timeProfile !== null && $this->eveningLate !== $this->yesNo($timeProfile->evening_late);
+            $lateChanged = $timeProfile !== null && $this->lateDeduction !== $this->displayedLate($timeProfile);
+            $eveningChanged = $timeProfile !== null && $this->eveningLate !== $this->displayedEarly($timeProfile);
             $breakChanged = $timeProfile !== null && $this->breakAvailable !== $this->yesNo($timeProfile->break_available);
 
             if ($shiftChanged || $otChanged || $lateChanged || $eveningChanged || $breakChanged) {
@@ -1544,7 +1545,7 @@ class EditEmploymentStep extends Component
             $otProfile = $this->otEffectiveFrom !== ''
                 ? $profiles->on($employment, $this->otEffectiveFrom)
                 : null;
-            $currentOt = $otProfile?->ot_mode instanceof OtMode ? $otProfile->ot_mode->value : 'DEFAULT';
+            $currentOt = $this->displayedOt($otProfile);
             if ($otProfile !== null && $this->otMode !== $currentOt) {
                 $this->saveOtMode($profiles);
                 if ($this->otModeError !== '') {
@@ -1559,8 +1560,8 @@ class EditEmploymentStep extends Component
                 ? $profiles->on($employment, $this->lateEffectiveFrom)
                 : null;
             if ($lateProfile !== null && (
-                $this->lateDeduction !== $this->yesNo($lateProfile->late_deduction)
-                || $this->eveningLate !== $this->yesNo($lateProfile->evening_late)
+                $this->lateDeduction !== $this->displayedLate($lateProfile)
+                || $this->eveningLate !== $this->displayedEarly($lateProfile)
             )) {
                 $this->saveLateDeduction($profiles);
                 if ($this->lateDeductionError !== '') {
@@ -1689,6 +1690,9 @@ class EditEmploymentStep extends Component
                         ->get(['id', 'code', 'name']);
                 }),
                 'categoryTimeStatus' => $this->categoryTimeStatus(),
+                'otModeClass' => $this->timeFieldClass($this->otMode, $this->categoryOtValue()),
+                'lateDeductionClass' => $this->timeFieldClass($this->lateDeduction, $this->categoryLateValue()),
+                'eveningLateClass' => $this->timeFieldClass($this->eveningLate, $this->categoryEarlyValue()),
                 'employeeCategories' => once(function () use ($categoryId) {
                     return EmployeeCategory::query()
                         ->where(function ($query) use ($categoryId) {
@@ -1754,16 +1758,68 @@ class EditEmploymentStep extends Component
 
     private function categoryTimeStatus(): string
     {
+        return $this->selectedCategory()?->timeRuleSummary() ?? '';
+    }
+
+    private function categoryOtValue(): string
+    {
+        $category = $this->selectedCategory();
+
+        return match (true) {
+            $category === null => OtMode::NONE->value,
+            $category->early_ot && $category->evening_ot => OtMode::BOTH->value,
+            (bool) $category->early_ot => OtMode::MORNING->value,
+            (bool) $category->evening_ot => OtMode::EVENING->value,
+            default => OtMode::NONE->value,
+        };
+    }
+
+    private function categoryLateValue(): string
+    {
+        return ($this->selectedCategory()?->late_deduction ?? false) ? 'YES' : 'NO';
+    }
+
+    private function categoryEarlyValue(): string
+    {
+        return ($this->selectedCategory()?->evening_late ?? true) ? 'YES' : 'NO';
+    }
+
+    private function displayedOt(?EmploymentTimeProfile $profile): string
+    {
+        return $profile?->ot_mode instanceof OtMode ? $profile->ot_mode->value : $this->categoryOtValue();
+    }
+
+    private function displayedLate(?EmploymentTimeProfile $profile): string
+    {
+        return $profile?->late_deduction === null
+            ? $this->categoryLateValue()
+            : ($profile->late_deduction ? 'YES' : 'NO');
+    }
+
+    private function displayedEarly(?EmploymentTimeProfile $profile): string
+    {
+        return $profile?->evening_late === null
+            ? $this->categoryEarlyValue()
+            : ($profile->evening_late ? 'YES' : 'NO');
+    }
+
+    public function timeFieldClass(string $value, string $categoryValue): string
+    {
+        return $value === $categoryValue
+            ? 'time-field-category'
+            : 'time-field-individual';
+    }
+
+    private function selectedCategory(): ?EmployeeCategory
+    {
         if ($this->employeeCategoryId === null || $this->employeeCategoryId === '') {
-            return '';
+            return null;
         }
 
         $categoryId = (int) $this->employeeCategoryId;
 
-        return (string) once(function () use ($categoryId) {
-            $category = EmployeeCategory::query()->with('breaks')->find($categoryId);
-
-            return $category?->timeRuleSummary() ?? '';
+        return once(function () use ($categoryId) {
+            return EmployeeCategory::query()->with('breaks')->find($categoryId);
         });
     }
 

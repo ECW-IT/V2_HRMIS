@@ -69,7 +69,7 @@ final class TimeProfileService
 
         $eveningLate = array_key_exists('evening_late', $data)
             ? $this->optionalBool($data['evening_late'])
-            : ($previous !== null ? $previous->evening_late : null);
+            : ($previous !== null ? $previous->evening_late : $this->categoryEveningLate($e));
 
         $breakAvailable = array_key_exists('break_available', $data)
             ? $this->optionalBool($data['break_available'])
@@ -341,6 +341,13 @@ final class TimeProfileService
         }
 
         return false;
+    }
+
+    private function categoryEveningLate(Employment $employment): bool
+    {
+        $employment->loadMissing('employeeCategory');
+
+        return (bool) ($employment->employeeCategory?->evening_late ?? true);
     }
 
     private function categoryOtMode(?EmployeeCategory $category): OtMode

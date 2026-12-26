@@ -6,7 +6,10 @@ use App\Models\User;
 use App\Support\Reports\ReportEmploymentFilter;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Modules\Attendance\Models\BiometricEnrolment;
+use Modules\Attendance\Models\EmploymentTimeProfile;
 use Modules\Attendance\Models\PeriodTimeSummary;
+use Modules\Attendance\Services\TimeProfileService;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Enums\AddressType;
 use Modules\CoreHr\Enums\ContactType;
@@ -18,7 +21,9 @@ use Modules\Leave\Enums\LedgerEntryKind;
 use Modules\Leave\Models\LeaveLedgerEntry;
 use Modules\Leave\Models\LeaveRequest;
 use Modules\Leave\Models\LeaveType;
+use Modules\Organisation\Enums\OrgUnitType;
 use Modules\Organisation\Models\Company;
+use Modules\Organisation\Models\OrgUnit;
 use Modules\Payroll\Enums\CalcMethod;
 use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Models\EmployeeCompensation;
@@ -154,6 +159,9 @@ final class EmployeeDetailReportService
         $banks = $this->hasBankKey($keys)
             ? $this->loadBanks($employments->pluck('id')->all(), $asOf)
             : collect();
+        $fingerprints = $this->hasFingerprintKey($keys)
+            ? $this->loadFingerprints($employments->pluck('id')->all())
+            : collect();
         $leaveTypes = $this->hasLeaveKey($keys)
             ? LeaveType::query()->where('is_active', true)->orderBy('code')->get()
             : collect();
@@ -178,6 +186,7 @@ final class EmployeeDetailReportService
                         $leaveBalances[$employment->id] ?? [],
                         $componentFigures[$employment->id] ?? [],
                     ),
+                    $fingerprints->get($employment->id, collect()),
                 );
             }
             $rows[] = $row;
@@ -200,6 +209,7 @@ final class EmployeeDetailReportService
             'calling_name' => 'Calling name',
             'nic' => 'NIC',
             'passport_no' => 'Passport no.',
+            'driving_licence_no' => 'Driving licence no.',
             'date_of_birth' => 'Date of birth',
             'gender' => 'Gender',
             'marital_status' => 'Marital status',
@@ -220,13 +230,21 @@ final class EmployeeDetailReportService
             'distance_km' => 'Distance (km)',
             'arrive_work_from' => 'Arrive work from',
             'type' => 'Employment type',
-            'hire_date' => 'Hire date',
+            'hire_date' => 'Date of join',
             'appointment_date' => 'Date of appointment',
             'epf_no' => 'EPF no.',
             'employee_category' => 'Employee category',
-            'staff_work_category' => 'Staff work category',
+            'staff_work_category' => 'Employment Regulations',
             'org_unit' => 'Org unit',
+            'department' => 'Department',
+            'section' => 'Section',
+            'subsection' => 'Subsection',
             'designation' => 'Designation',
+            'fingerprint_id' => 'Fingerprint ID',
+            'shift' => 'Shift',
+            'ot_mode' => 'OT mode',
+            'late_deduction' => 'Late',
+            'evening_late' => 'Early',
             'hostel_available' => 'Hostel',
             'exit_date' => 'Exit date',
             'exit_reason' => 'Exit reason',
@@ -405,6 +423,12 @@ final class EmployeeDetailReportService
         return false;
     }
 
+    /** @param  list<string>  $keys */
+    private function hasFingerprintKey(array $keys): bool
+    {
+        return in_array('fingerprint_id', $keys, true);
+    }
+
     private function resolvePeriod(Company $company, string $month): PayPeriod
     {
         if ($month === '' || preg_match('/^\d{4}-\d{2}$/', $month) !== 1) {
@@ -440,11 +464,12 @@ final class EmployeeDetailReportService
                 'employeeCategory',
                 'staffWorkCategory',
                 'assignments' => fn ($q) => $q->with([
-                    'orgUnit',
+                    'orgUnit.parent.parent',
                     'designation',
                     'location',
                     'manager.person',
                 ])->orderByDesc('effective_from'),
+                'timeProfiles' => fn ($q) => $q->with('shift')->orderByDesc('effective_from'),
             ])
             ->orderBy((string) ($filters['order'] ?? 'employee_no') === 'exit_date' ? 'exit_date' : 'employee_no')
             ->orderBy('employee_no');
@@ -589,6 +614,23 @@ final class EmployeeDetailReportService
 
     /**
      * @param  list<int>  $employmentIds
+     * @return Collection<int, Collection<int, BiometricEnrolment>>
+     */
+    private function loadFingerprints(array $employmentIds): Collection
+    {
+        if ($employmentIds === []) {
+            return collect();
+        }
+
+        return BiometricEnrolment::query()
+            ->whereIn('employment_id', $employmentIds)
+            ->orderByDesc('valid_from')
+            ->get()
+            ->groupBy('employment_id');
+    }
+
+    /**
+     * @param  list<int>  $employmentIds
      * @param  Collection<int, LeaveType>  $leaveTypes
      * @return array<int, array<string, string|null>>
      */
@@ -656,6 +698,7 @@ final class EmployeeDetailReportService
         ?EmployeeCompensation $compensation,
         ?EmployeeBankAccount $bank,
         array $leaveFigures,
+        Collection $fingerprints,
     ): ?string {
         if (isset($leaveFigures[$key])) {
             return $leaveFigures[$key];
@@ -678,6 +721,7 @@ final class EmployeeDetailReportService
             'calling_name' => $person?->calling_name,
             'nic' => $person?->nic,
             'passport_no' => $person?->passport_no,
+            'driving_licence_no' => $person?->driving_licence_no,
             'date_of_birth' => $person?->date_of_birth?->toDateString(),
             'gender' => $person?->gender?->value ?? (string) ($person?->gender ?? ''),
             'marital_status' => $person?->marital_status?->value ?? (string) ($person?->marital_status ?? ''),
@@ -713,7 +757,15 @@ final class EmployeeDetailReportService
             'employee_category' => $employment->employeeCategory?->name,
             'staff_work_category' => $employment->staffWorkCategory?->name,
             'org_unit' => $assignment?->orgUnit?->name,
+            'department' => $this->orgPart($assignment?->orgUnit, 'department'),
+            'section' => $this->orgPart($assignment?->orgUnit, 'section'),
+            'subsection' => $this->orgPart($assignment?->orgUnit, 'subsection'),
             'designation' => $assignment?->designation?->name,
+            'fingerprint_id' => $this->fingerprintId($fingerprints, $rowAsOf),
+            'shift' => $this->resolvedTime($employment, $rowAsOf)['shift'] ?? null,
+            'ot_mode' => $this->resolvedTime($employment, $rowAsOf)['ot_mode'] ?? null,
+            'late_deduction' => $this->resolvedTime($employment, $rowAsOf)['late_deduction'] ?? null,
+            'evening_late' => $this->resolvedTime($employment, $rowAsOf)['evening_late'] ?? null,
             'location' => $assignment?->location?->name,
             'manager' => $assignment?->manager !== null
                 ? trim(($assignment->manager->employee_no ?? '').' — '.($assignment->manager->person?->name_with_initials ?? ''), ' —')
@@ -825,5 +877,86 @@ final class EmployeeDetailReportService
     private function hours(mixed $minutes): string
     {
         return number_format(((float) $minutes) / 60, 2, '.', '');
+    }
+
+    private function orgPart(?OrgUnit $unit, string $part): ?string
+    {
+        if ($unit === null) {
+            return null;
+        }
+
+        $unit->loadMissing(['parent.parent']);
+        $type = $unit->type instanceof OrgUnitType ? $unit->type : OrgUnitType::tryFrom((string) $unit->type);
+
+        $department = null;
+        $section = null;
+        $subsection = null;
+
+        if ($type === OrgUnitType::DEPARTMENT) {
+            $department = $unit->name;
+        } elseif ($type === OrgUnitType::SECTION) {
+            $section = $unit->name;
+            $department = $unit->parent?->name;
+        } elseif ($type === OrgUnitType::SUBSECTION) {
+            $subsection = $unit->name;
+            $section = $unit->parent?->name;
+            $department = $unit->parent?->parent?->name;
+        }
+
+        return match ($part) {
+            'department' => $department,
+            'section' => $section,
+            'subsection' => $subsection,
+            default => null,
+        };
+    }
+
+    /**
+     * @param  Collection<int, BiometricEnrolment>  $enrolments
+     */
+    private function fingerprintId(Collection $enrolments, string $asOf): ?string
+    {
+        $enrolment = $enrolments->first(function ($row) use ($asOf): bool {
+            $from = $row->valid_from?->toDateString() ?? '';
+            $to = $row->valid_to?->toDateString();
+
+            return $from !== '' && $from <= $asOf && ($to === null || $to >= $asOf);
+        });
+
+        return $enrolment !== null ? (string) $enrolment->device_user_id : null;
+    }
+
+    /**
+     * @return array{shift: ?string, ot_mode: ?string, late_deduction: ?string, evening_late: ?string}
+     */
+    private function resolvedTime(Employment $employment, string $asOf): array
+    {
+        $empty = [
+            'shift' => null,
+            'ot_mode' => null,
+            'late_deduction' => null,
+            'evening_late' => null,
+        ];
+
+        $employment->loadMissing(['timeProfiles.shift', 'employeeCategory']);
+        $profile = $employment->timeProfiles->first(function (EmploymentTimeProfile $profile) use ($asOf): bool {
+            $from = $profile->effective_from?->toDateString() ?? '';
+            $to = $profile->effective_to?->toDateString();
+
+            return $from <= $asOf && ($to === null || $to >= $asOf);
+        });
+
+        if ($profile === null) {
+            return $empty;
+        }
+
+        $resolved = app(TimeProfileService::class)->resolve($employment, $profile);
+
+        return [
+            'shift' => $profile->shift?->name,
+            'ot_mode' => $resolved['ot_mode']->value,
+            'late_deduction' => $this->boolLabel($resolved['late_deduction']),
+            'evening_late' => $this->boolLabel($resolved['evening_late']),
+        ];
     }
 }

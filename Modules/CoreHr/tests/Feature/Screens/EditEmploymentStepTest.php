@@ -513,6 +513,70 @@ class EditEmploymentStepTest extends TestCase
             ->assertSee('Lunch');
     }
 
+    public function test_edit_form_assigns_early_from_the_category_and_highlights_individual_ot_late_early(): void
+    {
+        $company = $this->company();
+        $category = EmployeeCategory::factory()->create([
+            'early_ot' => true,
+            'evening_ot' => false,
+            'late_deduction' => true,
+            'evening_late' => false,
+        ]);
+        $employment = $this->profiled('2026-01-01', $company, [
+            'ot_mode' => OtMode::NONE,
+            'late_deduction' => false,
+        ], ['employee_category_id' => $category->id]);
+        $this->assertSame($category->id, $employment->employee_category_id);
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment, 'profileSheet' => true])
+            ->assertSet('eveningLate', 'NO')
+            ->assertSet('otMode', OtMode::NONE->value)
+            ->assertSet('lateDeduction', 'NO')
+            ->assertSee('early OT on')
+            ->assertSee('evening OT off')
+            ->assertSee('morning late on')
+            ->assertSee('evening late off')
+            ->assertDontSee('Default (MORNING)')
+            ->assertDontSee('Default (Yes)')
+            ->assertDontSee('Default (No)')
+            ->assertSeeHtml('time-field-individual');
+
+        $this->assertFalse($employment->timeProfiles()->sole()->evening_late);
+    }
+
+    public function test_edit_form_shows_category_assigned_ot_late_early_instead_of_default(): void
+    {
+        $company = $this->company();
+        $category = EmployeeCategory::factory()->create([
+            'early_ot' => false,
+            'evening_ot' => true,
+            'late_deduction' => false,
+            'evening_late' => true,
+        ]);
+        $employment = $this->hired('2026-01-01', $company, ['employee_category_id' => $category->id]);
+        app(TimeProfileService::class)->set($employment, [
+            'effective_from' => '2026-01-01',
+            'shift_id' => $this->shift()->id,
+            'ot_mode' => null,
+            'late_deduction' => null,
+            'evening_late' => null,
+        ]);
+        $employment = $employment->fresh();
+
+        $this->loginAs('hr-manager', $company);
+
+        Livewire::test(EditEmploymentStep::class, ['employment' => $employment, 'profileSheet' => true])
+            ->assertSet('otMode', OtMode::EVENING->value)
+            ->assertSet('lateDeduction', 'NO')
+            ->assertSet('eveningLate', 'YES')
+            ->assertDontSee('Default (EVENING)')
+            ->assertDontSee('Default (No)')
+            ->assertDontSee('Default (Yes)')
+            ->assertSeeHtml('time-field-category');
+    }
+
     public function test_time_profile_section_save_sends_only_changed_ot_for_approval(): void
     {
         $company = $this->company();

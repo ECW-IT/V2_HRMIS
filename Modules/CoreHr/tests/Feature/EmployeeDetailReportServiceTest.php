@@ -5,10 +5,20 @@ namespace Modules\CoreHr\Tests\Feature;
 use App\Support\Company\CompanyContext;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Attendance\Enums\OtMode;
+use Modules\Attendance\Services\EnrolmentService;
+use Modules\Attendance\Services\TimeProfileService;
 use Modules\Calendar\Services\PayPeriodService;
+use Modules\CoreHr\Enums\ContactType;
 use Modules\CoreHr\Services\EmployeeDetailReportService;
+use Modules\CoreHr\Services\EmploymentService;
+use Modules\CoreHr\Services\HrReportService;
+use Modules\CoreHr\Services\PersonService;
 use Modules\Leave\Database\Seeders\LeaveSeeder;
 use Modules\Leave\Models\LeaveType;
+use Modules\Organisation\Enums\OrgUnitType;
+use Modules\Organisation\Models\OrgUnit;
+use Modules\Organisation\Models\StaffWorkCategory;
 use Modules\Payroll\Database\Seeders\PayComponentSeeder;
 use Modules\Payroll\Database\Seeders\PayRuleSeeder;
 use Modules\Payroll\Enums\CalcMethod;
@@ -45,7 +55,7 @@ class EmployeeDetailReportServiceTest extends TestCase
             $user,
         );
 
-        $this->assertSame(['NIC', 'Employee no.', 'Hire date'], $result['headings']);
+        $this->assertSame(['NIC', 'Employee no.', 'Date of join'], $result['headings']);
         $this->assertSame($e->nic ?? $e->person->nic, $result['rows'][0][0]);
         $this->assertSame($e->employee_no, $result['rows'][0][1]);
     }
@@ -426,5 +436,161 @@ class EmployeeDetailReportServiceTest extends TestCase
         $this->assertArrayNotHasKey('meal_fine', $catalog['payroll']);
         $this->assertArrayNotHasKey('pay_component_meal_fine', $catalog['payroll']);
         $this->assertArrayHasKey('food_dinner', $catalog['payroll']);
+    }
+
+    public function test_active_and_inactive_catalogs_include_requested_employee_columns(): void
+    {
+        $c = $this->company();
+        $user = $this->loginAs('hr-manager', $c);
+
+        $expected = [
+            'hire_date' => 'Date of join',
+            'appointment_date' => 'Date of appointment',
+            'driving_licence_no' => 'Driving licence no.',
+            'email' => 'Email',
+            'distance_km' => 'Distance (km)',
+            'department' => 'Department',
+            'section' => 'Section',
+            'subsection' => 'Subsection',
+            'fingerprint_id' => 'Fingerprint ID',
+            'staff_work_category' => 'Employment Regulations',
+            'shift' => 'Shift',
+            'ot_mode' => 'OT mode',
+            'late_deduction' => 'Late',
+            'evening_late' => 'Early',
+        ];
+
+        foreach (['active', 'inactive'] as $type) {
+            $hrm = app(EmployeeDetailReportService::class)->columnCatalog($user, $type)['hrm'];
+            foreach ($expected as $key => $label) {
+                $this->assertArrayHasKey($key, $hrm);
+                $this->assertSame($label, $hrm[$key]);
+            }
+        }
+    }
+
+    public function test_active_and_inactive_reports_include_requested_employee_values(): void
+    {
+        $c = $this->company();
+        $department = OrgUnit::factory()->create([
+            'company_id' => $c->id,
+            'name' => 'Production',
+            'type' => OrgUnitType::DEPARTMENT,
+        ]);
+        $section = OrgUnit::factory()->create([
+            'company_id' => $c->id,
+            'parent_id' => $department->id,
+            'name' => 'Line A',
+            'type' => OrgUnitType::SECTION,
+        ]);
+        $subsection = OrgUnit::factory()->create([
+            'company_id' => $c->id,
+            'parent_id' => $section->id,
+            'name' => 'Packing',
+            'type' => OrgUnitType::SUBSECTION,
+        ]);
+        $regulations = StaffWorkCategory::factory()->create(['name' => 'Shop and Office']);
+        $person = $this->person();
+        app(PersonService::class)->update($person, [
+            'driving_licence_no' => 'B1234567',
+            'distance_km' => '12.50',
+        ]);
+        app(PersonService::class)->upsertContact($person, [
+            'type' => ContactType::EMAIL,
+            'value' => 'nimal@ecw.local',
+            'is_primary' => true,
+        ]);
+        $e = app(EmploymentService::class)->hire(
+            $person->fresh(),
+            $c,
+            $this->emp([
+                'hire_date' => '2026-01-01',
+                'appointment_date' => '2026-02-01',
+                'staff_work_category_id' => $regulations->id,
+            ]),
+            $this->asg($c, ['org_unit_id' => $subsection->id]),
+        );
+        $shift = $this->shift(['name' => 'Day 08:00–17:00']);
+        app(TimeProfileService::class)->set($e, [
+            'effective_from' => '2026-01-01',
+            'shift_id' => $shift->id,
+            'ot_mode' => OtMode::BOTH,
+            'late_deduction' => true,
+            'evening_late' => false,
+        ]);
+        app(EnrolmentService::class)->enrol($e, 'NIT', 116, '2026-01-01');
+
+        $user = $this->loginAs('hr-manager', $c);
+        CompanyContext::set($c->id);
+
+        $columns = [
+            'employee_no',
+            'hire_date',
+            'appointment_date',
+            'driving_licence_no',
+            'email',
+            'distance_km',
+            'department',
+            'section',
+            'subsection',
+            'fingerprint_id',
+            'staff_work_category',
+            'shift',
+            'ot_mode',
+            'late_deduction',
+            'evening_late',
+        ];
+
+        $active = app(HrReportService::class)->run('active', $c, [
+            'user' => $user,
+            'selected_columns' => $columns,
+        ]);
+
+        $this->assertSame([
+            'Employee no.',
+            'Date of join',
+            'Date of appointment',
+            'Driving licence no.',
+            'Email',
+            'Distance (km)',
+            'Department',
+            'Section',
+            'Subsection',
+            'Fingerprint ID',
+            'Employment Regulations',
+            'Shift',
+            'OT mode',
+            'Late',
+            'Early',
+        ], $active['headings']);
+        $this->assertSame($e->employee_no, $active['rows'][0][0]);
+        $this->assertSame('2026-01-01', $active['rows'][0][1]);
+        $this->assertSame('2026-02-01', $active['rows'][0][2]);
+        $this->assertSame('B1234567', $active['rows'][0][3]);
+        $this->assertSame('nimal@ecw.local', $active['rows'][0][4]);
+        $this->assertSame((string) $e->person->fresh()->distance_km, $active['rows'][0][5]);
+        $this->assertSame('Production', $active['rows'][0][6]);
+        $this->assertSame('Line A', $active['rows'][0][7]);
+        $this->assertSame('Packing', $active['rows'][0][8]);
+        $this->assertSame('116', $active['rows'][0][9]);
+        $this->assertSame('Shop and Office', $active['rows'][0][10]);
+        $this->assertSame('Day 08:00–17:00', $active['rows'][0][11]);
+        $this->assertSame('BOTH', $active['rows'][0][12]);
+        $this->assertSame('Yes', $active['rows'][0][13]);
+        $this->assertSame('No', $active['rows'][0][14]);
+
+        app(EmploymentService::class)->suspend($e->fresh(), '2026-06-01', 'Hold');
+
+        $inactive = app(HrReportService::class)->run('inactive', $c, [
+            'user' => $user,
+            'selected_columns' => $columns,
+        ]);
+
+        $this->assertSame($active['headings'], $inactive['headings']);
+        $this->assertSame($e->employee_no, $inactive['rows'][0][0]);
+        $this->assertSame('Production', $inactive['rows'][0][6]);
+        $this->assertSame('116', $inactive['rows'][0][9]);
+        $this->assertSame('Yes', $inactive['rows'][0][13]);
+        $this->assertSame('No', $inactive['rows'][0][14]);
     }
 }
