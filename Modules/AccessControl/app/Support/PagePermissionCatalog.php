@@ -11,6 +11,8 @@ namespace Modules\AccessControl\Support;
  *     module: string,
  *     group: string,
  *     nav: string,
+ *     view: bool,
+ *     parent: string|null,
  *     partial: list<string>,
  *     full: list<string>
  * }
@@ -23,6 +25,8 @@ final class PagePermissionCatalog
 
     public const MODULE_ATTENDANCE = 'attendance';
 
+    public const MODULE_APPROVAL = 'approval';
+
     /**
      * @return list<array{key: string, label: string, pages: list<PageDefinition>}>
      */
@@ -30,8 +34,9 @@ final class PagePermissionCatalog
     {
         $grouped = [
             self::MODULE_HRM => ['key' => self::MODULE_HRM, 'label' => 'HRM', 'pages' => []],
-            self::MODULE_PAYROLL => ['key' => self::MODULE_PAYROLL, 'label' => 'Payroll', 'pages' => []],
             self::MODULE_ATTENDANCE => ['key' => self::MODULE_ATTENDANCE, 'label' => 'Attendance', 'pages' => []],
+            self::MODULE_PAYROLL => ['key' => self::MODULE_PAYROLL, 'label' => 'Payroll', 'pages' => []],
+            self::MODULE_APPROVAL => ['key' => self::MODULE_APPROVAL, 'label' => 'Approval', 'pages' => []],
         ];
 
         foreach (self::pages() as $page) {
@@ -39,6 +44,38 @@ final class PagePermissionCatalog
         }
 
         return array_values($grouped);
+    }
+
+    /**
+     * @return list<array{key: string, label: string, pages: list<PageDefinition>}>
+     */
+    public static function viewModules(): array
+    {
+        $grouped = [
+            self::MODULE_HRM => ['key' => self::MODULE_HRM, 'label' => 'HRM', 'pages' => []],
+            self::MODULE_ATTENDANCE => ['key' => self::MODULE_ATTENDANCE, 'label' => 'Attendance', 'pages' => []],
+            self::MODULE_PAYROLL => ['key' => self::MODULE_PAYROLL, 'label' => 'Payroll', 'pages' => []],
+            self::MODULE_APPROVAL => ['key' => self::MODULE_APPROVAL, 'label' => 'Approval', 'pages' => []],
+        ];
+
+        foreach (self::viewPages() as $page) {
+            $grouped[$page['module']]['pages'][] = $page;
+        }
+
+        return array_values($grouped);
+    }
+
+    /**
+     * View pages shown when a main role chooses which screens it can open.
+     *
+     * @return list<PageDefinition>
+     */
+    public static function viewPages(): array
+    {
+        return array_values(array_filter(
+            self::pages(),
+            fn (array $page): bool => $page['view'],
+        ));
     }
 
     /**
@@ -53,9 +90,9 @@ final class PagePermissionCatalog
             self::page('organisation.categories', 'Employee categories', self::MODULE_HRM, 'Organisation', 'nav.organisation.categories', ['org.view'], ['org.manage']),
             self::page('organisation.staff-work-categories', 'Office / shop categories', self::MODULE_HRM, 'Organisation', 'nav.organisation.staff-work-categories', ['org.view'], ['org.manage']),
 
-            self::page('employees.list', 'Employees', self::MODULE_HRM, 'Employees', 'nav.employees.list', ['employee.view', 'employee.document.view'], ['employee.update', 'employee.exit', 'employee.document.manage']),
-            self::page('employees.resigned', 'Resigned', self::MODULE_HRM, 'Employees', 'nav.employees.resigned', ['employee.view'], ['employee.update']),
-            self::page('employees.hire', 'Add employee', self::MODULE_HRM, 'Employees', 'nav.employees.hire', ['employee.view'], ['employee.create']),
+            self::page('employees.list', 'Active employee list', self::MODULE_HRM, 'Employees', 'nav.employees.list', ['employee.view', 'employee.document.view'], ['employee.update', 'employee.exit', 'employee.document.manage', 'employee.create']),
+            self::page('employees.resigned', 'Resign list', self::MODULE_HRM, 'Employees', 'nav.employees.resigned', ['employee.view'], ['employee.update']),
+            self::page('employees.hire', 'Add employee', self::MODULE_HRM, 'Employees', 'nav.employees.hire', ['employee.view'], ['employee.create'], false, 'employees.list'),
             self::page('employees.readiness', 'Readiness', self::MODULE_HRM, 'Employees', 'nav.employees.readiness', ['employee.view'], []),
 
             self::page('leave.requests', 'Leave requests', self::MODULE_HRM, 'Leave', 'nav.leave.requests', ['leave.view'], ['leave.request', 'leave.manage']),
@@ -69,7 +106,7 @@ final class PagePermissionCatalog
             self::page('calendar.periods', 'Pay periods', self::MODULE_HRM, 'Calendar', 'nav.calendar.periods', ['org.view'], ['period.manage']),
             self::page('calendar.expected-days', 'Expected days', self::MODULE_HRM, 'Calendar', 'nav.calendar.expected-days', ['org.view'], ['period.manage']),
 
-            self::page('approvals.index', 'Approvals', self::MODULE_HRM, 'Approvals', 'nav.approvals.index', [], ['approval.act']),
+            self::page('approvals.index', 'Approvals', self::MODULE_APPROVAL, 'Approvals', 'nav.approvals.index', [], ['approval.act']),
 
             self::page('reports.home', 'Reports home', self::MODULE_HRM, 'Reports', 'nav.reports.home', [], []),
             self::page('reports.employees', 'Employee reports', self::MODULE_HRM, 'Reports', 'nav.reports.employees', ['employee.view'], []),
@@ -80,6 +117,7 @@ final class PagePermissionCatalog
 
             self::page('access-control.users', 'User account', self::MODULE_HRM, 'Access control', 'nav.access-control.users', ['access-control.view'], ['access-control.manage']),
             self::page('access-control.roles', 'Role', self::MODULE_HRM, 'Access control', 'nav.access-control.roles', ['access-control.view'], ['access-control.manage']),
+            self::page('access-control.permissions', 'Permission', self::MODULE_HRM, 'Access control', 'nav.access-control.permissions', ['access-control.view'], ['access-control.manage']),
             self::page('access-control.audit', 'Audit', self::MODULE_HRM, 'Access control', 'nav.access-control.audit', ['audit.view'], []),
 
             self::page('payroll.pay-runs', 'Pay runs', self::MODULE_PAYROLL, 'Payroll', 'nav.payroll.pay-runs', ['payroll.view'], ['payrun.manage', 'payrun.approve', 'payrun.lock', 'payrun.override', 'payroll.export']),
@@ -159,6 +197,8 @@ final class PagePermissionCatalog
         string $nav,
         array $partial,
         array $fullExtra,
+        bool $view = true,
+        ?string $parent = null,
     ): array {
         $partialPermissions = array_values(array_unique([$nav, ...$partial]));
         $fullPermissions = array_values(array_unique([...$partialPermissions, ...$fullExtra]));
@@ -169,6 +209,8 @@ final class PagePermissionCatalog
             'module' => $module,
             'group' => $group,
             'nav' => $nav,
+            'view' => $view,
+            'parent' => $parent,
             'partial' => $partialPermissions,
             'full' => $fullPermissions,
         ];

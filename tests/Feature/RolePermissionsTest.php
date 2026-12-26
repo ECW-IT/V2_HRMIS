@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Modules\AccessControl\Livewire\Permissions\MainRolePermissions;
+use Modules\AccessControl\Livewire\Permissions\SubRolePermissions;
 use Modules\AccessControl\Livewire\Roles\RoleList;
-use Modules\AccessControl\Livewire\Roles\RolePermissions;
-use Spatie\Permission\Models\Permission;
+use Modules\AccessControl\Models\MainRole;
+use Modules\AccessControl\Support\MainRoleCatalog;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -19,10 +22,7 @@ class RolePermissionsTest extends TestCase
     {
         parent::setUp();
 
-        Permission::findOrCreate('access-control.view');
-        Permission::findOrCreate('access-control.manage');
-        Permission::findOrCreate('org.view');
-        Permission::findOrCreate('employee.view');
+        $this->seed(RolesAndPermissionsSeeder::class);
     }
 
     public function test_guest_is_redirected_from_roles(): void
@@ -45,14 +45,19 @@ class RolePermissionsTest extends TestCase
             'must_change_password' => false,
         ]);
 
+        $customer = MainRole::query()->where('code', MainRoleCatalog::CUSTOMER)->firstOrFail();
+
         Livewire::actingAs($user)
             ->test(RoleList::class)
             ->call('openCreate')
             ->set('formName', 'custom-role')
+            ->set('formMainRoleId', (string) $customer->id)
             ->call('save')
             ->assertHasNoErrors();
 
-        $this->assertNotNull(Role::findByName('custom-role'));
+        $role = Role::findByName('custom-role');
+        $this->assertNotNull($role);
+        $this->assertSame($customer->id, (int) $role->main_role_id);
     }
 
     public function test_can_sync_permissions_on_a_role(): void
@@ -61,16 +66,24 @@ class RolePermissionsTest extends TestCase
             'must_change_password' => false,
         ]);
 
+        $customer = MainRole::query()->where('code', MainRoleCatalog::CUSTOMER)->firstOrFail();
         $role = Role::create(['name' => 'custom-role', 'guard_name' => 'web']);
+        $role->forceFill(['main_role_id' => $customer->id])->save();
 
         Livewire::actingAs($user)
-            ->test(RolePermissions::class, ['role' => $role->id])
-            ->set('selected', ['org.view', 'employee.view'])
+            ->test(MainRolePermissions::class, ['mainRole' => $customer->id])
+            ->set('selectedPages', ['employees.list'])
             ->call('save')
+            ->assertHasNoErrors();
+
+        Livewire::actingAs($user)
+            ->test(SubRolePermissions::class, ['mainRole' => $customer->id, 'role' => $role->id])
+            ->call('toggleLevel', 'hrm', 'PARTIAL')
+            ->call('save')
+            ->assertHasNoErrors()
             ->assertRedirect(route('access-control.roles.index'));
 
         $role->refresh();
-        $this->assertTrue($role->hasPermissionTo('org.view'));
         $this->assertTrue($role->hasPermissionTo('employee.view'));
         $this->assertFalse($role->hasPermissionTo('access-control.view'));
     }

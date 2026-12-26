@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Modules\AccessControl\Database\Seeders\MainRolePermissionSeeder;
 use Modules\AccessControl\Support\NavPermissionCatalog;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -286,5 +287,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'nav.reports.attendance',
             'nav.reports.employees',
         ]);
+
+        $this->call(MainRolePermissionSeeder::class);
     }
 }

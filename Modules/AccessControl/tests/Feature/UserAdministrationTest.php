@@ -7,8 +7,11 @@ use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
-use Modules\AccessControl\Livewire\Roles\RolePermissions;
+use Modules\AccessControl\Livewire\Permissions\MainRolePermissions;
+use Modules\AccessControl\Livewire\Permissions\SubRolePermissions;
 use Modules\AccessControl\Livewire\Users\UserList;
+use Modules\AccessControl\Models\MainRole;
+use Modules\AccessControl\Support\MainRoleCatalog;
 use Modules\Organisation\Models\Company;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -54,11 +57,12 @@ class UserAdministrationTest extends TestCase
         $user = User::factory()->allCompanies()->create(['must_change_password' => false]);
         $user->assignRole($role);
 
+        $customer = MainRole::query()->where('code', MainRoleCatalog::CUSTOMER)->firstOrFail();
         $target = Role::findOrCreate('custom-role');
+        $target->forceFill(['main_role_id' => $customer->id])->save();
 
         Livewire::actingAs($user)
-            ->test(RolePermissions::class, ['role' => $target->id])
-            ->set('selected', ['org.view'])
+            ->test(SubRolePermissions::class, ['mainRole' => $customer->id, 'role' => $target->id])
             ->call('save')
             ->assertForbidden();
     }
@@ -68,18 +72,16 @@ class UserAdministrationTest extends TestCase
         $admin = User::factory()->allCompanies()->withRole('super-admin')->create([
             'must_change_password' => false,
         ]);
+        $customer = MainRole::query()->where('code', MainRoleCatalog::CUSTOMER)->firstOrFail();
         $target = Role::findOrCreate('custom-role');
+        $target->forceFill(['main_role_id' => $customer->id])->save();
 
         Livewire::actingAs($admin)
-            ->test(RolePermissions::class, ['role' => $target->id])
-            ->assertSee('Navbar tabs')
+            ->test(MainRolePermissions::class, ['mainRole' => $customer->id])
             ->assertSee('Daily board')
-            ->assertSee('nav.attendance.board')
-            ->assertSee('Add employee')
-            ->assertSee('nav.employees.hire')
+            ->assertSee('Active employee list')
             ->assertSee('Employee reports')
-            ->assertSee('nav.reports.employees')
-            ->assertSee('System permissions');
+            ->assertDontSee('Add employee');
     }
 
     public function test_creating_a_user_is_audited_without_the_password(): void
