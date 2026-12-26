@@ -179,7 +179,6 @@
             <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600">Break available <span class="text-red-500">*</span></label>
                 <select wire:model="breakAvailable" class="{{ $input }} @error('breakAvailable') border-red-400 @enderror">
-                    <option value="DEFAULT">Default</option>
                     <option value="YES">Yes</option>
                     <option value="NO">No</option>
                 </select>

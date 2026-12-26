@@ -178,6 +178,10 @@ final class EmployeeFieldExportService
             $profile?->loadMissing('shift');
         }
 
+        $resolved = ($profile !== null)
+            ? $this->timeProfiles->resolve($employment, $profile)
+            : null;
+
         $emergency = $person?->emergencyContacts->sortBy('id')->first();
         $address = $person?->addresses->first(
             fn ($row) => ($row->type instanceof AddressType ? $row->type : AddressType::tryFrom((string) $row->type)) === AddressType::PERMANENT
@@ -222,8 +226,8 @@ final class EmployeeFieldExportService
             'subsection' => $org['subsection'],
             'designation' => (string) ($assignment?->designation?->name ?? ''),
             'shift' => (string) ($profile?->shift?->name ?? ''),
-            'ot_mode' => $profile?->ot_mode === null ? 'DEFAULT' : $this->enumValue($profile->ot_mode),
-            'late_deduction' => $this->lateLabel($profile?->late_deduction),
+            'ot_mode' => $resolved !== null ? $resolved['ot_mode']->value : '',
+            'late_deduction' => $resolved !== null ? ($resolved['late_deduction'] ? 'YES' : 'NO') : '',
             'hrmis_active' => $this->yesNo($employment->hrmis_active),
             'attendance_active' => $this->yesNo($employment->attendance_active),
             'payroll_active' => $this->yesNo($employment->payroll_active),

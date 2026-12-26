@@ -236,7 +236,7 @@ class EditEmploymentStep extends Component
         $this->otMode = $this->displayedOt($profile);
         $this->lateDeduction = $this->displayedLate($profile);
         $this->eveningLate = $this->displayedEarly($profile);
-        $this->breakAvailable = $this->yesNo($profile?->break_available);
+        $this->breakAvailable = $this->displayedBreak($profile);
 
         $this->loadAssignmentFields();
     }
@@ -733,6 +733,27 @@ class EditEmploymentStep extends Component
         $this->dispatch('open-exit-action');
     }
 
+    public function updatedEmployeeCategoryId(): void
+    {
+        $profile = app(TimeProfileService::class)->on(
+            $this->employment,
+            CarbonImmutable::now(config('app.timezone'))->toDateString(),
+        );
+
+        if ($profile === null || $profile->ot_mode === null) {
+            $this->otMode = $this->categoryOtValue();
+        }
+        if ($profile === null || $profile->late_deduction === null) {
+            $this->lateDeduction = $this->categoryLateValue();
+        }
+        if ($profile === null || $profile->evening_late === null) {
+            $this->eveningLate = $this->categoryEarlyValue();
+        }
+        if ($profile === null || $profile->break_available === null) {
+            $this->breakAvailable = $this->categoryBreakValue();
+        }
+    }
+
     public function updatedAttendanceActive(bool $value): void
     {
         if (! $value && $this->attendanceInactiveFrom === '') {
@@ -870,7 +891,7 @@ class EditEmploymentStep extends Component
 
         $this->validate([
             'otEffectiveFrom' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->employment->hire_date->toDateString()],
-            'otMode' => ['required', 'string', 'in:DEFAULT,'.implode(',', array_column(OtMode::cases(), 'value'))],
+            'otMode' => ['required', 'string', 'in:'.implode(',', array_column(OtMode::cases(), 'value'))],
         ], [
             'otEffectiveFrom.after_or_equal' => 'The date cannot be before the hire date.',
         ]);
@@ -917,8 +938,8 @@ class EditEmploymentStep extends Component
 
         $this->validate([
             'lateEffectiveFrom' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->employment->hire_date->toDateString()],
-            'lateDeduction' => ['required', 'string', 'in:DEFAULT,YES,NO'],
-            'eveningLate' => ['required', 'string', 'in:DEFAULT,YES,NO'],
+            'lateDeduction' => ['required', 'string', 'in:YES,NO'],
+            'eveningLate' => ['required', 'string', 'in:YES,NO'],
         ], [
             'lateEffectiveFrom.after_or_equal' => 'The date cannot be before the hire date.',
         ]);
@@ -973,7 +994,7 @@ class EditEmploymentStep extends Component
 
         $this->validate([
             'breakEffectiveFrom' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->employment->hire_date->toDateString()],
-            'breakAvailable' => ['required', 'string', 'in:DEFAULT,YES,NO'],
+            'breakAvailable' => ['required', 'string', 'in:YES,NO'],
         ], [
             'breakEffectiveFrom.after_or_equal' => 'The date cannot be before the hire date.',
         ]);
@@ -986,7 +1007,7 @@ class EditEmploymentStep extends Component
             return;
         }
 
-        if ($this->yesNo($current->break_available) === $this->breakAvailable) {
+        if ($this->displayedBreak($current) === $this->breakAvailable) {
             $this->breakAvailableError = 'Nothing was changed.';
 
             return;
@@ -1086,10 +1107,10 @@ class EditEmploymentStep extends Component
         $this->validate([
             'shiftEffectiveFrom' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$this->employment->hire_date->toDateString()],
             'shiftId' => ['required', 'integer', 'exists:shifts,id'],
-            'otMode' => ['required', 'string', 'in:DEFAULT,'.implode(',', array_column(OtMode::cases(), 'value'))],
-            'lateDeduction' => ['required', 'string', 'in:DEFAULT,YES,NO'],
-            'eveningLate' => ['required', 'string', 'in:DEFAULT,YES,NO'],
-            'breakAvailable' => ['required', 'string', 'in:DEFAULT,YES,NO'],
+            'otMode' => ['required', 'string', 'in:'.implode(',', array_column(OtMode::cases(), 'value'))],
+            'lateDeduction' => ['required', 'string', 'in:YES,NO'],
+            'eveningLate' => ['required', 'string', 'in:YES,NO'],
+            'breakAvailable' => ['required', 'string', 'in:YES,NO'],
         ], [
             'shiftEffectiveFrom.after_or_equal' => 'The date cannot be before the hire date.',
         ]);
@@ -1100,7 +1121,7 @@ class EditEmploymentStep extends Component
         $otChanged = $current !== null && $this->otMode !== $currentOt;
         $lateChanged = $current !== null && $this->lateDeduction !== $this->displayedLate($current);
         $eveningChanged = $current !== null && $this->eveningLate !== $this->displayedEarly($current);
-        $breakChanged = $current !== null && $this->breakAvailable !== $this->yesNo($current->break_available);
+        $breakChanged = $current !== null && $this->breakAvailable !== $this->displayedBreak($current);
 
         if (! $shiftChanged && ! $otChanged && ! $lateChanged && ! $eveningChanged && ! $breakChanged) {
             $this->timeProfileError = 'Nothing was changed.';
@@ -1516,7 +1537,7 @@ class EditEmploymentStep extends Component
             $otChanged = $timeProfile !== null && $this->otMode !== $currentOt;
             $lateChanged = $timeProfile !== null && $this->lateDeduction !== $this->displayedLate($timeProfile);
             $eveningChanged = $timeProfile !== null && $this->eveningLate !== $this->displayedEarly($timeProfile);
-            $breakChanged = $timeProfile !== null && $this->breakAvailable !== $this->yesNo($timeProfile->break_available);
+            $breakChanged = $timeProfile !== null && $this->breakAvailable !== $this->displayedBreak($timeProfile);
 
             if ($shiftChanged || $otChanged || $lateChanged || $eveningChanged || $breakChanged) {
                 $this->saveTimeProfileSection($profiles);
@@ -1575,7 +1596,7 @@ class EditEmploymentStep extends Component
             $breakProfile = $this->breakEffectiveFrom !== ''
                 ? $profiles->on($employment, $this->breakEffectiveFrom)
                 : null;
-            if ($breakProfile !== null && $this->breakAvailable !== $this->yesNo($breakProfile->break_available)) {
+            if ($breakProfile !== null && $this->breakAvailable !== $this->displayedBreak($breakProfile)) {
                 $this->saveBreakAvailable($profiles);
                 if ($this->breakAvailableError !== '') {
                     $this->errorMessage = $this->breakAvailableError;
@@ -1784,9 +1805,23 @@ class EditEmploymentStep extends Component
         return ($this->selectedCategory()?->evening_late ?? true) ? 'YES' : 'NO';
     }
 
+    private function categoryBreakValue(): string
+    {
+        $shift = $this->shiftId ? Shift::query()->with('breaks')->find($this->shiftId) : null;
+
+        return app(TimeProfileService::class)->categoryBreakAvailable($this->selectedCategory(), $shift) ? 'YES' : 'NO';
+    }
+
     private function displayedOt(?EmploymentTimeProfile $profile): string
     {
         return $profile?->ot_mode instanceof OtMode ? $profile->ot_mode->value : $this->categoryOtValue();
+    }
+
+    private function displayedBreak(?EmploymentTimeProfile $profile): string
+    {
+        return $profile?->break_available === null
+            ? $this->categoryBreakValue()
+            : ($profile->break_available ? 'YES' : 'NO');
     }
 
     private function displayedLate(?EmploymentTimeProfile $profile): string

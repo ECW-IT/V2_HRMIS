@@ -59,17 +59,20 @@ final class TimeProfileService
             ? AttendanceMode::from(is_string($data['attendance_mode']) ? $data['attendance_mode'] : $data['attendance_mode']->value)
             : ($previous?->attendance_mode ?? AttendanceMode::PUNCH);
 
+        $e->loadMissing('employeeCategory.breaks');
+        $shift->loadMissing('breaks');
+
         $otMode = array_key_exists('ot_mode', $data)
             ? $this->optionalOtMode($data['ot_mode'])
-            : ($previous !== null ? $previous->ot_mode : OtMode::NONE);
+            : ($previous !== null ? $previous->ot_mode : null);
 
         $lateDeduction = array_key_exists('late_deduction', $data)
             ? $this->optionalBool($data['late_deduction'])
-            : ($previous !== null ? $previous->late_deduction : false);
+            : ($previous !== null ? $previous->late_deduction : null);
 
         $eveningLate = array_key_exists('evening_late', $data)
             ? $this->optionalBool($data['evening_late'])
-            : ($previous !== null ? $previous->evening_late : $this->categoryEveningLate($e));
+            : ($previous !== null ? $previous->evening_late : null);
 
         $breakAvailable = array_key_exists('break_available', $data)
             ? $this->optionalBool($data['break_available'])
@@ -79,6 +82,11 @@ final class TimeProfileService
             $otMode = OtMode::NONE;
             $lateDeduction = false;
             $eveningLate = false;
+        } else {
+            $otMode = $this->inheritOtMode($otMode, $e);
+            $lateDeduction = $this->inheritBool($lateDeduction, (bool) ($e->employeeCategory?->late_deduction ?? false));
+            $eveningLate = $this->inheritBool($eveningLate, (bool) ($e->employeeCategory?->evening_late ?? true));
+            $breakAvailable = $this->inheritBool($breakAvailable, $this->categoryBreakAvailable($e->employeeCategory, $shift));
         }
 
         $snapshot = $this->snapshot($data, $previous);
@@ -343,14 +351,25 @@ final class TimeProfileService
         return false;
     }
 
-    private function categoryEveningLate(Employment $employment): bool
+    private function inheritOtMode(?OtMode $mode, Employment $employment): ?OtMode
     {
-        $employment->loadMissing('employeeCategory');
+        if ($mode === null) {
+            return null;
+        }
 
-        return (bool) ($employment->employeeCategory?->evening_late ?? true);
+        return $mode === $this->categoryOtMode($employment->employeeCategory) ? null : $mode;
     }
 
-    private function categoryOtMode(?EmployeeCategory $category): OtMode
+    private function inheritBool(?bool $value, bool $categoryValue): ?bool
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return $value === $categoryValue ? null : $value;
+    }
+
+    public function categoryOtMode(?EmployeeCategory $category): OtMode
     {
         if ($category === null) {
             return OtMode::NONE;
@@ -365,6 +384,20 @@ final class TimeProfileService
             $evening => OtMode::EVENING,
             default => OtMode::NONE,
         };
+    }
+
+    public function categoryBreakAvailable(?EmployeeCategory $category, ?Shift $shift): bool
+    {
+        if ($category !== null) {
+            $category->loadMissing('breaks');
+            if ($category->breaks->isNotEmpty()) {
+                return true;
+            }
+        }
+
+        $shift?->loadMissing('breaks');
+
+        return $shift !== null && $shift->breaks->isNotEmpty();
     }
 
     /**

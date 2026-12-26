@@ -340,14 +340,14 @@ class EditEmploymentStepTest extends TestCase
             ->assertSee('Sent for approval');
 
         $profiles = app(TimeProfileService::class);
-        $this->assertSame(OtMode::NONE, $profiles->on($employment, '2026-06-01')->ot_mode);
+        $this->assertNull($profiles->on($employment, '2026-06-01')->ot_mode);
 
         app(ApprovalService::class)->approve(ApprovalRequest::canonical()->sole(), auth()->user());
 
         $before = $profiles->on($employment, '2026-05-31');
         $after = $profiles->on($employment, '2026-06-01');
 
-        $this->assertSame(OtMode::NONE, $before->ot_mode);
+        $this->assertNull($before->ot_mode);
         $this->assertSame($shiftId, $before->shift_id);
         $this->assertSame(OtMode::EVENING, $after->ot_mode);
         $this->assertSame($shiftId, $after->shift_id);
@@ -379,7 +379,7 @@ class EditEmploymentStepTest extends TestCase
         $before = $profiles->on($employment, '2026-05-31');
         $after = $profiles->on($employment, '2026-06-01');
 
-        $this->assertFalse($before->late_deduction);
+        $this->assertNull($before->late_deduction);
         $this->assertSame($shiftId, $before->shift_id);
         $this->assertTrue($after->late_deduction);
         $this->assertSame($shiftId, $after->shift_id);
@@ -543,7 +543,7 @@ class EditEmploymentStepTest extends TestCase
             ->assertDontSee('Default (No)')
             ->assertSeeHtml('time-field-individual');
 
-        $this->assertFalse($employment->timeProfiles()->sole()->evening_late);
+        $this->assertNull($employment->timeProfiles()->sole()->evening_late);
     }
 
     public function test_edit_form_shows_category_assigned_ot_late_early_instead_of_default(): void
@@ -603,7 +603,7 @@ class EditEmploymentStepTest extends TestCase
         $this->assertArrayNotHasKey('break_available', $request->payload['profile']);
 
         $profiles = app(TimeProfileService::class);
-        $this->assertSame(OtMode::NONE, $profiles->on($employment, '2026-06-01')?->ot_mode);
+        $this->assertNull($profiles->on($employment, '2026-06-01')?->ot_mode);
         $this->assertSame($shiftId, (int) $profiles->on($employment, '2026-06-01')?->shift_id);
 
         app(ApprovalService::class)->approve($request, auth()->user());
@@ -661,7 +661,7 @@ class EditEmploymentStepTest extends TestCase
         $this->assertTrue($request->payload['details']['hostel_available']);
 
         $this->assertFalse($employment->fresh()->hostel_available);
-        $this->assertSame(OtMode::NONE, app(TimeProfileService::class)->on($employment->fresh(), '2026-06-01')?->ot_mode);
+        $this->assertNull(app(TimeProfileService::class)->on($employment->fresh(), '2026-06-01')?->ot_mode);
         $this->assertSame($shiftId, (int) app(TimeProfileService::class)->on($employment->fresh(), '2026-06-01')?->shift_id);
     }
 
@@ -738,7 +738,7 @@ class EditEmploymentStepTest extends TestCase
 
         $this->assertSame('2026-06-30', $january->effective_to?->toDateString());
         $this->assertSame($originalShiftId, (int) $january->shift_id);
-        $this->assertSame(OtMode::NONE, $january->ot_mode);
+        $this->assertNull($january->ot_mode);
         $this->assertSame('2026-07-01', $july?->effective_from->toDateString());
         $this->assertNull($july?->effective_to);
         $this->assertSame($next->id, (int) $july?->shift_id);
@@ -799,7 +799,7 @@ class EditEmploymentStepTest extends TestCase
         $this->assertCount(2, $rows);
         $this->assertSame('2026-01-01', $january->effective_from->toDateString());
         $this->assertSame('2026-06-30', $january->effective_to?->toDateString());
-        $this->assertSame(OtMode::NONE, $january->ot_mode);
+        $this->assertNull($january->ot_mode);
         $this->assertSame('2026-07-01', $july->effective_from->toDateString());
         $this->assertNull($july->effective_to);
         $this->assertSame($next->id, (int) $july->shift_id);

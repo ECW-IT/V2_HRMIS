@@ -225,13 +225,13 @@ class HireWizard extends Component
 
     public string $attendanceMode = 'PUNCH';
 
-    public string $otMode = 'DEFAULT';
+    public string $otMode = 'NONE';
 
-    public string $lateDeduction = 'DEFAULT';
+    public string $lateDeduction = 'NO';
 
-    public string $eveningLate = 'DEFAULT';
+    public string $eveningLate = 'YES';
 
-    public string $breakAvailable = 'DEFAULT';
+    public string $breakAvailable = 'YES';
 
     // Step 4: payroll, bank and fingerprint
     public string $basicSalary = '';
@@ -328,26 +328,25 @@ class HireWizard extends Component
     public function updatedEmployeeCategoryId(): void
     {
         if ($this->employeeCategoryId === null || $this->employeeCategoryId === '') {
-            $this->otMode = 'DEFAULT';
-            $this->lateDeduction = 'DEFAULT';
-            $this->eveningLate = 'DEFAULT';
+            $this->otMode = OtMode::NONE->value;
+            $this->lateDeduction = 'NO';
+            $this->eveningLate = 'YES';
+            $this->breakAvailable = 'YES';
 
             return;
         }
 
-        $category = EmployeeCategory::query()->find($this->employeeCategoryId);
+        $category = EmployeeCategory::query()->with('breaks')->find($this->employeeCategoryId);
         if ($category === null) {
             return;
         }
 
-        $this->otMode = match (true) {
-            $category->early_ot && $category->evening_ot => OtMode::BOTH->value,
-            (bool) $category->early_ot => OtMode::MORNING->value,
-            (bool) $category->evening_ot => OtMode::EVENING->value,
-            default => OtMode::NONE->value,
-        };
+        $profiles = app(TimeProfileService::class);
+        $this->otMode = $profiles->categoryOtMode($category)->value;
         $this->lateDeduction = $category->late_deduction ? 'YES' : 'NO';
         $this->eveningLate = $category->evening_late ? 'YES' : 'NO';
+        $shift = $this->shiftId ? Shift::query()->with('breaks')->find($this->shiftId) : null;
+        $this->breakAvailable = $profiles->categoryBreakAvailable($category, $shift) ? 'YES' : 'NO';
     }
 
     public function updatedAttendanceActive(): void
@@ -1533,9 +1532,9 @@ class HireWizard extends Component
                     : ['required', 'integer', Rule::exists('designations', 'id')],
                 'locationId' => ['required', 'integer', Rule::exists('locations', 'id')],
                 'shiftId' => ['required', 'integer', Rule::exists('shifts', 'id')->where('is_active', true)],
-                'otMode' => ['required', 'in:DEFAULT,NONE,MORNING,EVENING,BOTH'],
-                'lateDeduction' => ['required', 'in:DEFAULT,YES,NO'],
-                'eveningLate' => ['required', 'in:DEFAULT,YES,NO'],
+                'otMode' => ['required', 'in:NONE,MORNING,EVENING,BOTH'],
+                'lateDeduction' => ['required', 'in:YES,NO'],
+                'eveningLate' => ['required', 'in:YES,NO'],
                 'breakAvailable' => ['required', 'in:DEFAULT,YES,NO'],
             ],
             4 => [

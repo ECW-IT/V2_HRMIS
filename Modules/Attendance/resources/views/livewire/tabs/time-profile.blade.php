@@ -16,10 +16,10 @@
             <dl class="grid grid-cols-2 gap-2 text-sm md:grid-cols-6">
                 <div><dt class="text-gray-500">Shift</dt><dd class="font-medium">{{ $current->shift->code }} — {{ $current->shift->name }}</dd></div>
                 <div><dt class="text-gray-500">Attendance</dt><dd>{{ $current->attendance_mode->value }}</dd></div>
-                <div><dt class="text-gray-500">OT mode</dt><dd>{{ $current->ot_mode?->value ?? 'Default' }}</dd></div>
-                <div><dt class="text-gray-500">Morning late</dt><dd>{{ $current->late_deduction === null ? 'Default' : ($current->late_deduction ? 'Yes' : 'No') }}</dd></div>
-                <div><dt class="text-gray-500">Evening late</dt><dd>{{ $current->evening_late === null ? 'Default' : ($current->evening_late ? 'Yes' : 'No') }}</dd></div>
-                <div><dt class="text-gray-500">Break available</dt><dd>{{ $current->break_available === null ? 'Default' : ($current->break_available ? 'Yes' : 'No') }}</dd></div>
+                <div><dt class="text-gray-500">OT mode</dt><dd>{{ $resolved['ot_mode']->value ?? '—' }}</dd></div>
+                <div><dt class="text-gray-500">Morning late</dt><dd>{{ ($resolved['late_deduction'] ?? false) ? 'Yes' : 'No' }}</dd></div>
+                <div><dt class="text-gray-500">Evening late</dt><dd>{{ ($resolved['evening_late'] ?? true) ? 'Yes' : 'No' }}</dd></div>
+                <div><dt class="text-gray-500">Break available</dt><dd>{{ $current->break_available === false ? 'No' : (($resolved['breaks'] ?? []) !== [] || $current->break_available === true ? 'Yes' : 'No') }}</dd></div>
                 <div class="md:col-span-6"><dt class="text-gray-500">Times</dt><dd>{{ $current->uses_custom_times ? 'Custom times' : "Use the shift's current times" }}</dd></div>
             </dl>
             @if ($current->uses_custom_times)
@@ -61,10 +61,10 @@
                         <td class="px-3 py-2">{{ $row->shift->code }}</td>
                         <td class="px-3 py-2">{{ $row->uses_custom_times ? 'Custom times' : 'Shift' }}</td>
                         <td class="px-3 py-2">{{ $row->attendance_mode->value }}</td>
-                        <td class="px-3 py-2">{{ $row->ot_mode?->value ?? 'Default' }}</td>
-                        <td class="px-3 py-2">{{ $row->late_deduction === null ? 'Default' : ($row->late_deduction ? 'Yes' : 'No') }}</td>
-                        <td class="px-3 py-2">{{ $row->evening_late === null ? 'Default' : ($row->evening_late ? 'Yes' : 'No') }}</td>
-                        <td class="px-3 py-2">{{ $row->break_available === null ? 'Default' : ($row->break_available ? 'Yes' : 'No') }}</td>
+                        <td class="px-3 py-2">{{ $historyResolved[$row->id]['ot_mode']->value ?? '—' }}</td>
+                        <td class="px-3 py-2">{{ ($historyResolved[$row->id]['late_deduction'] ?? false) ? 'Yes' : 'No' }}</td>
+                        <td class="px-3 py-2">{{ ($historyResolved[$row->id]['evening_late'] ?? true) ? 'Yes' : 'No' }}</td>
+                        <td class="px-3 py-2">{{ $row->break_available === false ? 'No' : ((($historyResolved[$row->id]['breaks'] ?? []) !== [] || $row->break_available === true) ? 'Yes' : 'No') }}</td>
                     </tr>
                 @empty
                     <tr><td colspan="9" class="px-3 py-4 text-center text-slate-500">No history.</td></tr>
@@ -119,7 +119,6 @@
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">OT mode</label>
                         <select wire:model="ot_mode" class="w-full rounded border px-3 py-2 text-sm">
-                            <option value="DEFAULT">Default</option>
                             @foreach ($otModes as $mode)
                                 <option value="{{ $mode->value }}">{{ $mode->value }}</option>
                             @endforeach
@@ -128,7 +127,6 @@
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">Morning late</label>
                         <select wire:model="late_deduction" class="w-full rounded border px-3 py-2 text-sm">
-                            <option value="DEFAULT">Default</option>
                             <option value="YES">Yes</option>
                             <option value="NO">No</option>
                         </select>
@@ -136,7 +134,6 @@
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">Evening late</label>
                         <select wire:model="evening_late" class="w-full rounded border px-3 py-2 text-sm">
-                            <option value="DEFAULT">Default</option>
                             <option value="YES">Yes</option>
                             <option value="NO">No</option>
                         </select>
@@ -144,7 +141,6 @@
                     <div>
                         <label class="mb-1 block text-xs font-medium text-slate-600">Break available</label>
                         <select wire:model="break_available" class="w-full rounded border px-3 py-2 text-sm">
-                            <option value="DEFAULT">Default</option>
                             <option value="YES">Yes</option>
                             <option value="NO">No</option>
                         </select>

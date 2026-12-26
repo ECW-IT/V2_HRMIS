@@ -203,7 +203,11 @@ class HireWizardTest extends TestCase
         $this->assertSame('Gampaha', $e->person->electorate_district);
         $this->assertSame('Nittambuwa North', $e->person->gn_division);
         $this->assertSame('12.5', (string) $e->person->distance_km);
-        $this->assertSame('PUNCH', app(TimeProfileService::class)->on($e, '2026-12-01')->attendance_mode->value);
+        $profile = app(TimeProfileService::class)->on($e, '2026-12-01');
+        $this->assertSame('PUNCH', $profile->attendance_mode->value);
+        $this->assertNull($profile->ot_mode);
+        $this->assertNull($profile->late_deduction);
+        $this->assertNull($profile->evening_late);
     }
 
     public function test_hire_redirects_to_the_profile_with_a_flash_message(): void
@@ -640,9 +644,9 @@ class HireWizardTest extends TestCase
             ->assertSet('lateDeduction', 'YES')
             ->assertSet('eveningLate', 'NO')
             ->set('employeeCategoryId', '')
-            ->assertSet('otMode', 'DEFAULT')
-            ->assertSet('lateDeduction', 'DEFAULT')
-            ->assertSet('eveningLate', 'DEFAULT');
+            ->assertSet('otMode', 'NONE')
+            ->assertSet('lateDeduction', 'NO')
+            ->assertSet('eveningLate', 'YES');
     }
 
     public function test_non_intern_hire_auto_issues_epf_and_skips_taken_numbers(): void

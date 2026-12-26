@@ -5,6 +5,7 @@ namespace Modules\Workflow\Support;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Attendance\Enums\AdjustmentType;
+use Modules\Attendance\Enums\OtMode;
 use Modules\Attendance\Models\AttendanceAdjustment;
 use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Services\TimeProfileService;
@@ -946,8 +947,10 @@ final class ApprovalReviewPresenter
     private static function timeProfileDiffRows(Employment $employment, array $profile): array
     {
         $from = is_string($profile['effective_from'] ?? null) ? $profile['effective_from'] : null;
-        $current = $from === null ? null : app(TimeProfileService::class)->on($employment, $from);
+        $profiles = app(TimeProfileService::class);
+        $current = $from === null ? null : $profiles->on($employment, $from);
         $current?->loadMissing('shift');
+        $resolved = $current === null ? null : $profiles->resolve($employment, $current);
 
         $rows = [];
 
@@ -962,18 +965,20 @@ final class ApprovalReviewPresenter
 
             $currentDisplay = match ($field) {
                 'shift_id' => self::shiftLabel($current?->shift_id),
-                'ot_mode' => self::otModeLabel($current?->ot_mode),
-                'late_deduction' => self::triStateLabel($current?->late_deduction),
-                'evening_late' => self::triStateLabel($current?->evening_late),
-                'break_available' => self::triStateLabel($current?->break_available),
+                'ot_mode' => $resolved['ot_mode']->value ?? self::otModeLabel($current?->ot_mode),
+                'late_deduction' => self::triStateLabel($resolved['late_deduction'] ?? $current?->late_deduction),
+                'evening_late' => self::triStateLabel($resolved['evening_late'] ?? $current?->evening_late),
+                'break_available' => self::triStateLabel($current?->break_available ?? (($resolved['breaks'] ?? []) !== [])),
                 'attendance_mode' => self::display($current?->attendance_mode),
                 default => self::display($current?->getAttribute($field)),
             };
 
             $requestedDisplay = match ($field) {
                 'shift_id' => self::shiftLabel($requested),
-                'ot_mode' => self::otModeLabel($requested),
-                'late_deduction', 'evening_late', 'break_available' => self::triStateLabel($requested),
+                'ot_mode' => self::requestedOtModeLabel($employment, $requested),
+                'late_deduction' => self::requestedBoolLabel($employment, $requested, 'late_deduction'),
+                'evening_late' => self::requestedBoolLabel($employment, $requested, 'evening_late'),
+                'break_available' => self::requestedBoolLabel($employment, $requested, 'break_available'),
                 default => self::display($requested),
             };
 
@@ -1030,10 +1035,38 @@ final class ApprovalReviewPresenter
             : trim($shift->code.' — '.$shift->name);
     }
 
+    private static function requestedOtModeLabel(Employment $employment, mixed $value): string
+    {
+        if ($value === null || $value === '' || $value === 'DEFAULT') {
+            $employment->loadMissing('employeeCategory');
+
+            return app(TimeProfileService::class)->categoryOtMode($employment->employeeCategory)->value;
+        }
+
+        return self::otModeLabel($value);
+    }
+
+    private static function requestedBoolLabel(Employment $employment, mixed $value, string $field): string
+    {
+        if ($value === null || $value === '' || $value === 'DEFAULT') {
+            $employment->loadMissing(['employeeCategory.breaks']);
+            if ($field === 'late_deduction') {
+                return ($employment->employeeCategory?->late_deduction ?? false) ? 'Yes' : 'No';
+            }
+            if ($field === 'evening_late') {
+                return ($employment->employeeCategory?->evening_late ?? true) ? 'Yes' : 'No';
+            }
+
+            return 'Yes';
+        }
+
+        return self::triStateLabel($value);
+    }
+
     private static function otModeLabel(mixed $value): string
     {
         if ($value === null || $value === '' || $value === 'DEFAULT') {
-            return 'Default';
+            return OtMode::NONE->value;
         }
 
         if ($value instanceof \BackedEnum) {
@@ -1046,7 +1079,7 @@ final class ApprovalReviewPresenter
     private static function triStateLabel(mixed $value): string
     {
         if ($value === null || $value === '' || $value === 'DEFAULT') {
-            return 'Default';
+            return 'Yes';
         }
 
         if ($value === true || $value === 1 || $value === '1' || $value === 'YES') {

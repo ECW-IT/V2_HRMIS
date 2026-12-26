@@ -23,6 +23,7 @@ use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Enums\ExitReason;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Services\EmploymentService;
+use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Models\Location;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
@@ -335,5 +336,25 @@ class TimecardServiceTest extends TestCase
         $this->assertSame(1, $written);
         $this->assertNotNull($this->tc($healthy, '2026-12-01'));
         Log::shouldHaveReceived('error')->atLeast()->once();
+    }
+
+    public function test_inherited_category_late_is_used_when_calculating_the_day(): void
+    {
+        $category = EmployeeCategory::factory()->create([
+            'late_deduction' => true,
+        ]);
+        $e = $this->hired('2026-01-01');
+        $e->update(['employee_category_id' => $category->id]);
+        app(TimeProfileService::class)->set($e, [
+            'effective_from' => '2026-01-01',
+            'shift_id' => $this->shift()->id,
+        ]);
+        $this->assertNull(app(TimeProfileService::class)->on($e, '2026-12-01')?->late_deduction);
+
+        $this->punch($e, '2026-12-01 08:10:00');
+        $this->punch($e, '2026-12-01 17:00:00');
+
+        $card = app(TimecardService::class)->compute($e->fresh(), '2026-12-01');
+        $this->assertSame(4, $card->late_in_minutes);
     }
 }

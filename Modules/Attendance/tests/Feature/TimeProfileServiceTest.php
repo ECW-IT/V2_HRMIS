@@ -15,6 +15,7 @@ use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Readiness\ReadinessService;
 use Modules\CoreHr\Services\EmploymentService;
 use Modules\Organisation\Models\EmployeeCategory;
+use Modules\Organisation\Services\EmployeeCategoryService;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -75,8 +76,15 @@ class TimeProfileServiceTest extends TestCase
 
     public function test_defaults_for_a_first_profile(): void
     {
-        $p = $this->svc->set($this->hired('2026-01-01'), ['effective_from' => '2026-01-01', 'shift_id' => $this->shift()->id]);
-        $this->assertSame([AttendanceMode::PUNCH, OtMode::NONE, false], [$p->attendance_mode, $p->ot_mode, $p->late_deduction]);
+        $employment = $this->hired('2026-01-01');
+        $p = $this->svc->set($employment, ['effective_from' => '2026-01-01', 'shift_id' => $this->shift()->id]);
+        $this->assertSame(AttendanceMode::PUNCH, $p->attendance_mode);
+        $this->assertNull($p->ot_mode);
+        $this->assertNull($p->late_deduction);
+        $this->assertNull($p->evening_late);
+        $resolved = $this->svc->resolve($employment->fresh(), $p);
+        $this->assertSame(OtMode::NONE, $resolved['ot_mode']);
+        $this->assertFalse($resolved['late_deduction']);
     }
 
     public function test_no_punch_mode_switches_off_ot_and_late(): void
@@ -120,7 +128,7 @@ class TimeProfileServiceTest extends TestCase
             'shift_id' => $this->shift()->id,
         ]);
 
-        $this->assertFalse($profile->evening_late);
+        $this->assertNull($profile->evening_late);
         $this->assertFalse($this->svc->resolve($employment->fresh(), $profile)['evening_late']);
     }
 
@@ -253,5 +261,101 @@ class TimeProfileServiceTest extends TestCase
         $resolved = $this->svc->resolve($employment->fresh(), $profile);
 
         $this->assertStringStartsWith('20:00', $resolved['breaks'][0]['start']);
+    }
+
+    public function test_category_matching_values_are_stored_as_inherit(): void
+    {
+        $category = EmployeeCategory::factory()->create([
+            'early_ot' => true,
+            'evening_ot' => false,
+            'late_deduction' => true,
+            'evening_late' => false,
+        ]);
+        $employment = $this->hired('2026-01-01');
+        $employment->update(['employee_category_id' => $category->id]);
+
+        $profile = $this->svc->set($employment, [
+            'effective_from' => '2026-01-01',
+            'shift_id' => $this->shift()->id,
+            'ot_mode' => 'MORNING',
+            'late_deduction' => 'YES',
+            'evening_late' => 'NO',
+        ]);
+
+        $this->assertNull($profile->ot_mode);
+        $this->assertNull($profile->late_deduction);
+        $this->assertNull($profile->evening_late);
+
+        $resolved = $this->svc->resolve($employment->fresh(), $profile);
+        $this->assertSame(OtMode::MORNING, $resolved['ot_mode']);
+        $this->assertTrue($resolved['late_deduction']);
+        $this->assertFalse($resolved['evening_late']);
+    }
+
+    public function test_individual_override_wins_after_the_category_master_changes(): void
+    {
+        $category = EmployeeCategory::factory()->create([
+            'early_ot' => false,
+            'evening_ot' => false,
+            'late_deduction' => false,
+            'evening_late' => true,
+        ]);
+        $employment = $this->hired('2026-01-01');
+        $employment->update(['employee_category_id' => $category->id]);
+
+        $inherit = $this->svc->set($employment, [
+            'effective_from' => '2026-01-01',
+            'shift_id' => $this->shift()->id,
+        ]);
+        $this->assertNull($inherit->ot_mode);
+
+        $override = $this->svc->set($employment, [
+            'effective_from' => '2026-01-01',
+            'shift_id' => $inherit->shift_id,
+            'ot_mode' => 'EVENING',
+            'late_deduction' => 'YES',
+        ]);
+        $this->assertSame(OtMode::EVENING, $override->ot_mode);
+        $this->assertTrue($override->late_deduction);
+
+        app(EmployeeCategoryService::class)->update($category, [
+            'early_ot' => true,
+            'evening_ot' => true,
+            'late_deduction' => false,
+            'evening_late' => false,
+        ]);
+
+        $resolved = $this->svc->resolve($employment->fresh(), $override->fresh());
+        $this->assertSame(OtMode::EVENING, $resolved['ot_mode']);
+        $this->assertTrue($resolved['late_deduction']);
+        $this->assertFalse($resolved['evening_late']);
+    }
+
+    public function test_category_master_change_updates_inherited_rules(): void
+    {
+        $category = EmployeeCategory::factory()->create([
+            'early_ot' => false,
+            'evening_ot' => false,
+            'late_deduction' => false,
+            'evening_late' => true,
+        ]);
+        $employment = $this->hired('2026-01-01');
+        $employment->update(['employee_category_id' => $category->id]);
+        $profile = $this->svc->set($employment, [
+            'effective_from' => '2026-01-01',
+            'shift_id' => $this->shift()->id,
+        ]);
+
+        app(EmployeeCategoryService::class)->update($category->fresh(), [
+            'evening_ot' => true,
+            'late_deduction' => true,
+            'evening_late' => false,
+        ]);
+
+        $resolved = $this->svc->resolve($employment->fresh(), $profile->fresh());
+        $this->assertSame(OtMode::EVENING, $resolved['ot_mode']);
+        $this->assertTrue($resolved['late_deduction']);
+        $this->assertFalse($resolved['evening_late']);
+        $this->assertNull($profile->fresh()->ot_mode);
     }
 }

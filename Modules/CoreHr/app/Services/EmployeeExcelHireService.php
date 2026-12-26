@@ -209,14 +209,16 @@ final class EmployeeExcelHireService
             $managerId = $manager->id;
         }
 
-        $otMode = $this->normalizeOtMode($data['ot_mode'] ?? '');
-        if ($otMode === null) {
+        $otRaw = trim((string) ($data['ot_mode'] ?? ''));
+        $otMode = $this->normalizeOtMode($otRaw);
+        if ($otRaw !== '' && strcasecmp($otRaw, 'Default') !== 0 && $otMode === null) {
             throw new \InvalidArgumentException("OT mode '{$data['ot_mode']}' is invalid.");
         }
 
-        $lateDeduction = ($data['late_deduction'] ?? '') === ''
-            ? false
-            : $this->parseYesNo($data['late_deduction'], 'Late deduction');
+        $lateRaw = trim((string) ($data['late_deduction'] ?? ''));
+        $lateDeduction = $lateRaw === '' || strcasecmp($lateRaw, 'Default') === 0
+            ? null
+            : $this->parseYesNo($lateRaw, 'Late deduction');
 
         $attendanceActive = ($data['attendance_active'] ?? '') === ''
             ? true
@@ -548,15 +550,13 @@ final class EmployeeExcelHireService
                 $this->compensation->addComponent($employment, strtoupper($deductionType), str_replace(',', '', $deductionAmount), $hireDate);
             }
 
-            $category = $categoryId !== null ? EmployeeCategory::query()->find($categoryId) : null;
-
             $this->timeProfiles->set($employment, [
                 'effective_from' => $hireDate,
                 'shift_id' => $shift->id,
                 'attendance_mode' => AttendanceMode::PUNCH->value,
                 'ot_mode' => $otMode,
                 'late_deduction' => $lateDeduction,
-                'evening_late' => $category?->evening_late ?? true,
+                'evening_late' => null,
             ]);
 
             if ($canEnrol) {
@@ -853,13 +853,13 @@ final class EmployeeExcelHireService
     {
         $trimmed = trim($value);
         if ($trimmed === '') {
-            return OtMode::NONE->value;
+            return null;
         }
 
         $key = strtolower(preg_replace('/\s+/', '', $trimmed) ?? '');
 
         $aliases = [
-            'default' => OtMode::NONE->value,
+            'default' => null,
             'none' => OtMode::NONE->value,
             'morning' => OtMode::MORNING->value,
             'morningonly' => OtMode::MORNING->value,
@@ -873,7 +873,7 @@ final class EmployeeExcelHireService
             '3' => OtMode::BOTH->value,
         ];
 
-        if (isset($aliases[$key])) {
+        if (array_key_exists($key, $aliases)) {
             return $aliases[$key];
         }
 

@@ -17,6 +17,7 @@ use Modules\CoreHr\Services\PersonService;
 use Modules\Leave\Database\Seeders\LeaveSeeder;
 use Modules\Leave\Models\LeaveType;
 use Modules\Organisation\Enums\OrgUnitType;
+use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Models\StaffWorkCategory;
 use Modules\Payroll\Database\Seeders\PayComponentSeeder;
@@ -592,5 +593,36 @@ class EmployeeDetailReportServiceTest extends TestCase
         $this->assertSame('116', $inactive['rows'][0][9]);
         $this->assertSame('Yes', $inactive['rows'][0][13]);
         $this->assertSame('No', $inactive['rows'][0][14]);
+    }
+
+    public function test_active_report_shows_inherited_category_ot_late_and_early(): void
+    {
+        $c = $this->company();
+        $category = EmployeeCategory::factory()->create([
+            'early_ot' => false,
+            'evening_ot' => true,
+            'late_deduction' => true,
+            'evening_late' => false,
+        ]);
+        $e = $this->hired('2026-01-01', $c, ['employee_category_id' => $category->id]);
+        app(TimeProfileService::class)->set($e, [
+            'effective_from' => '2026-01-01',
+            'shift_id' => $this->shift()->id,
+        ]);
+
+        $user = $this->loginAs('hr-manager', $c);
+        CompanyContext::set($c->id);
+
+        $active = app(HrReportService::class)->run('active', $c, [
+            'user' => $user,
+            'selected_columns' => ['employee_no', 'ot_mode', 'late_deduction', 'evening_late'],
+        ]);
+
+        $this->assertSame(['Employee no.', 'OT mode', 'Late', 'Early'], $active['headings']);
+        $this->assertSame($e->employee_no, $active['rows'][0][0]);
+        $this->assertSame('EVENING', $active['rows'][0][1]);
+        $this->assertSame('Yes', $active['rows'][0][2]);
+        $this->assertSame('No', $active['rows'][0][3]);
+        $this->assertNull($e->fresh()->timeProfiles()->sole()->ot_mode);
     }
 }

@@ -441,7 +441,6 @@
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">OT mode <span class="text-red-500">*</span></label>
                     <select wire:model="otMode" class="{{ $input }} @error('otMode') border-red-400 @enderror">
-                        <option value="DEFAULT">Default</option>
                         @foreach($otModes as $mode)
                             <option value="{{ $mode->value }}">{{ $mode->value }}</option>
                         @endforeach
@@ -454,7 +453,6 @@
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Late</label>
                     <select wire:model="lateDeduction" class="{{ $input }} @error('lateDeduction') border-red-400 @enderror">
-                        <option value="DEFAULT">Default</option>
                         <option value="YES">Yes</option>
                         <option value="NO">No</option>
                     </select>
@@ -463,7 +461,6 @@
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Early</label>
                     <select wire:model="eveningLate" class="{{ $input }} @error('eveningLate') border-red-400 @enderror">
-                        <option value="DEFAULT">Default</option>
                         <option value="YES">Yes</option>
                         <option value="NO">No</option>
                     </select>

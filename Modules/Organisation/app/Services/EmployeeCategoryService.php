@@ -2,7 +2,12 @@
 
 namespace Modules\Organisation\Services;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Modules\Attendance\Services\TimecardService;
+use Modules\Attendance\Services\TimeProfileService;
+use Modules\Calendar\Enums\PeriodStatus;
+use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Exceptions\CannotDeactivate;
@@ -55,7 +60,15 @@ final class EmployeeCategoryService
 
         $level = array_key_exists('level', $data) ? (int) $data['level'] : $category->level;
 
-        return DB::transaction(function () use ($category, $data, $name, $nameKey, $level) {
+        $before = [
+            'early_ot' => (bool) $category->early_ot,
+            'evening_ot' => (bool) $category->evening_ot,
+            'late_deduction' => (bool) $category->late_deduction,
+            'evening_late' => (bool) $category->evening_late,
+        ];
+        $breaksBefore = $category->breaks()->orderBy('id')->get(['name', 'start_time', 'end_time', 'is_paid'])->toArray();
+
+        $updated = DB::transaction(function () use ($category, $data, $name, $nameKey, $level) {
             if ($level !== $category->level) {
                 $this->moveLevel($category, $level);
             }
@@ -79,6 +92,59 @@ final class EmployeeCategoryService
 
             return $category->fresh('breaks');
         });
+
+        $breaksAfter = $updated->breaks()->orderBy('id')->get(['name', 'start_time', 'end_time', 'is_paid'])->toArray();
+        $timeChanged = $before['early_ot'] !== (bool) $updated->early_ot
+            || $before['evening_ot'] !== (bool) $updated->evening_ot
+            || $before['late_deduction'] !== (bool) $updated->late_deduction
+            || $before['evening_late'] !== (bool) $updated->evening_late
+            || $breaksBefore !== $breaksAfter;
+
+        if ($timeChanged) {
+            $this->recomputeInheritAttendance($updated);
+        }
+
+        return $updated;
+    }
+
+    private function recomputeInheritAttendance(EmployeeCategory $category): void
+    {
+        $today = Carbon::now(config('app.timezone'))->toDateString();
+        $profiles = app(TimeProfileService::class);
+        $timecards = app(TimecardService::class);
+
+        $employments = Employment::query()
+            ->where('employee_category_id', $category->id)
+            ->get();
+
+        foreach ($employments as $employment) {
+            $profile = $profiles->on($employment, $today);
+            if ($profile === null) {
+                continue;
+            }
+
+            $inherits = $profile->ot_mode === null
+                || $profile->late_deduction === null
+                || $profile->evening_late === null
+                || $profile->break_available === null;
+            if (! $inherits) {
+                continue;
+            }
+
+            $from = PayPeriod::withoutGlobalScopes()
+                ->where('company_id', $employment->company_id)
+                ->where('status', PeriodStatus::OPEN)
+                ->orderBy('start_date')
+                ->value('start_date');
+            $fromDate = $from !== null
+                ? Carbon::parse($from)->toDateString()
+                : Carbon::parse($today)->startOfMonth()->toDateString();
+            if ($fromDate < $employment->hire_date->toDateString()) {
+                $fromDate = $employment->hire_date->toDateString();
+            }
+
+            $timecards->computeRange((int) $employment->company_id, $fromDate, $today, [$employment->id]);
+        }
     }
 
     /** @param  list<array{name?: string, start_time?: string, end_time?: string, is_paid?: bool}>  $breaks */

@@ -13,6 +13,7 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Attendance\Models\BiometricEnrolment;
 use Modules\Attendance\Models\DeviceGroup;
+use Modules\Attendance\Services\TimeProfileService;
 use Modules\CoreHr\Enums\ArriveWorkFrom;
 use Modules\CoreHr\Exports\EmployeeHireTemplateExport;
 use Modules\CoreHr\Livewire\EmployeesIndex;
@@ -460,7 +461,7 @@ class EmployeeExcelHireTest extends TestCase
         $second = Employment::query()->whereHas('person', fn ($q) => $q->where('passport_no', 'PP-OT-002'))->first();
         $this->assertNotNull($first);
         $this->assertNotNull($second);
-        $this->assertSame('NONE', $first->timeProfiles()->latest('id')->first()?->ot_mode?->value);
+        $this->assertNull($first->timeProfiles()->latest('id')->first()?->ot_mode);
         $this->assertSame('EVENING', $second->timeProfiles()->latest('id')->first()?->ot_mode?->value);
     }
 
@@ -511,7 +512,8 @@ class EmployeeExcelHireTest extends TestCase
 
         $employment = Employment::query()->whereHas('person', fn ($q) => $q->where('passport_no', 'PP-EARLY-001'))->first();
         $this->assertNotNull($employment);
-        $this->assertSame(false, $employment->timeProfiles()->latest('id')->first()?->evening_late);
+        $this->assertNull($employment->timeProfiles()->latest('id')->first()?->evening_late);
+        $this->assertFalse(app(TimeProfileService::class)->resolve($employment->fresh(), $employment->timeProfiles()->latest('id')->first())['evening_late']);
     }
 
     public function test_upload_resolves_shift_time_range_and_blank_grade(): void

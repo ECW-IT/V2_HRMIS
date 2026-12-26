@@ -31,13 +31,13 @@ class TimeProfile extends Component
 
     public string $attendance_mode = 'PUNCH';
 
-    public string $ot_mode = 'DEFAULT';
+    public string $ot_mode = 'NONE';
 
-    public string $late_deduction = 'DEFAULT';
+    public string $late_deduction = 'NO';
 
-    public string $evening_late = 'DEFAULT';
+    public string $evening_late = 'YES';
 
-    public string $break_available = 'DEFAULT';
+    public string $break_available = 'YES';
 
     public bool $use_custom_times = false;
 
@@ -72,15 +72,20 @@ class TimeProfile extends Component
         $this->authorize('employee.update');
         $this->ensureNearbyPeriods();
 
-        $current = app(TimeProfileService::class)->on($this->employment, now(config('app.timezone'))->toDateString());
+        $this->employment->loadMissing('employeeCategory.breaks');
+        $profiles = app(TimeProfileService::class);
+        $current = $profiles->on($this->employment, now(config('app.timezone'))->toDateString());
         $current?->load('breaks');
+        $resolved = $current === null ? null : $profiles->resolve($this->employment, $current);
 
         $this->shift_id = $current?->shift_id;
         $this->attendance_mode = $current?->attendance_mode->value ?? AttendanceMode::PUNCH->value;
-        $this->ot_mode = $current?->ot_mode?->value ?? 'DEFAULT';
-        $this->late_deduction = $current?->late_deduction === null ? 'DEFAULT' : ($current->late_deduction ? 'YES' : 'NO');
-        $this->evening_late = $current?->evening_late === null ? 'DEFAULT' : ($current->evening_late ? 'YES' : 'NO');
-        $this->break_available = $current?->break_available === null ? 'DEFAULT' : ($current->break_available ? 'YES' : 'NO');
+        $this->ot_mode = $resolved['ot_mode']->value ?? OtMode::NONE->value;
+        $this->late_deduction = ($resolved['late_deduction'] ?? false) ? 'YES' : 'NO';
+        $this->evening_late = ($resolved['evening_late'] ?? true) ? 'YES' : 'NO';
+        $this->break_available = $current?->break_available === null
+            ? ($profiles->categoryBreakAvailable($this->employment->employeeCategory, $current?->shift) ? 'YES' : 'NO')
+            : ($current->break_available ? 'YES' : 'NO');
         $this->effective_from = now(config('app.timezone'))->toDateString();
         $this->pay_period_id = null;
         $this->use_custom_times = (bool) $current?->uses_custom_times;
@@ -138,10 +143,10 @@ class TimeProfile extends Component
             'effective_from' => ['required', 'date_format:Y-m-d'],
             'shift_id' => ['required', 'integer', 'exists:shifts,id'],
             'attendance_mode' => ['required'],
-            'ot_mode' => ['required', 'in:DEFAULT,NONE,MORNING,EVENING,BOTH'],
-            'late_deduction' => ['required', 'in:DEFAULT,YES,NO'],
-            'evening_late' => ['required', 'in:DEFAULT,YES,NO'],
-            'break_available' => ['required', 'in:DEFAULT,YES,NO'],
+            'ot_mode' => ['required', 'in:NONE,MORNING,EVENING,BOTH'],
+            'late_deduction' => ['required', 'in:YES,NO'],
+            'evening_late' => ['required', 'in:YES,NO'],
+            'break_available' => ['required', 'in:YES,NO'],
         ];
 
         if ($this->use_custom_times) {
@@ -185,18 +190,28 @@ class TimeProfile extends Component
             ->orderByDesc('effective_from')
             ->get();
 
-        $current = app(TimeProfileService::class)->on(
+        $profiles = app(TimeProfileService::class);
+        $current = $profiles->on(
             $this->employment,
             now(config('app.timezone'))->toDateString(),
         );
         $current?->load('breaks');
+        $resolved = $current === null ? null : $profiles->resolve($this->employment, $current);
 
         $category = $this->employment->employee_category_id === null
             ? null
             : EmployeeCategory::query()->with('breaks')->find($this->employment->employee_category_id);
 
+        $historyResolved = $history->mapWithKeys(function (EmploymentTimeProfile $row) use ($profiles) {
+            $row->loadMissing(['shift.breaks', 'breaks']);
+
+            return [$row->id => $profiles->resolve($this->employment, $row)];
+        });
+
         return view('attendance::livewire.tabs.time-profile', [
             'current' => $current,
+            'resolved' => $resolved,
+            'historyResolved' => $historyResolved,
             'categoryTimeStatus' => $category?->timeRuleSummary() ?? '',
             'history' => $history,
             'shifts' => Shift::query()->where('is_active', true)->orderBy('code')->get(),
