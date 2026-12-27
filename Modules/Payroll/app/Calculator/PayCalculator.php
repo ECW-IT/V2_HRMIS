@@ -46,6 +46,7 @@ final class PayCalculator
 
         $this->addBasic($lines, $in, $B, $E, $C);
         $this->addOt($lines, $in, $nightHoursHundredths);
+        $this->addSuperOt($lines, $in);
         $this->addExtraDay($lines, $in, $B, $E, $X);
         $this->addHolidayWork($lines, $in, $B);
         $this->addAttendance($lines, $in, $E, $C);
@@ -193,6 +194,32 @@ final class PayCalculator
         $qtyHundredths = Money::ratio($payableMinutes, 100, 60);
         $spec = $in->components['OT'];
         $lines[] = $this->line($spec, Money::fromCents($qtyHundredths), $in->otRate, Money::fromCents($amount));
+    }
+
+    /** @param  list<PayLine>  $lines */
+    private function addSuperOt(array &$lines, PayInput $in): void
+    {
+        if ($in->superOtMinutes <= 0) {
+            return;
+        }
+
+        $rate = Money::toCents($in->superOtRate);
+        if ($rate <= 0) {
+            return;
+        }
+
+        $amount = Money::ratio($rate, $in->superOtMinutes, 60);
+        if ($amount === 0) {
+            return;
+        }
+
+        $spec = $in->components['SUPER_OT'] ?? null;
+        if ($spec === null) {
+            throw new PayCalculationError('Missing pay component SUPER_OT.');
+        }
+
+        $qtyHundredths = Money::ratio($in->superOtMinutes, 100, 60);
+        $lines[] = $this->line($spec, Money::fromCents($qtyHundredths), $in->superOtRate, Money::fromCents($amount));
     }
 
     /** @param  list<PayLine>  $lines */

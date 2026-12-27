@@ -19,10 +19,12 @@ use Modules\CoreHr\Exports\EmployeeHireTemplateExport;
 use Modules\CoreHr\Livewire\EmployeesIndex;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Models\Region;
+use Modules\Organisation\Models\Company;
 use Modules\Organisation\Models\Designation;
 use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Models\Location;
 use Modules\Organisation\Models\OrgUnit;
+use Modules\Payroll\Database\Seeders\PayRuleSeeder;
 use Modules\Payroll\Enums\CalcMethod;
 use Modules\Payroll\Enums\ComponentKind;
 use Modules\Payroll\Enums\OtRateMode;
@@ -40,6 +42,14 @@ class EmployeeExcelHireTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
+    }
+
+    protected function company(array $attrs = []): Company
+    {
+        $company = Company::factory()->create($attrs);
+        $this->seed(PayRuleSeeder::class);
+
+        return $company;
     }
 
     public function test_download_hire_template_requires_create_permission(): void

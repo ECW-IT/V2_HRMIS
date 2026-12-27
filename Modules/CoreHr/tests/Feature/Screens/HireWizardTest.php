@@ -29,6 +29,7 @@ use Modules\Organisation\Models\Designation;
 use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Payroll\Database\Seeders\PayComponentSeeder;
+use Modules\Payroll\Database\Seeders\PayRuleSeeder;
 use Modules\Payroll\Enums\OtRateMode;
 use Modules\Payroll\Models\AttendanceAllowanceTier;
 use Modules\Payroll\Models\PayComponent;
@@ -46,6 +47,14 @@ class HireWizardTest extends TestCase
     {
         $this->seed(RegionSeeder::class);
         $this->seed(RelationshipSeeder::class);
+    }
+
+    protected function company(array $attrs = []): Company
+    {
+        $company = Company::factory()->create($attrs);
+        $this->seed(PayRuleSeeder::class);
+
+        return $company;
     }
 
     /** @return array<string, mixed> */
@@ -192,6 +201,7 @@ class HireWizardTest extends TestCase
         $this->assertNotNull($comp);
         $this->assertSame('55000.00', $comp->basic_salary);
         $this->assertSame(OtRateMode::CALCULATED, $comp->ot_rate_mode);
+        $this->assertSame('343.75', $comp->ot_rate);
         $this->assertSame($e->id, app(EnrolmentService::class)->resolve('D01', 116, '2026-12-01 08:00:00'));
         $this->assertSame('0771234567', $e->person->contacts()->where('type', 'MOBILE')->sole()->value);
         $address = $e->person->addresses()->where('type', 'PERMANENT')->sole();
@@ -1189,5 +1199,35 @@ class HireWizardTest extends TestCase
         $this->assertTrue($e->food_breakfast);
         $this->assertTrue($e->food_lunch);
         $this->assertFalse($e->food_dinner);
+    }
+
+    public function test_hire_saves_super_ot_rate_and_review_shows_it(): void
+    {
+        $c = $this->company();
+        $this->loginAs('hr-manager', $c);
+
+        $this->walkToReview((string) $c->id)
+            ->set('step', 4)
+            ->set('superOtRate', '100.00')
+            ->assertSee('Super OT Rate')
+            ->assertSee('100.00')
+            ->assertViewHas('salarySummaryRows', function (array $rows): bool {
+                foreach ($rows as $row) {
+                    if (($row['label'] ?? '') === 'Super OT Rate' && ($row['amount'] ?? '') === '100.00') {
+                        return true;
+                    }
+                }
+
+                return false;
+            })
+            ->call('next')
+            ->assertSee('Super OT Rate')
+            ->assertSee('100.00')
+            ->call('hire')
+            ->assertHasNoErrors()
+            ->assertRedirect();
+
+        $e = Employment::sole();
+        $this->assertSame('100.00', app(CompensationService::class)->on($e, $e->hire_date)->super_ot_rate);
     }
 }

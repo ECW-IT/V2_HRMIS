@@ -18,6 +18,7 @@ use Modules\Attendance\Services\SummaryService;
 use Modules\Attendance\Summaries\SummaryCalculator;
 use Modules\Attendance\Summaries\SummaryFigures;
 use Modules\Attendance\Support\AttendanceNav;
+use Modules\Attendance\Support\OtHours;
 use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Models\Employment;
@@ -161,7 +162,8 @@ class PeriodSummary extends Component
         $summaries = app(SummaryService::class);
         $rows = [];
         $totals = array_fill(0, count(PeriodSummaryColumns::headings()), 0.0);
-        $totalLabels = [3, 4, 5, 6, 7, 8, 9];
+        $totalLabels = [3, 4, 5, 6, 7, 8];
+        $otMinutesTotal = 0;
 
         foreach ($employments as $employment) {
             if ($useStored) {
@@ -189,12 +191,13 @@ class PeriodSummary extends Component
                 $this->days($values['extra']),
                 $this->days($values['nopay']),
                 (string) $values['late_chargeable'],
-                $this->hours($values['ot_normal']),
+                OtHours::display((int) $values['ot_normal']),
             ];
 
             foreach ($totalLabels as $index) {
                 $totals[$index] += (float) $cells[$index];
             }
+            $otMinutesTotal += (int) $values['ot_normal'];
 
             $nopayOverride = $overrides->first(fn (SummaryOverride $row) => $row->field === OverrideField::NOPAY_DAYS);
             $lateOverride = $overrides->first(fn (SummaryOverride $row) => $row->field === OverrideField::LATE_MINUTES_CHARGEABLE);
@@ -213,6 +216,7 @@ class PeriodSummary extends Component
             ? (in_array($index, [8], true) ? (string) (int) round($totals[$index]) : $this->days($totals[$index]))
             : '', array_keys($totals));
         $totalRow[0] = 'Total';
+        $totalRow[9] = OtHours::display($otMinutesTotal);
 
         $export = array_map(fn (array $row) => $row['cells'], $rows);
         $export[] = $totalRow;
@@ -313,11 +317,6 @@ class PeriodSummary extends Component
     private function days(float|int|string $value): string
     {
         return number_format((float) $value, 2);
-    }
-
-    private function hours(float|int|string $minutes): string
-    {
-        return number_format(((float) $minutes) / 60, 2);
     }
 
     private function syncVersion(): void

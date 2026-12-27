@@ -46,6 +46,7 @@ class PeriodTimeSummaryFactory extends Factory
             'late_minutes_chargeable' => 0,
             'ot_normal_minutes' => 0,
             'ot_double_minutes' => 0,
+            'super_ot_minutes' => 0,
             'has_override' => false,
             'created_at' => now(),
         ];

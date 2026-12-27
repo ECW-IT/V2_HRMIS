@@ -13,7 +13,7 @@ final class TimecardsExport implements FromArray, WithHeadings
     /** @return list<string> */
     public function headings(): array
     {
-        return ['Date', 'First in', 'Last out', 'Day', 'Day value', 'Morning late', 'Evening late', 'OT minutes'];
+        return ['Date', 'First in', 'Last out', 'Day', 'Day value', 'Morning late', 'Evening late', 'OT'];
     }
 
     /** @return list<list<string>> */

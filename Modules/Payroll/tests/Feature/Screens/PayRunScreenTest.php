@@ -225,6 +225,140 @@ class PayRunScreenTest extends TestCase
         $this->assertSame(PayRunStatus::CALCULATED, $run->fresh()->status);
     }
 
+    public function test_recalculate_shows_the_processing_time(): void
+    {
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $this->travelTo('2026-12-15');
+
+        $company = $this->company();
+        $officer = $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $employment = $this->paid('2026-01-01', $company);
+        app(PayRuleService::class)->setExtraDayMethod(
+            $this->categoryFor($employment),
+            ExtraDayMethod::HOURLY,
+            '2026-01-01',
+        );
+
+        $period = app(PayPeriodService::class)->ensure($company, 2026, 12);
+        $run = app(PayRunService::class)->open($period, $officer);
+        app(PayRunService::class)->calculate($run, $officer);
+
+        Livewire::test(PayRunShow::class, ['run' => $run->fresh()])
+            ->assertSee('Calculating pay run. Processing time:')
+            ->call('recalculate', $employment->id)
+            ->assertSee('Calculated in')
+            ->assertSee('sec')
+            ->assertSet('processingLabel', fn (?string $label) => is_string($label) && str_starts_with($label, 'Calculated in'));
+    }
+
+    public function test_employee_number_search_calculates_only_that_employee_and_shows_processing_time(): void
+    {
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $this->travelTo('2026-12-15');
+
+        $company = $this->company();
+        $officer = $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $first = $this->paid('2026-01-01', $company);
+        $second = $this->paid('2026-01-01', $company);
+        foreach ([$first, $second] as $employment) {
+            app(PayRuleService::class)->setExtraDayMethod(
+                $this->categoryFor($employment),
+                ExtraDayMethod::HOURLY,
+                '2026-01-01',
+            );
+        }
+
+        $period = app(PayPeriodService::class)->ensure($company, 2026, 12);
+        $run = app(PayRunService::class)->open($period, $officer);
+        app(PayRunService::class)->calculate($run, $officer);
+
+        $other = PayRunEmployee::query()
+            ->where('pay_run_id', $run->id)
+            ->where('employment_id', $second->id)
+            ->firstOrFail();
+        $otherId = (int) $other->id;
+        $otherNet = (string) $other->net_pay;
+
+        Livewire::test(PayRunShow::class, ['run' => $run->fresh()])
+            ->set('filterEmployeeNo', $first->employee_no)
+            ->assertSee('Calculating pay run. Processing time:')
+            ->call('calculate')
+            ->assertSee('Calculated in')
+            ->assertSee('sec')
+            ->assertSet('processingLabel', fn (?string $label) => is_string($label) && str_starts_with($label, 'Calculated in'))
+            ->assertSee($first->employee_no)
+            ->assertDontSee($second->employee_no);
+
+        $freshOther = PayRunEmployee::query()
+            ->where('pay_run_id', $run->id)
+            ->where('employment_id', $second->id)
+            ->firstOrFail();
+        $this->assertSame($otherId, (int) $freshOther->id);
+        $this->assertSame($otherNet, (string) $freshOther->net_pay);
+        $this->assertSame(
+            1,
+            PayRunEmployee::query()->where('pay_run_id', $run->id)->where('employment_id', $first->id)->count(),
+        );
+    }
+
+    public function test_calling_name_search_calculates_only_that_employee_and_shows_processing_time(): void
+    {
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $this->travelTo('2026-12-15');
+
+        $company = $this->company();
+        $officer = $this->loginAs('payroll-officer', $company);
+        CompanyContext::set($company->id);
+
+        $first = $this->paid('2026-01-01', $company);
+        $second = $this->paid('2026-01-01', $company);
+        $first->person->update(['calling_name' => 'Avishka']);
+        $second->person->update(['calling_name' => 'Nimal']);
+        foreach ([$first, $second] as $employment) {
+            app(PayRuleService::class)->setExtraDayMethod(
+                $this->categoryFor($employment),
+                ExtraDayMethod::HOURLY,
+                '2026-01-01',
+            );
+        }
+
+        $period = app(PayPeriodService::class)->ensure($company, 2026, 12);
+        $run = app(PayRunService::class)->open($period, $officer);
+        app(PayRunService::class)->calculate($run, $officer);
+
+        $other = PayRunEmployee::query()
+            ->where('pay_run_id', $run->id)
+            ->where('employment_id', $second->id)
+            ->firstOrFail();
+        $otherId = (int) $other->id;
+        $otherNet = (string) $other->net_pay;
+
+        Livewire::test(PayRunShow::class, ['run' => $run->fresh()])
+            ->set('filterCallingName', 'Avishka')
+            ->assertSee('Calculating pay run. Processing time:')
+            ->call('calculate')
+            ->assertSee('Calculated in')
+            ->assertSee('sec')
+            ->assertSet('processingLabel', fn (?string $label) => is_string($label) && str_starts_with($label, 'Calculated in'))
+            ->assertSee($first->employee_no)
+            ->assertDontSee($second->employee_no);
+
+        $freshOther = PayRunEmployee::query()
+            ->where('pay_run_id', $run->id)
+            ->where('employment_id', $second->id)
+            ->firstOrFail();
+        $this->assertSame($otherId, (int) $freshOther->id);
+        $this->assertSame($otherNet, (string) $freshOther->net_pay);
+        $this->assertSame(
+            1,
+            PayRunEmployee::query()->where('pay_run_id', $run->id)->where('employment_id', $first->id)->count(),
+        );
+    }
+
     public function test_calculate_shows_a_blocked_message_and_leaves_the_run_draft(): void
     {
         $company = $this->company();

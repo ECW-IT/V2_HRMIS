@@ -251,6 +251,8 @@ final class PayRunOverrideService
                 absentDays: $input->absentDays,
                 holidayDaysWorked: $input->holidayDaysWorked,
                 hasEpfNumber: $input->hasEpfNumber,
+                superOtMinutes: $input->superOtMinutes,
+                superOtRate: $input->superOtRate,
             );
             app(PayCalculator::class)->calculate($trial);
         } catch (PayCalculationError $ex) {

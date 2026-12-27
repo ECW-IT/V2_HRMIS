@@ -32,6 +32,7 @@ final class TimecardService
         private readonly PayPeriodService $periods,
         private readonly HolidayService $holidays,
         private readonly DayPayRulesProvider $dayPayRules,
+        private readonly SuperOtAllowanceService $superOtAllowances,
     ) {}
 
     /** @return list<CarbonImmutable> */
@@ -136,6 +137,10 @@ final class TimecardService
                 'early_out_minutes' => 0,
                 'ot_morning_minutes' => 0,
                 'ot_evening_minutes' => 0,
+                'super_ot_minutes' => 0,
+                'super_ot_status' => null,
+                'super_ot_from' => null,
+                'super_ot_to' => null,
                 'is_holiday' => $isHoliday,
                 'exception' => TimecardException::NO_PROFILE,
                 'computed_at' => now(),
@@ -157,6 +162,12 @@ final class TimecardService
                 $this->dayPayRules->forEmployment($employment, $day),
             );
 
+            $coversSuperOt = $this->superOtAllowances->covers((int) $employment->company_id, $day);
+            $superOtMinutes = $coversSuperOt ? $result->superOtMinutes : 0;
+            $superOtStatus = $coversSuperOt ? $result->superOtStatus : null;
+            $superOtFrom = $coversSuperOt ? $result->superOtFrom : null;
+            $superOtTo = $coversSuperOt ? $result->superOtTo : null;
+
             $engine = [
                 'company_id' => $employment->company_id,
                 'employment_id' => $employment->id,
@@ -173,6 +184,10 @@ final class TimecardService
                 'early_out_minutes' => $result->earlyOutMinutes,
                 'ot_morning_minutes' => $result->otMorningMinutes,
                 'ot_evening_minutes' => $result->otEveningMinutes,
+                'super_ot_minutes' => $superOtMinutes,
+                'super_ot_status' => $superOtStatus,
+                'super_ot_from' => $superOtFrom?->format('Y-m-d H:i:s'),
+                'super_ot_to' => $superOtTo?->format('Y-m-d H:i:s'),
                 'is_holiday' => $isHoliday,
                 'exception' => $result->exception,
                 'computed_at' => now(),

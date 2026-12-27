@@ -240,6 +240,8 @@ class HireWizard extends Component
 
     public string $otRate = '';
 
+    public string $superOtRate = '';
+
     public string $attendanceTierCode = '';
 
     public bool $isCash = false;
@@ -467,6 +469,11 @@ class HireWizard extends Component
     public function updatedOtRate(): void
     {
         $this->otRate = $this->formatMoneyLive($this->otRate);
+    }
+
+    public function updatedSuperOtRate(): void
+    {
+        $this->superOtRate = $this->formatMoneyLive($this->superOtRate);
     }
 
     public function updatedPayDraftAmount(): void
@@ -1545,6 +1552,7 @@ class HireWizard extends Component
                     'string',
                     'max:25',
                 ],
+                'superOtRate' => ['nullable', 'string', 'max:25'],
                 'attendanceTierCode' => ['nullable', 'string', 'max:10'],
                 'isCash' => ['boolean'],
                 'bankId' => [$this->isCash ? 'nullable' : 'required', 'integer'],
@@ -1894,6 +1902,7 @@ class HireWizard extends Component
             'basic_salary' => $this->type === EmploymentType::INTERN->value ? '0.00' : $this->plainMoney($this->basicSalary),
             'ot_rate_mode' => $this->otRateMode,
             'ot_rate' => $this->plainMoney($this->otRate) !== '' ? $this->plainMoney($this->otRate) : null,
+            'super_ot_rate' => $this->plainMoney($this->superOtRate) !== '' ? $this->plainMoney($this->superOtRate) : null,
             'attendance_tier_code' => trim($this->attendanceTierCode) !== '' ? trim($this->attendanceTierCode) : null,
             'change_reason' => 'Hire',
         ];
@@ -1924,6 +1933,7 @@ class HireWizard extends Component
     {
         $this->basicSalary = $this->plainMoney($this->basicSalary);
         $this->otRate = $this->plainMoney($this->otRate);
+        $this->superOtRate = $this->plainMoney($this->superOtRate);
         $this->hostelPaidAmount = $this->plainMoney($this->hostelPaidAmount);
         $this->earningComponents = $this->plainMoneyRows($this->earningComponents);
         $this->deductionComponents = $this->plainMoneyRows($this->deductionComponents);
@@ -1933,6 +1943,7 @@ class HireWizard extends Component
     {
         $this->basicSalary = $this->formatMoneyDisplay($this->basicSalary);
         $this->otRate = $this->formatMoneyDisplay($this->otRate);
+        $this->superOtRate = $this->formatMoneyDisplay($this->superOtRate);
         $this->hostelPaidAmount = $this->formatMoneyDisplay($this->hostelPaidAmount);
         $this->earningComponents = $this->formatMoneyRows($this->earningComponents);
         $this->deductionComponents = $this->formatMoneyRows($this->deductionComponents);
@@ -2046,6 +2057,7 @@ class HireWizard extends Component
             str_contains($message, 'Device user ID') => 'deviceUserId',
             str_contains($message, 'Hire date') => 'hireDate',
             str_contains($message, 'Basic salary') || str_contains($message, 'intern must have a basic salary') => 'basicSalary',
+            str_contains($message, 'Super OT rate') => 'superOtRate',
             str_contains($message, 'OT rate') => 'otRate',
             str_contains($message, 'attendance tier') => 'attendanceTierCode',
             default => null,
@@ -2181,6 +2193,17 @@ class HireWizard extends Component
             'amount' => $this->otRateMode === OtRateMode::FIXED->value && $otPlain !== '' && is_numeric($otPlain)
                 ? $this->formatMoneyDisplay($otPlain)
                 : ($this->otRateMode === OtRateMode::CALCULATED->value ? 'Calculated' : '0.00'),
+            'removable' => false,
+            'kind' => null,
+            'index' => null,
+        ];
+
+        $superOtPlain = $this->plainMoney($this->superOtRate);
+        $rows[] = [
+            'label' => 'Super OT Rate',
+            'amount' => $superOtPlain !== '' && is_numeric($superOtPlain)
+                ? $this->formatMoneyDisplay($superOtPlain)
+                : '0.00',
             'removable' => false,
             'kind' => null,
             'index' => null,
@@ -2437,6 +2460,7 @@ class HireWizard extends Component
                 'Fixed OT rate' => $this->otRateMode === OtRateMode::FIXED->value && $this->otRate !== ''
                     ? $this->formatMoneyDisplay($this->otRate)
                     : '—',
+                'Super OT Rate' => $this->superOtRate !== '' ? $this->formatMoneyDisplay($this->superOtRate) : '—',
                 'Attendance tier' => $dash($this->attendanceTierCode),
                 'Earnings' => $this->payComponentsSummary($this->earningComponents),
                 'Deductions' => $this->payComponentsSummary($this->deductionComponents),

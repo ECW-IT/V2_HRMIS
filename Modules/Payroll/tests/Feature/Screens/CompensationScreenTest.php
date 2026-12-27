@@ -28,6 +28,7 @@ class CompensationScreenTest extends TestCase
     {
         $this->seed(RolesAndPermissionsSeeder::class);
         $company = $this->company();
+        $this->seed(PayRuleSeeder::class);
         $guest = User::factory()->forCompanies([$company])->create(['must_change_password' => false]);
         $this->actingAs($guest);
         $this->get(route('payroll.compensation'))->assertForbidden();
@@ -56,8 +57,8 @@ class CompensationScreenTest extends TestCase
     {
         $this->seed(RolesAndPermissionsSeeder::class);
         $this->seed(PayComponentSeeder::class);
-        $this->seed(PayRuleSeeder::class);
         $company = $this->company();
+        $this->seed(PayRuleSeeder::class);
         $this->loginAs('super-admin', $company);
         CompanyContext::set($company->id);
 

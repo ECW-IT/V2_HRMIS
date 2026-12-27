@@ -26,6 +26,7 @@ class EmployeeCompensationFactory extends Factory
             'basic_salary' => '60000.00',
             'ot_rate_mode' => OtRateMode::CALCULATED,
             'ot_rate' => null,
+            'super_ot_rate' => null,
             'attendance_tier_code' => null,
             'change_reason' => null,
             'approval_request_id' => null,

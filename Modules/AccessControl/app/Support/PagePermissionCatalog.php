@@ -142,6 +142,7 @@ final class PagePermissionCatalog
 
             self::page('attendance.board', 'Daily board', self::MODULE_ATTENDANCE, 'Time', 'nav.attendance.board', ['timecard.view'], ['attendance.adjust', 'ot.approve', 'late.waive']),
             self::page('attendance.incomplete', 'Incomplete attendance', self::MODULE_ATTENDANCE, 'Time', 'nav.attendance.incomplete', ['timecard.view'], ['attendance.adjust']),
+            self::page('attendance.super-ot-allowance', 'Super OT allowance', self::MODULE_ATTENDANCE, 'Time', 'nav.attendance.super-ot-allowance', ['timecard.view'], ['attendance.adjust']),
             self::page('attendance.timecards', 'Timecards', self::MODULE_ATTENDANCE, 'Time', 'nav.attendance.timecards', ['timecard.view'], ['attendance.adjust', 'ot.approve', 'late.waive']),
             self::page('attendance.exceptions', 'Exceptions', self::MODULE_ATTENDANCE, 'Time', 'nav.attendance.exceptions', ['timecard.view'], ['attendance.adjust']),
             self::page('attendance.ot', 'OT approval', self::MODULE_ATTENDANCE, 'Time', 'nav.attendance.ot', ['timecard.view'], ['ot.approve']),

@@ -360,6 +360,33 @@ class InputBuilderTest extends TestCase
         $this->assertSame('4000.00', $result->amount('MEALS'));
     }
 
+    public function test_input_includes_super_ot_minutes_and_rate(): void
+    {
+        $e = $this->paid(comp: ['super_ot_rate' => '500.00']);
+        $by = $this->officer($e->company);
+        $this->ensureHourly($e, $by);
+
+        $p = $this->closedPeriod($e->company);
+        $this->summary($e, $p, ['super_ot_minutes' => 390]);
+        $run = app(PayRunService::class)->open($p, $by);
+        $summary = app(SummaryService::class)->final($p)->firstWhere('employment_id', $e->id);
+        $built = app(InputBuilder::class)->build(
+            $summary,
+            $run,
+            app(PayRuleService::class)->rulesFor($e->company, $p->end_date),
+            $this->specs(),
+        );
+
+        $this->assertSame(390, $built['input']->superOtMinutes);
+        $this->assertSame('500.00', $built['input']->superOtRate);
+        $this->assertSame(390, $built['snapshot']['super_ot_minutes']);
+        $this->assertSame('500.00', $built['snapshot']['super_ot_rate']);
+
+        $result = app(PayCalculator::class)->calculate($built['input']);
+        $this->assertSame('6.50', $result->line('SUPER_OT')?->quantity);
+        $this->assertSame('3250.00', $result->amount('SUPER_OT'));
+    }
+
     private function specs(): array
     {
         $out = [];

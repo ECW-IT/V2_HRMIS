@@ -1,4 +1,4 @@
-﻿@php
+@php
     $fullName = trim((string) ($person->full_name ?: implode(' ', array_filter([
         $person->first_name,
         $person->middle_name,
@@ -157,8 +157,11 @@
     if ($canViewCompensation) {
         $salaryFields['Basic salary'] = $compensation ? number_format((float) $compensation->basic_salary, 2, '.', ',') : '—';
         $salaryFields['OT rate mode'] = $compensation?->ot_rate_mode?->value ?? '—';
-        $salaryFields['Fixed OT rate'] = ($compensation?->ot_rate_mode?->value === 'FIXED' && $compensation->ot_rate !== null)
+        $salaryFields['OT rate'] = $compensation?->ot_rate !== null
             ? number_format((float) $compensation->ot_rate, 2, '.', ',')
+            : '—';
+        $salaryFields['Super OT Rate'] = $compensation?->super_ot_rate !== null
+            ? number_format((float) $compensation->super_ot_rate, 2, '.', ',')
             : '—';
         $salaryFields['Attendance Allowance'] = $compensation?->attendance_tier_code ?: '—';
         if ($earningFields === []) {

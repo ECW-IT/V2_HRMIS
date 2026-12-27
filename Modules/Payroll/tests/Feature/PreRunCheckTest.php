@@ -199,6 +199,7 @@ class PreRunCheckTest extends TestCase
         $this->assertSame(1, $missing->count);
         $this->assertSame([$employment->id], $missing->employmentIds);
 
+        $this->seed(PayRuleSeeder::class);
         app(CompensationService::class)->set($employment, '2026-01-01', [
             'basic_salary' => '60000.00',
             'ot_rate_mode' => OtRateMode::CALCULATED,

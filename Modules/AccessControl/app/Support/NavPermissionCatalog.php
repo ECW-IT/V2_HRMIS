@@ -56,6 +56,7 @@ final class NavPermissionCatalog
                 'items' => [
                     ['permission' => 'nav.attendance.board', 'label' => 'Daily board'],
                     ['permission' => 'nav.attendance.incomplete', 'label' => 'Incomplete attendance'],
+                    ['permission' => 'nav.attendance.super-ot-allowance', 'label' => 'Super OT allowance'],
                     ['permission' => 'nav.attendance.timecards', 'label' => 'Timecards'],
                     ['permission' => 'nav.attendance.exceptions', 'label' => 'Exceptions'],
                     ['permission' => 'nav.attendance.ot', 'label' => 'OT approval'],

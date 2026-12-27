@@ -541,6 +541,23 @@ class EmployeeProfileTest extends TestCase
         $this->assertSame('0772222333', $contact->fresh()->value);
     }
 
+    public function test_profile_shows_super_ot_rate_only_with_compensation_view(): void
+    {
+        $e = $this->paid('2026-01-01', comp: ['super_ot_rate' => '100.00']);
+
+        $this->loginAs('hr-manager', $e->company);
+        $this->get(route('employees.show', $e))
+            ->assertOk()
+            ->assertSee('Super OT Rate')
+            ->assertSee('100.00');
+
+        $this->loginAs('hr-officer', $e->company);
+        $this->get(route('employees.show', $e))
+            ->assertOk()
+            ->assertDontSee('Super OT Rate')
+            ->assertDontSee('100.00');
+    }
+
     private function approvePending(): void
     {
         $request = ApprovalRequest::query()->where('status', 'PENDING')->latest('id')->firstOrFail();

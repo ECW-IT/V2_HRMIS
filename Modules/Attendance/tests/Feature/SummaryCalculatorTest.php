@@ -311,6 +311,19 @@ class SummaryCalculatorTest extends TestCase
         $this->assertSame(2.0, $f->workedDays);
     }
 
+    public function test_period_summary_sums_complete_super_ot_minutes(): void
+    {
+        $shift = $this->shift(['breaks' => []]);
+        $e = $this->profiled('2026-01-01', profile: ['ot_mode' => 'EVENING', 'shift_id' => $shift->id]);
+        $this->allowSuperOt($e->company);
+        $this->work($e, [
+            '2026-12-01' => ['08:00', '17:00', '18:00', '20:30'],
+            '2026-12-02' => ['08:00', '17:00', '18:00'],
+        ]);
+
+        $this->assertSame(150, $this->fig($e)->superOtMinutes);
+    }
+
     private function approveLate(Employment $e): void
     {
         Carbon::setTestNow('2026-12-20 09:00:00');

@@ -5,6 +5,7 @@ namespace Modules\Attendance\Tests\Unit;
 use Carbon\CarbonImmutable;
 use Modules\Attendance\Enums\DayType;
 use Modules\Attendance\Enums\OtMode;
+use Modules\Attendance\Enums\SuperOtStatus;
 use Modules\Attendance\Enums\TimecardException;
 use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Timecards\DayCalculator;
@@ -328,5 +329,87 @@ class DayCalculatorTest extends TestCase
         ];
 
         return (new DayCalculator)->calculate($this->workDate, $s, [], OtMode::EVENING, false, $punches, true, $rules);
+    }
+
+    /** @return array<string, string> */
+    private function eveningShift(): array
+    {
+        return [
+            'start_time' => '08:30:00',
+            'end_time' => '17:30:00',
+            'late_from' => '08:36:00',
+            'morning_cutoff' => '10:30:00',
+            'half_day_from' => '12:30:00',
+            'early_leave_from' => '15:30:00',
+        ];
+    }
+
+    public function test_super_ot_is_zero_when_ot_mode_is_morning_only(): void
+    {
+        $r = $this->calc(['08:30', '17:30', '18:00', '20:30'], OtMode::MORNING, breaks: [], shift: $this->eveningShift());
+        $this->assertSame([0, null], [$r->superOtMinutes, $r->superOtStatus]);
+    }
+
+    public function test_super_ot_extra_session_is_two_and_a_half_hours(): void
+    {
+        $r = $this->calc(['08:30', '17:30', '18:00', '20:30'], OtMode::EVENING, breaks: [], shift: $this->eveningShift());
+        $this->assertSame([150, SuperOtStatus::COMPLETE], [$r->superOtMinutes, $r->superOtStatus]);
+        $this->assertGreaterThan(0, $r->otEveningMinutes);
+    }
+
+    public function test_super_ot_single_later_punch_is_incomplete(): void
+    {
+        $r = $this->calc(['08:30', '17:30', '18:00'], OtMode::EVENING, breaks: [], shift: $this->eveningShift());
+        $this->assertSame([0, SuperOtStatus::INCOMPLETE], [$r->superOtMinutes, $r->superOtStatus]);
+    }
+
+    public function test_super_ot_continuous_stay_runs_from_shift_end_to_last_punch(): void
+    {
+        $r = $this->calc(['08:30', '20:30'], OtMode::EVENING, breaks: [], shift: $this->eveningShift());
+        $this->assertSame([180, SuperOtStatus::COMPLETE], [$r->superOtMinutes, $r->superOtStatus]);
+    }
+
+    public function test_super_ot_subtracts_an_overlapping_unpaid_break(): void
+    {
+        $r = $this->calc(
+            ['08:30', '17:30', '18:00', '20:30'],
+            OtMode::EVENING,
+            breaks: [['start' => '20:00', 'end' => '20:30', 'paid' => false]],
+            shift: $this->eveningShift(),
+        );
+        $this->assertSame([120, SuperOtStatus::COMPLETE], [$r->superOtMinutes, $r->superOtStatus]);
+    }
+
+    public function test_super_ot_rounds_down_to_the_same_block_as_normal_ot(): void
+    {
+        $r = $this->calc(['08:30', '17:30', '18:00', '20:20'], OtMode::EVENING, breaks: [], shift: $this->eveningShift());
+        $this->assertSame([120, SuperOtStatus::COMPLETE], [$r->superOtMinutes, $r->superOtStatus]);
+    }
+
+    public function test_super_ot_under_one_block_is_zero_complete(): void
+    {
+        $r = $this->calc(['08:30', '17:30', '18:00', '18:20'], OtMode::EVENING, breaks: [], shift: $this->eveningShift());
+        $this->assertSame([0, SuperOtStatus::COMPLETE], [$r->superOtMinutes, $r->superOtStatus]);
+    }
+
+    public function test_super_ot_extra_session_keeps_the_after_shift_first_and_last_punch(): void
+    {
+        $r = $this->calc(['08:30', '17:30', '18:00', '20:30'], OtMode::EVENING, breaks: [], shift: $this->eveningShift());
+        $this->assertSame('18:00', $r->superOtFrom?->format('H:i'));
+        $this->assertSame('20:30', $r->superOtTo?->format('H:i'));
+    }
+
+    public function test_super_ot_continuous_stay_starts_at_shift_end(): void
+    {
+        $r = $this->calc(['08:30', '20:30'], OtMode::EVENING, breaks: [], shift: $this->eveningShift());
+        $this->assertSame('17:30', $r->superOtFrom?->format('H:i'));
+        $this->assertSame('20:30', $r->superOtTo?->format('H:i'));
+    }
+
+    public function test_super_ot_incomplete_keeps_the_first_later_punch(): void
+    {
+        $r = $this->calc(['08:30', '17:30', '18:00'], OtMode::EVENING, breaks: [], shift: $this->eveningShift());
+        $this->assertSame('18:00', $r->superOtFrom?->format('H:i'));
+        $this->assertNull($r->superOtTo);
     }
 }

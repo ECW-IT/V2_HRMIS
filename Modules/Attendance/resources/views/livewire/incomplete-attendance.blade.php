@@ -42,6 +42,8 @@
                     <th class="px-3 py-2">Status</th>
                     <th class="px-3 py-2">First in</th>
                     <th class="px-3 py-2">Last out</th>
+                    <th class="px-3 py-2">Super OT first</th>
+                    <th class="px-3 py-2">Super OT last</th>
                 </tr>
             </thead>
             <tbody>
@@ -75,10 +77,20 @@
                                 @disabled(! $canAdjust)
                             >
                         </td>
+                        <td class="px-3 py-2">{{ $row['super_ot_first'] ?? '' }}</td>
+                        <td class="px-3 py-2">
+                            <input
+                                type="time"
+                                step="1"
+                                wire:model="rows.{{ $index }}.super_ot_last"
+                                class="rounded border px-2 py-1 text-sm"
+                                @disabled(! $canAdjust)
+                            >
+                        </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $canAdjust ? 8 : 7 }}" class="px-3 py-4 text-sm text-slate-500">No incomplete attendance for this date range.</td>
+                        <td colspan="{{ $canAdjust ? 10 : 9 }}" class="px-3 py-4 text-sm text-slate-500">No incomplete attendance for this date range.</td>
                     </tr>
                 @endforelse
             </tbody>

@@ -11,6 +11,7 @@ use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Exceptions\InvalidPunch;
 use Modules\Attendance\Models\AttendanceAdjustment;
 use Modules\Attendance\Models\Punch;
+use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Timecards\WorkDate;
 
 final class IncompleteAttendanceService
@@ -35,7 +36,11 @@ final class IncompleteAttendanceService
      *     in_id: int|null,
      *     out_id: int|null,
      *     in_original: string,
-     *     out_original: string
+     *     out_original: string,
+     *     super_ot_first: string,
+     *     super_ot_last: string,
+     *     super_ot_last_id: int|null,
+     *     super_ot_last_original: string
      * }>
      */
     public function list(string $from, string $to): array
@@ -62,6 +67,10 @@ final class IncompleteAttendanceService
                         'out_id' => $slots['out_id'],
                         'in_original' => $slots['in'],
                         'out_original' => $slots['out'],
+                        'super_ot_first' => $this->clockFromReport((string) ($employee['super_ot_first'] ?? '')),
+                        'super_ot_last' => $this->clockFromReport((string) ($employee['super_ot_last'] ?? '')),
+                        'super_ot_last_id' => $slots['super_ot_last_id'],
+                        'super_ot_last_original' => $this->clockFromReport((string) ($employee['super_ot_last'] ?? '')),
                     ];
                 }
             }
@@ -99,13 +108,17 @@ final class IncompleteAttendanceService
     }
 
     /**
-     * @return array{in: string, out: string, in_id: int|null, out_id: int|null}
+     * @return array{in: string, out: string, in_id: int|null, out_id: int|null, super_ot_last_id: int|null}
      */
     private function slots(int $employmentId, string $date): array
     {
         $effective = $this->timecards->effectivePunches($employmentId, $date);
         $first = $effective[0] ?? null;
         $last = count($effective) > 1 ? $effective[count($effective) - 1] : null;
+        $card = Timecard::query()
+            ->where('employment_id', $employmentId)
+            ->whereDate('work_date', $date)
+            ->first();
 
         [$windowFrom, $windowTo] = WorkDate::window($date);
         $rawPunches = Punch::query()
@@ -136,7 +149,19 @@ final class IncompleteAttendanceService
             'out' => $this->clockTime($last),
             'in_id' => $this->rawIdMatching($rawDay, $first),
             'out_id' => $this->rawIdMatching($rawDay, $last),
+            'super_ot_last_id' => $this->rawIdMatching($rawDay, $card?->super_ot_to !== null
+                ? CarbonImmutable::parse($card->super_ot_to)
+                : null),
         ];
+    }
+
+    private function clockFromReport(string $time): string
+    {
+        if ($time === '') {
+            return '';
+        }
+
+        return strlen($time) === 5 ? $time.':00' : $time;
     }
 
     /** @param  Collection<int, Punch>  $rawDay */

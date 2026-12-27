@@ -53,6 +53,7 @@ class PayCalculatorTest extends TestCase
         $rows = [
             ['BASIC', ComponentKind::EARNING, CalcMethod::EARNED_BASIC, 1, true, true, 10, null],
             ['OT', ComponentKind::EARNING, CalcMethod::OT, 1, false, true, 20, null],
+            ['SUPER_OT', ComponentKind::EARNING, CalcMethod::OT, 1, false, true, 21, null],
             ['EXTRA_DAY', ComponentKind::EARNING, CalcMethod::EXTRA_DAY, 1, false, true, 30, null],
             ['ABSENCE', ComponentKind::DEDUCTION, CalcMethod::ABSENCE, 1, false, false, 35, null],
             ['HOLIDAY_WORK', ComponentKind::EARNING, CalcMethod::HOLIDAY_WORK, 1, true, true, 36, null],
@@ -146,6 +147,8 @@ class PayCalculatorTest extends TestCase
             absentDays: $m['absentDays'] ?? '0.00',
             holidayDaysWorked: $m['holidayDaysWorked'] ?? '0.00',
             hasEpfNumber: $m['hasEpfNumber'] ?? false,
+            superOtMinutes: $m['superOtMinutes'] ?? 0,
+            superOtRate: $m['superOtRate'] ?? '0.00',
         );
     }
 
@@ -821,5 +824,27 @@ class PayCalculatorTest extends TestCase
 
         $this->assertSame('4800.00', $r->amount('MEAL_BLD'));
         $this->assertSame('320.00', $r->amount('MEAL_FINE'));
+    }
+
+    public function test_super_ot_pays_hours_times_the_super_ot_rate(): void
+    {
+        $r = $this->calc->calculate($this->input([
+            'superOtMinutes' => 150,
+            'superOtRate' => '100.00',
+        ]));
+
+        $this->assertSame('2.50', $r->line('SUPER_OT')->quantity);
+        $this->assertSame('100.00', $r->line('SUPER_OT')->rate);
+        $this->assertSame('250.00', $r->amount('SUPER_OT'));
+    }
+
+    public function test_super_ot_with_a_missing_rate_pays_zero(): void
+    {
+        $r = $this->calc->calculate($this->input([
+            'superOtMinutes' => 150,
+            'superOtRate' => '0.00',
+        ]));
+
+        $this->assertNull($r->line('SUPER_OT'));
     }
 }

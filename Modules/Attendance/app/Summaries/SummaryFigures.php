@@ -26,6 +26,7 @@ final readonly class SummaryFigures
         public int $otNormalMinutes,
         public int $otDoubleMinutes,
         public bool $hasOverride,
+        public int $superOtMinutes = 0,
     ) {}
 
     /** @return array<string, mixed> */
@@ -50,6 +51,7 @@ final readonly class SummaryFigures
             'late_minutes_chargeable' => $this->lateMinutesChargeable,
             'ot_normal_minutes' => $this->otNormalMinutes,
             'ot_double_minutes' => $this->otDoubleMinutes,
+            'super_ot_minutes' => $this->superOtMinutes,
             'has_override' => $this->hasOverride,
         ];
     }

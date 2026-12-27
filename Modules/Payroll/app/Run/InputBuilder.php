@@ -142,6 +142,8 @@ final class InputBuilder
         $nopay = $this->qty($s->nopay_days);
         $late = (int) $s->late_minutes_chargeable;
         $otMinutes = (int) $s->ot_normal_minutes;
+        $superOtMinutes = (int) ($s->super_ot_minutes ?? 0);
+        $superOtRate = $comp->super_ot_rate !== null ? $this->money($comp->super_ot_rate) : '0.00';
         [$package, $fixedPackage] = $this->packageTotals($employment, $lookup, $basic, $components);
         $holidayDays = $this->mercantileHolidayDaysWorked($employment, $period);
         $hasEpfNumber = $employment->epf_no !== null && trim((string) $employment->epf_no) !== '';
@@ -169,6 +171,8 @@ final class InputBuilder
             absentDays: $nopay,
             holidayDaysWorked: $holidayDays,
             hasEpfNumber: $hasEpfNumber,
+            superOtMinutes: $superOtMinutes,
+            superOtRate: $superOtRate,
         );
 
         $name = $employment->person?->name_with_initials ?? trim(($employment->person?->first_name ?? '').' '.($employment->person?->last_name ?? ''));
@@ -195,6 +199,8 @@ final class InputBuilder
             'ot_minutes' => $otMinutes,
             'carried_forward_in' => $cfIn,
             'is_cash' => (bool) ($bank?->is_cash ?? false),
+            'super_ot_minutes' => $superOtMinutes,
+            'super_ot_rate' => $superOtRate,
             'bank_id' => $bank?->bank_id,
             'bank_branch_id' => $bank?->bank_branch_id,
             'account_no' => $bank?->account_no,

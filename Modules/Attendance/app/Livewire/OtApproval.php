@@ -13,6 +13,7 @@ use Modules\AccessControl\Support\PageAccess;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Services\OtApprovalService;
 use Modules\Attendance\Support\AttendanceNav;
+use Modules\Attendance\Support\OtHours;
 use Modules\Calendar\Models\PayPeriod;
 
 class OtApproval extends Component
@@ -234,7 +235,7 @@ class OtApproval extends Component
         return view('attendance::livewire.ot-approval', [
             'periods' => PayPeriod::query()->orderByDesc('year')->orderByDesc('month')->get(),
             'rows' => $rows,
-            'otHours' => number_format($approvedMinutes / 60, 2),
+            'otHours' => OtHours::display($approvedMinutes),
             'allSelected' => $this->allVisibleSelected($visibleIds),
             'canManage' => auth()->user()?->can('ot.approve') ?? false,
         ])->layout('components.layouts.module', [
@@ -298,7 +299,19 @@ class OtApproval extends Component
             $query->where('ot_approved_minutes', 0);
         }
 
-        return $query->get();
+        return $query->get()->each(function (Timecard $card): void {
+            $computed = (int) $card->ot_morning_minutes + (int) $card->ot_evening_minutes;
+            $superOt = (int) $card->super_ot_minutes;
+            $card->setAttribute('computed_ot_display', OtHours::display($computed));
+            $card->setAttribute(
+                'super_ot_display',
+                $superOt > 0 ? OtHours::display($superOt) : ($card->super_ot_status?->value === 'INCOMPLETE' ? 'Incomplete' : ''),
+            );
+            $card->setAttribute(
+                'approved_ot_display',
+                $card->ot_approved_minutes === null ? '' : OtHours::display((int) $card->ot_approved_minutes),
+            );
+        });
     }
 
     private function decide(int $timecardId, ?int $minutes, ?string $reason): void

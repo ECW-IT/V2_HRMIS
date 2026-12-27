@@ -519,6 +519,12 @@
                     @error('otRate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
                 <div class="sheet-field">
+                    <label>Super OT Rate</label>
+                    <input wire:model.live.debounce.400ms="superOtRate" type="text" maxlength="25" inputmode="decimal"
+                        class="{{ $input }} @error('superOtRate') border-red-400 @enderror" />
+                    @error('superOtRate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                </div>
+                <div class="sheet-field">
                     <label>Attendance Allowance</label>
                     <select wire:model.live="attendanceTierCode" class="{{ $input }} @error('attendanceTierCode') border-red-400 @enderror">
                         <option value="">None</option>

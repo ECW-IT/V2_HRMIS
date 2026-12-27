@@ -36,7 +36,7 @@
             @if ($current)
                 <p class="text-sm text-slate-700">
                     Basic {{ $current->basic_salary }} · {{ $current->ot_rate_mode->value }}
-                    @if ($current->ot_rate_mode->value === 'FIXED' && $current->ot_rate !== null)
+                    @if ($current->ot_rate !== null)
                         · OT rate {{ $current->ot_rate }}
                     @endif
                     @if ($currentAttendanceLabel)
@@ -68,7 +68,7 @@
                             <td class="px-3 py-2 font-medium">{{ $row->basic_salary }}</td>
                             <td class="px-3 py-2">{{ $row->ot_rate_mode->value }}</td>
                             <td class="px-3 py-2">
-                                @if ($row->ot_rate_mode->value === 'FIXED' && $row->ot_rate !== null)
+                                @if ($row->ot_rate !== null)
                                     {{ $row->ot_rate }}
                                 @else
                                     —
@@ -152,6 +152,10 @@
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Fixed OT rate</label>
                     <input type="text" wire:model="ot_rate" class="w-full rounded border px-3 py-2 text-sm" @disabled($ot_rate_mode !== 'FIXED')>
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Super OT Rate</label>
+                    <input type="text" wire:model="super_ot_rate" class="w-full rounded border px-3 py-2 text-sm">
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Attendance tier</label>

@@ -119,7 +119,7 @@ class CompensationServiceTest extends TestCase
         ]);
     }
 
-    public function test_fixed_mode_needs_a_rate_and_calculated_mode_stores_none(): void
+    public function test_fixed_mode_needs_a_rate_and_calculated_mode_stores_the_calculated_rate(): void
     {
         $e = $this->hired('2026-01-01');
         $this->seed(PayRuleSeeder::class);
@@ -146,7 +146,34 @@ class CompensationServiceTest extends TestCase
             'ot_rate_mode' => OtRateMode::CALCULATED,
             'ot_rate' => '999.00',
         ]);
-        $this->assertNull($calc->ot_rate);
+        $this->assertSame('375.00', $calc->ot_rate);
+    }
+
+    public function test_super_ot_rate_is_optional_and_cannot_be_negative(): void
+    {
+        $e = $this->hired('2026-01-01');
+        $this->seed(PayRuleSeeder::class);
+
+        $saved = $this->svc->set($e, '2026-01-01', [
+            'basic_salary' => '60000.00',
+            'ot_rate_mode' => OtRateMode::CALCULATED,
+            'super_ot_rate' => '100.00',
+        ]);
+        $this->assertSame('100.00', $saved->super_ot_rate);
+
+        $cleared = $this->svc->set($e, '2026-02-01', [
+            'basic_salary' => '60000.00',
+            'ot_rate_mode' => OtRateMode::CALCULATED,
+            'super_ot_rate' => null,
+        ]);
+        $this->assertNull($cleared->super_ot_rate);
+
+        $this->expectException(InvalidCompensation::class);
+        $this->svc->set($e, '2026-03-01', [
+            'basic_salary' => '60000.00',
+            'ot_rate_mode' => OtRateMode::CALCULATED,
+            'super_ot_rate' => '-1.00',
+        ]);
     }
 
     public function test_calculated_ot_rate(): void

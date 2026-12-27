@@ -12,6 +12,7 @@ use Modules\Payroll\Enums\CalcMethod;
 use Modules\Payroll\Enums\OtRateMode;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Exceptions\InvalidCompensation;
+use Modules\Payroll\Models\CompanyPaySetting;
 use Modules\Payroll\Models\EmployeeCompensation;
 use Modules\Payroll\Models\EmployeeComponent;
 use Modules\Payroll\Models\PayComponent;
@@ -30,7 +31,7 @@ final class CompensationService
 
     public function __construct(private readonly PayRuleService $payRules) {}
 
-    /** $data keys: basic_salary, ot_rate_mode, ot_rate?, attendance_tier_code?, change_reason?. */
+    /** $data keys: basic_salary, ot_rate_mode, ot_rate?, super_ot_rate?, attendance_tier_code?, change_reason?. */
     public function set(Employment $e, string $from, array $data, ?int $approvalRequestId = null): EmployeeCompensation
     {
         $from = $this->dateString($from);
@@ -76,6 +77,8 @@ final class CompensationService
             if (bccomp($otRate, '0.00', 2) <= 0) {
                 throw new InvalidCompensation('A fixed OT rate must be greater than zero.');
             }
+        } else {
+            $otRate = $this->calculatedOtRate($e, $basic, $from);
         }
 
         $tierCode = $data['attendance_tier_code'] ?? null;
@@ -88,6 +91,10 @@ final class CompensationService
             $tierCode = null;
         }
 
+        $superOtRate = array_key_exists('super_ot_rate', $data)
+            ? $this->optionalMoney($data['super_ot_rate'], 'Super OT rate cannot be negative.')
+            : $this->optionalMoney($this->on($e, $from)?->super_ot_rate, 'Super OT rate cannot be negative.');
+
         $payload = [
             'company_id' => $e->company_id,
             'employment_id' => $e->id,
@@ -95,6 +102,7 @@ final class CompensationService
             'basic_salary' => $basic,
             'ot_rate_mode' => $mode,
             'ot_rate' => $otRate,
+            'super_ot_rate' => $superOtRate,
             'attendance_tier_code' => $tierCode,
             'change_reason' => $data['change_reason'] ?? null,
             'approval_request_id' => $approvalRequestId,
@@ -110,6 +118,7 @@ final class CompensationService
                 'basic_salary' => $basic,
                 'ot_rate_mode' => $mode,
                 'ot_rate' => $otRate,
+                'super_ot_rate' => $superOtRate,
                 'attendance_tier_code' => $tierCode,
                 'change_reason' => $data['change_reason'] ?? null,
                 'approval_request_id' => $approvalRequestId,
@@ -167,7 +176,10 @@ final class CompensationService
             'effective_from' => $from,
             'basic_salary' => $this->money($current->basic_salary),
             'ot_rate_mode' => $mode,
-            'ot_rate' => $mode === OtRateMode::FIXED ? $this->money($current->ot_rate) : null,
+            'ot_rate' => $mode === OtRateMode::FIXED
+                ? $this->money($current->ot_rate)
+                : $this->calculatedOtRate($e, $this->money($current->basic_salary), $from),
+            'super_ot_rate' => $this->optionalMoney($current->super_ot_rate, 'Super OT rate cannot be negative.'),
             'attendance_tier_code' => $tierCode,
             'change_reason' => $changeReason,
             'approval_request_id' => null,
@@ -183,6 +195,7 @@ final class CompensationService
                 'basic_salary' => $payload['basic_salary'],
                 'ot_rate_mode' => $mode,
                 'ot_rate' => $payload['ot_rate'],
+                'super_ot_rate' => $payload['super_ot_rate'],
                 'attendance_tier_code' => $tierCode,
                 'change_reason' => $changeReason,
                 'approval_request_id' => null,
@@ -218,8 +231,29 @@ final class CompensationService
             return $this->money($c->ot_rate);
         }
 
-        $product = bcmul((string) $c->basic_salary, $rules->otMultiplier, 6);
-        $raw = bcdiv($product, (string) $rules->hoursPerMonth, 6);
+        return $this->rateFromBasic((string) $c->basic_salary, $rules->otMultiplier, $rules->hoursPerMonth);
+    }
+
+    /** Calculated OT rate stored on the compensation row: round(basic × ot_multiplier ÷ hours_per_month, 2). */
+    public function calculatedOtRate(Employment $e, string $basic, string $on): string
+    {
+        $settings = CompanyPaySetting::query()
+            ->where('company_id', $e->company_id)
+            ->effectiveOn($on)
+            ->orderByDesc('effective_from')
+            ->first();
+
+        if ($settings === null || (int) $settings->hours_per_month <= 0) {
+            throw new InvalidCompensation('No pay settings for this company.');
+        }
+
+        return $this->rateFromBasic($basic, (string) $settings->ot_multiplier, (int) $settings->hours_per_month);
+    }
+
+    private function rateFromBasic(string $basic, string $multiplier, int $hours): string
+    {
+        $product = bcmul($basic, $multiplier, 6);
+        $raw = bcdiv($product, (string) $hours, 6);
 
         return $this->money(round((float) $raw, 2, PHP_ROUND_HALF_UP));
     }
@@ -419,6 +453,20 @@ final class CompensationService
     private function isFirstOfMonth(string $date): bool
     {
         return CarbonImmutable::parse($date)->day === 1;
+    }
+
+    private function optionalMoney(mixed $value, string $negativeMessage): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        $amount = $this->money($value);
+        if (bccomp($amount, '0.00', 2) < 0) {
+            throw new InvalidCompensation($negativeMessage);
+        }
+
+        return $amount;
     }
 
     private function money(mixed $value): string

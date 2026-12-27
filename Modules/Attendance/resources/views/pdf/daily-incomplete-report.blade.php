@@ -46,7 +46,7 @@
 <body>
     <x-pdf-page-footer />
     <h1>Incomplete attendance report</h1>
-    <p class="meta">Date: {{ $report['date'] }} · Missing first in or last out, or Incomplete (excludes Present, Absent, On leave)</p>
+    <p class="meta">Date: {{ $report['date'] }} · Missing first in or last out, Incomplete, or Super OT incomplete</p>
 
     @forelse ($report['groups'] as $group)
         <div class="group">
@@ -63,13 +63,15 @@
             <table class="data">
                 <thead>
                     <tr>
-                        <th style="width: 6%;">No.</th>
-                        <th style="width: 12%;">Emp no</th>
-                        <th style="width: 24%;">Employee name</th>
-                        <th style="width: 16%;">Status</th>
-                        <th style="width: 14%;">First in</th>
-                        <th style="width: 14%;">Last out</th>
-                        <th style="width: 14%;">Remark</th>
+                        <th style="width: 5%;">No.</th>
+                        <th style="width: 10%;">Emp no</th>
+                        <th style="width: 18%;">Employee name</th>
+                        <th style="width: 14%;">Status</th>
+                        <th style="width: 9%;">First in</th>
+                        <th style="width: 9%;">Last out</th>
+                        <th style="width: 10%;">Super OT first</th>
+                        <th style="width: 10%;">Super OT last</th>
+                        <th style="width: 15%;">Remark</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -80,8 +82,8 @@
                             <td>{{ $employee['name'] }}</td>
                             <td @class([
                                 'in' => $employee['status'] === 'In',
-                                'short' => $employee['status'] === 'Incomplete',
-                                'missing' => ! in_array($employee['status'], ['In', 'Incomplete'], true),
+                                'short' => in_array($employee['status'], ['Incomplete', 'Super OT incomplete'], true),
+                                'missing' => ! in_array($employee['status'], ['In', 'Incomplete', 'Super OT incomplete'], true),
                             ])>{{ $employee['status'] }}</td>
                             <td @class(['missing' => $employee['first_in'] === ''])>
                                 {{ $employee['first_in'] !== '' ? $employee['first_in'] : '—' }}
@@ -89,8 +91,14 @@
                             <td @class(['missing' => $employee['last_out'] === ''])>
                                 {{ $employee['last_out'] !== '' ? $employee['last_out'] : '—' }}
                             </td>
+                            <td>{{ ($employee['super_ot_first'] ?? '') !== '' ? $employee['super_ot_first'] : '—' }}</td>
+                            <td @class(['missing' => ($employee['status'] ?? '') === 'Super OT incomplete' && ($employee['super_ot_last'] ?? '') === ''])>
+                                {{ ($employee['super_ot_last'] ?? '') !== '' ? $employee['super_ot_last'] : '—' }}
+                            </td>
                             <td>
-                                @if ($employee['status'] === 'Incomplete')
+                                @if ($employee['status'] === 'Super OT incomplete')
+                                    Super OT incomplete
+                                @elseif ($employee['status'] === 'Incomplete')
                                     Incomplete
                                 @elseif ($employee['first_in'] === '' && $employee['last_out'] === '')
                                     Missing first in and last out

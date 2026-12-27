@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Modules\Attendance\Enums\AttendanceMode;
 use Modules\Attendance\Enums\DayType;
 use Modules\Attendance\Enums\OverrideField;
+use Modules\Attendance\Enums\SuperOtStatus;
 use Modules\Attendance\Models\SummaryOverride;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Services\LateWaiverService;
@@ -51,6 +52,7 @@ final class SummaryCalculator
             $lateChargeable = 0;
             $full = $half = $short = $shortLeave = 0;
             $otNormal = 0;
+            $superOt = 0;
             $extra = 0.0;
         } else {
             $cards = Timecard::query()
@@ -63,6 +65,7 @@ final class SummaryCalculator
             $full = $half = $short = $shortLeave = 0;
             $lateTotal = 0;
             $otNormal = 0;
+            $superOt = 0;
             $dayValues = [];
 
             foreach ($cards as $card) {
@@ -74,6 +77,9 @@ final class SummaryCalculator
                 $shortLeave += $card->short_leave ? 1 : 0;
                 $lateTotal += LateWaiverService::chargeable($card);
                 $otNormal += (int) ($card->ot_approved_minutes ?? 0);
+                if ($card->super_ot_status === SuperOtStatus::COMPLETE) {
+                    $superOt += (int) $card->super_ot_minutes;
+                }
                 $dayValues[$card->work_date->toDateString()] = $payable;
             }
 
@@ -133,6 +139,7 @@ final class SummaryCalculator
             otNormalMinutes: $otNormal,
             otDoubleMinutes: 0,
             hasOverride: $hasOverride,
+            superOtMinutes: $superOt,
         );
     }
 

@@ -7,7 +7,9 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Modules\Attendance\Enums\DayType;
 use Modules\Attendance\Enums\PunchResolution;
+use Modules\Attendance\Enums\SuperOtStatus;
 use Modules\Attendance\Enums\TimecardException;
+use Modules\Attendance\Exceptions\TimecardLocked;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Timecards\WorkDate;
@@ -26,6 +28,7 @@ final class DailyAttendanceReportService
 
     public function __construct(
         private readonly OrgUnitService $orgUnits,
+        private readonly TimecardService $timecards,
     ) {}
 
     /**
@@ -331,6 +334,7 @@ final class DailyAttendanceReportService
 
     /**
      * Incomplete attendance: missing first in or last out, or Incomplete (short presence); excludes Present / Absent / On leave.
+     * Incomplete attendance: missing first in or last out, Incomplete (short presence), or Super OT incomplete.
      *
      * @return array{
      *     date: string,
@@ -348,6 +352,9 @@ final class DailyAttendanceReportService
      *             status: string,
      *             first_in: string,
      *             last_out: string
+     *             last_out: string,
+     *             super_ot_first: string,
+     *             super_ot_last: string
      *         }>
      *     }>,
      *     totals: array{full_count: int, incomplete_count: int, incomplete_rate: string}
@@ -358,7 +365,7 @@ final class DailyAttendanceReportService
         $date = $this->safeDate($date);
         $scopeLabel = $this->scopeLabel($orgUnitId);
         $ctx = $this->dayContext($date, $orgUnitId, $shiftId, $callingName, $departmentId, $employeeNo, $employmentId);
-
+        $ctx['timecards'] = $this->refreshTimecards($ctx['employments'], $date, $ctx['punchCounts'], $ctx['timecards']);
         if ($ctx['employments']->isEmpty()) {
             return [
                 'date' => $date,
@@ -382,7 +389,7 @@ final class DailyAttendanceReportService
             ->get(['employment_id', 'leave_type_id'])
             ->keyBy(fn (LeaveRequest $leave) => (int) $leave->employment_id);
 
-        /** @var array<string, array{name: string, full_count: int, employees: list<array{employment_id: int, employee_no: string, name: string, status: string, first_in: string, last_out: string}>}> $buckets */
+        /** @var array<string, array{name: string, full_count: int, employees: list<array{employment_id: int, employee_no: string, name: string, status: string, first_in: string, last_out: string, super_ot_first: string, super_ot_last: string}>}> $buckets */
         $buckets = [];
 
         foreach ($ctx['employments'] as $employment) {
@@ -391,8 +398,9 @@ final class DailyAttendanceReportService
             $counts = $ctx['punchCounts']->get($employment->id);
             $punchCount = (int) ($counts->punch_count ?? 0);
             $base = $this->resolveBase($employmentId, $punchCount, $card, $leaves, $ctx['isToday']);
+            $superOtIncomplete = $card?->super_ot_status === SuperOtStatus::INCOMPLETE;
 
-            if ($status !== '' && $status !== $base) {
+            if ($status !== '' && $status !== $base && ! ($superOtIncomplete && $status === 'Incomplete')) {
                 continue;
             }
 
@@ -408,14 +416,12 @@ final class DailyAttendanceReportService
 
             $buckets[$groupKey]['full_count']++;
 
-            if (in_array($base, ['Present', 'Absent', 'On leave'], true)) {
-                continue;
-            }
-
             [$firstIn, $lastOut] = $this->inOutTimes($counts, $card, $punchCount, $ctx['isToday']);
-
             $missingTime = $firstIn === '' || $lastOut === '';
-            if (! $missingTime && $base !== 'Incomplete') {
+            $dayIncomplete = ! in_array($base, ['Present', 'Absent', 'On leave'], true)
+                && ($missingTime || $base === 'Incomplete');
+
+            if (! $dayIncomplete && ! $superOtIncomplete) {
                 continue;
             }
 
@@ -423,9 +429,11 @@ final class DailyAttendanceReportService
                 'employment_id' => $employmentId,
                 'employee_no' => (string) $employment->employee_no,
                 'name' => (string) ($employment->person?->displayCallingName() ?? ''),
-                'status' => $base,
+                'status' => $dayIncomplete ? $base : 'Super OT incomplete',
                 'first_in' => $firstIn,
                 'last_out' => $lastOut,
+                'super_ot_first' => $this->clock($card?->super_ot_from),
+                'super_ot_last' => $this->clock($card?->super_ot_to),
             ];
         }
 
@@ -458,6 +466,8 @@ final class DailyAttendanceReportService
                     'status' => $employee['status'],
                     'first_in' => $employee['first_in'],
                     'last_out' => $employee['last_out'],
+                    'super_ot_first' => $employee['super_ot_first'],
+                    'super_ot_last' => $employee['super_ot_last'],
                 ];
             }
 
@@ -560,7 +570,7 @@ final class DailyAttendanceReportService
      */
     public function tabularIncomplete(string $from, string $to, string $orgUnitId = '', string $shiftId = '', string $callingName = '', string $departmentId = '', string $employeeNo = '', string|int|null $employmentId = null): array
     {
-        $headings = ['No.', 'Date', 'Section', 'Emp no', 'Name', 'Status', 'First in', 'Last out'];
+        $headings = ['No.', 'Date', 'Section', 'Emp no', 'Name', 'Status', 'First in', 'Last out', 'Super OT first', 'Super OT last'];
         $rows = [];
         $no = 1;
 
@@ -577,6 +587,8 @@ final class DailyAttendanceReportService
                         $employee['status'],
                         $employee['first_in'] !== '' ? $employee['first_in'] : null,
                         $employee['last_out'] !== '' ? $employee['last_out'] : null,
+                        ($employee['super_ot_first'] ?? '') !== '' ? $employee['super_ot_first'] : null,
+                        ($employee['super_ot_last'] ?? '') !== '' ? $employee['super_ot_last'] : null,
                     ];
                 }
             }
@@ -642,6 +654,41 @@ final class DailyAttendanceReportService
     }
 
     /** @param  Collection<int|string, mixed>  $punchCounts */
+    /**
+     * @param  Collection<int, Employment>  $employments
+     * @param  Collection<int|string, mixed>  $punchCounts
+     * @param  Collection<int|string, Timecard>  $timecards
+     * @return Collection<int|string, Timecard>
+     */
+    private function refreshTimecards(Collection $employments, string $date, Collection $punchCounts, Collection $timecards): Collection
+    {
+        $dirty = false;
+
+        foreach ($employments as $employment) {
+            $punchCount = (int) ($punchCounts->get($employment->id)->punch_count ?? 0);
+            if ($punchCount === 0) {
+                continue;
+            }
+
+            try {
+                $this->timecards->compute($employment, $date);
+                $dirty = true;
+            } catch (TimecardLocked) {
+                // Closed period — keep the stored card.
+            }
+        }
+
+        if (! $dirty) {
+            return $timecards;
+        }
+
+        return Timecard::query()
+            ->whereIn('employment_id', $employments->pluck('id')->all())
+            ->whereDate('work_date', $date)
+            ->get()
+            ->keyBy('employment_id');
+    }
+
     private function voidLeaveForPunched(Collection $punchCounts, string $date): void
     {
         $punchedIds = $punchCounts

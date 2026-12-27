@@ -37,5 +37,7 @@ final readonly class PayInput
         public string $absentDays = '0.00',
         public string $holidayDaysWorked = '0.00',
         public bool $hasEpfNumber = false,
+        public int $superOtMinutes = 0,
+        public string $superOtRate = '0.00',
     ) {}
 }

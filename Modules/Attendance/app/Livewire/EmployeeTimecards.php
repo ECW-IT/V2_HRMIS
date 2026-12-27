@@ -25,6 +25,7 @@ use Modules\Attendance\Services\OtApprovalService;
 use Modules\Attendance\Services\SummaryService;
 use Modules\Attendance\Summaries\SummaryFigures;
 use Modules\Attendance\Support\AttendanceNav;
+use Modules\Attendance\Support\OtHours;
 use Modules\Attendance\Timecards\WorkDate;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Services\PayPeriodService;
@@ -344,6 +345,7 @@ class EmployeeTimecards extends Component
             /** @var Timecard|null $card */
             $card = $cards->get($date);
             $ot = $card === null ? 0 : (int) $card->ot_morning_minutes + (int) $card->ot_evening_minutes;
+            $superOt = $card === null ? 0 : (int) $card->super_ot_minutes;
             $lateIn = $card === null ? 0 : (int) $card->late_in_minutes;
             $earlyOut = $card === null ? 0 : (int) $card->early_out_minutes;
             $lateTotal = $lateIn + $earlyOut;
@@ -355,7 +357,8 @@ class EmployeeTimecards extends Component
                 'day_value' => $card === null ? '' : number_format((float) $card->day_value, 2),
                 'late_in' => $card === null || $lateIn === 0 ? '' : (string) $lateIn,
                 'early_out' => $card === null || $earlyOut === 0 ? '' : (string) $earlyOut,
-                'ot' => $card === null ? '' : (string) $ot,
+                'ot' => $card === null ? '' : OtHours::displayOrBlank($ot),
+                'super_ot' => $card === null ? '' : ($superOt > 0 ? OtHours::display($superOt) : ($card->super_ot_status?->value === 'INCOMPLETE' ? 'Incomplete' : '')),
                 'timecard_id' => $card?->id,
                 'can_waive' => $card !== null && ! $card->late_waived && $lateTotal > 0,
                 'can_ot' => $card !== null && $card->exception === null && $card->ot_approved_minutes === null && $ot > 0,

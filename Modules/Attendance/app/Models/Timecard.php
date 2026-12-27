@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Attendance\Database\Factories\TimecardFactory;
 use Modules\Attendance\Enums\DayType;
+use Modules\Attendance\Enums\SuperOtStatus;
 use Modules\Attendance\Enums\TimecardException;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\CoreHr\Models\Employment;
@@ -33,6 +34,10 @@ class Timecard extends Model
         'early_out_minutes',
         'ot_morning_minutes',
         'ot_evening_minutes',
+        'super_ot_minutes',
+        'super_ot_status',
+        'super_ot_from',
+        'super_ot_to',
         'is_holiday',
         'exception',
         'computed_at',
@@ -61,6 +66,10 @@ class Timecard extends Model
             'early_out_minutes' => 'integer',
             'ot_morning_minutes' => 'integer',
             'ot_evening_minutes' => 'integer',
+            'super_ot_minutes' => 'integer',
+            'super_ot_status' => SuperOtStatus::class,
+            'super_ot_from' => 'datetime',
+            'super_ot_to' => 'datetime',
             'is_holiday' => 'boolean',
             'exception' => TimecardException::class,
             'computed_at' => 'datetime',

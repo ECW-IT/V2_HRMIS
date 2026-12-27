@@ -125,9 +125,13 @@ class PayRunShow extends Component
         $run = $this->requireRun();
         $this->run = $run->fresh();
         $started = microtime(true);
+        $partial = $this->hasEmployeeSearch() && $this->run->employees()->exists();
 
         try {
-            $updated = $runs->calculate($this->run, auth()->user());
+            $updated = $this->calculateSelected($runs);
+            if ($updated === null) {
+                return;
+            }
         } catch (PayRunBlocked $e) {
             $this->formError = $this->blockedMessage($e);
             $this->showCategoryPayRulesLink = $this->blockedByExtraDayMethod($e)
@@ -138,12 +142,14 @@ class PayRunShow extends Component
             $this->formError = $e->getMessage();
 
             return;
+        } finally {
+            $this->dispatch('pay-run-processing-finished');
         }
 
         $this->run = $updated;
         $this->selectedEmployeeId = null;
         $elapsed = $this->formatDuration(microtime(true) - $started);
-        if ($updated->status === PayRunStatus::DRAFT) {
+        if (! $partial && $updated->status === PayRunStatus::DRAFT) {
             $this->notice = 'Calculation has been queued.';
             $this->processingLabel = 'Processing time: '.$elapsed.'.';
         } else {
@@ -157,6 +163,7 @@ class PayRunShow extends Component
         $this->clearMessages();
         $run = $this->requireRun();
         $this->run = $run->fresh();
+        $started = microtime(true);
 
         try {
             $row = $runs->recalculateEmployee($this->run, $employmentId, auth()->user());
@@ -164,10 +171,13 @@ class PayRunShow extends Component
             $this->formError = $e->getMessage();
 
             return;
+        } finally {
+            $this->dispatch('pay-run-processing-finished');
         }
 
         $this->run = $this->run->fresh();
         $this->selectedEmployeeId = $row->id;
+        $this->processingLabel = 'Calculated in '.$this->formatDuration(microtime(true) - $started).'.';
     }
 
     public function approve(PayRunService $runs): void
@@ -560,6 +570,34 @@ class PayRunShow extends Component
                 return str_contains(mb_strtolower($name), mb_strtolower($callingName));
             })
             ->values();
+    }
+
+    private function calculateSelected(PayRunService $runs): ?PayRun
+    {
+        if (! $this->hasEmployeeSearch() || ! $this->run->employees()->exists()) {
+            return $runs->calculate($this->run, auth()->user());
+        }
+
+        $this->run->load(['employees.employment.person']);
+        $matches = $this->filteredEmployees($this->run->employees);
+        if ($matches->isEmpty()) {
+            $this->formError = 'No employees match this search.';
+
+            return null;
+        }
+
+        $employmentIds = $matches
+            ->pluck('employment_id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+
+        return $runs->recalculateEmployees($this->run, $employmentIds, auth()->user());
+    }
+
+    private function hasEmployeeSearch(): bool
+    {
+        return trim($this->filterEmployeeNo) !== '' || trim($this->filterCallingName) !== '';
     }
 
     private function requireRun(): PayRun

@@ -42,9 +42,9 @@ class PayLoadTest extends TestCase
         parent::setUp();
         $this->seed(RolesAndPermissionsSeeder::class);
         $this->seed(PayComponentSeeder::class);
-        $this->seed(PayRuleSeeder::class);
         $this->seed(LoanTypeSeeder::class);
         $this->setUpLegacyFixtures();
+        $this->seed(PayRuleSeeder::class);
         $this->company = Company::query()->where('code', 'CO1')->firstOrFail();
         $this->user = User::factory()->allCompanies()->withRole('payroll-officer')->create([
             'must_change_password' => false,
@@ -74,6 +74,7 @@ class PayLoadTest extends TestCase
         $this->assertNotNull($comp);
         $this->assertSame('60000.00', (string) $comp->basic_salary);
         $this->assertSame(OtRateMode::CALCULATED, $comp->ot_rate_mode);
+        $this->assertSame('375.00', (string) $comp->ot_rate);
         $this->assertSame('T1', $comp->attendance_tier_code);
     }
 

@@ -17,6 +17,7 @@ use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Services\DailyAttendanceReportService;
 use Modules\Attendance\Services\TimecardService;
+use Modules\Attendance\Support\OtHours;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
 use Modules\Leave\Database\Seeders\LeaveSeeder;
@@ -414,8 +415,70 @@ class DailyBoardTest extends TestCase
             ->set('from', '2026-12-01')->set('to', '2026-12-01')
             ->assertSee('Morning OT')
             ->assertSee('Evening OT')
-            ->assertSeeHtml('>'.(int) $card->ot_morning_minutes.'</td>')
-            ->assertSeeHtml('>'.(int) $card->ot_evening_minutes.'</td>');
+            ->assertSeeHtml('>'.OtHours::display((int) $card->ot_morning_minutes).'</td>')
+            ->assertSeeHtml('>'.OtHours::display((int) $card->ot_evening_minutes).'</td>');
+    }
+
+    public function test_board_shows_super_ot_first_and_last_punch_after_shift_end(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $this->allowSuperOt($company);
+        $shift = $this->shift(['breaks' => []]);
+        $employment = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::EVENING, 'shift_id' => $shift->id]);
+        $this->punch($employment, '2026-12-01 08:00:00');
+        $this->punch($employment, '2026-12-01 17:00:00');
+        $this->punch($employment, '2026-12-01 18:00:00');
+        $this->punch($employment, '2026-12-01 20:30:00');
+        app(TimecardService::class)->compute($employment, '2026-12-01');
+
+        $card = Timecard::query()
+            ->where('employment_id', $employment->id)
+            ->whereDate('work_date', '2026-12-01')
+            ->firstOrFail();
+
+        $this->assertSame(150, (int) $card->super_ot_minutes);
+        $this->assertSame('18:00', $card->super_ot_from?->timezone(config('app.timezone'))->format('H:i'));
+        $this->assertSame('20:30', $card->super_ot_to?->timezone(config('app.timezone'))->format('H:i'));
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->assertSee('Super OT first')
+            ->assertSee('Super OT last')
+            ->assertSeeHtml('>18:00</td>')
+            ->assertSeeHtml('>20:30</td>')
+            ->assertSeeHtml('>'.OtHours::display(150).'</td>');
+    }
+
+    public function test_board_shows_super_ot_rounded_down_to_thirty_minutes(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $this->allowSuperOt($company);
+        $shift = $this->shift(['breaks' => []]);
+        $employment = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::EVENING, 'shift_id' => $shift->id]);
+        $this->punch($employment, '2026-12-01 08:00:00');
+        $this->punch($employment, '2026-12-01 17:00:00');
+        $this->punch($employment, '2026-12-01 18:00:00');
+        $this->punch($employment, '2026-12-01 20:20:00');
+        app(TimecardService::class)->compute($employment, '2026-12-01');
+
+        $card = Timecard::query()
+            ->where('employment_id', $employment->id)
+            ->whereDate('work_date', '2026-12-01')
+            ->firstOrFail();
+
+        $this->assertSame(120, (int) $card->super_ot_minutes);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->assertSeeHtml('>'.OtHours::display(120).'</td>');
     }
 
     public function test_board_shows_evening_late_when_late_deduction_is_off(): void
@@ -681,6 +744,49 @@ class DailyBoardTest extends TestCase
         $this->assertSame('08:00', $byNo[$short->employee_no]['first_in']);
         $this->assertSame('10:00', $byNo[$short->employee_no]['last_out']);
         $this->assertArrayNotHasKey($present->employee_no, $byNo->all());
+    }
+
+    public function test_incomplete_report_includes_super_ot_incomplete(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $this->allowSuperOt($company);
+        $section = OrgUnit::factory()->create([
+            'company_id' => $company->id,
+            'type' => OrgUnitType::SECTION,
+            'name' => 'Super OT Section',
+            'is_active' => true,
+        ]);
+        $shift = $this->shift(['breaks' => []]);
+
+        $superOt = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::EVENING, 'shift_id' => $shift->id]);
+        $superOt->person->update(['calling_name' => 'Super OT Open']);
+        $superOt->currentAssignment()->update(['org_unit_id' => $section->id]);
+        $this->punch($superOt, '2026-12-01 08:00:00');
+        $this->punch($superOt, '2026-12-01 17:00:00');
+        $this->punch($superOt, '2026-12-01 18:00:00');
+        app(TimecardService::class)->compute($superOt, '2026-12-01');
+
+        $complete = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::EVENING, 'shift_id' => $shift->id]);
+        $complete->person->update(['calling_name' => 'Super OT Done']);
+        $complete->currentAssignment()->update(['org_unit_id' => $section->id]);
+        $this->punch($complete, '2026-12-01 08:00:00');
+        $this->punch($complete, '2026-12-01 17:00:00');
+        $this->punch($complete, '2026-12-01 18:00:00');
+        $this->punch($complete, '2026-12-01 20:30:00');
+        app(TimecardService::class)->compute($complete, '2026-12-01');
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        $report = app(DailyAttendanceReportService::class)->buildIncomplete('2026-12-01');
+        $byNo = collect($report['groups'][0]['employees'])->keyBy('employee_no');
+
+        $this->assertSame(1, $report['totals']['incomplete_count']);
+        $this->assertSame('Super OT incomplete', $byNo[$superOt->employee_no]['status']);
+        $this->assertSame('18:00', $byNo[$superOt->employee_no]['super_ot_first']);
+        $this->assertSame('', $byNo[$superOt->employee_no]['super_ot_last']);
+        $this->assertArrayNotHasKey($complete->employee_no, $byNo->all());
     }
 
     public function test_complete_date_shows_incomplete_employee_nos_and_waits_for_yes(): void
@@ -1014,6 +1120,122 @@ class DailyBoardTest extends TestCase
         $this->assertNull($otherCard->ot_approved_minutes);
         $this->assertFalse((bool) $otherCard->late_waived);
         $this->assertNull($otherCard->late_approved_minutes);
+    }
+
+    public function test_pending_late_and_ot_row_uses_pending_color(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, [
+            'ot_mode' => OtMode::EVENING,
+            'late_deduction' => true,
+        ]);
+        $this->work($employment, ['2026-12-01' => ['08:36', '19:00']]);
+
+        $card = Timecard::query()
+            ->where('employment_id', $employment->id)
+            ->whereDate('work_date', '2026-12-01')
+            ->firstOrFail();
+        $this->assertGreaterThan(0, (int) $card->late_in_minutes + (int) $card->early_out_minutes);
+        $this->assertGreaterThan(0, (int) $card->ot_evening_minutes);
+        $this->assertNull($card->late_approved_minutes);
+        $this->assertNull($card->ot_approved_minutes);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->assertSeeHtml('bg-orange-50')
+            ->assertDontSeeHtml('bg-emerald-50');
+    }
+
+    public function test_approved_row_matches_saved_late_and_ot_and_uses_approved_color(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, [
+            'ot_mode' => OtMode::EVENING,
+            'late_deduction' => true,
+        ]);
+        $this->work($employment, ['2026-12-01' => ['08:36', '19:00']]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->call('applyFilters')
+            ->set('selected', [$employment->id.'|2026-12-01'])
+            ->call('completeDate')
+            ->assertSet('error', '');
+
+        $card = Timecard::query()
+            ->where('employment_id', $employment->id)
+            ->whereDate('work_date', '2026-12-01')
+            ->firstOrFail();
+        $late = (int) $card->late_in_minutes + (int) $card->early_out_minutes;
+        $ot = (int) $card->ot_morning_minutes + (int) $card->ot_evening_minutes;
+        $this->assertSame($late, (int) $card->late_approved_minutes);
+        $this->assertSame($ot, (int) $card->ot_approved_minutes);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->assertSeeHtml('bg-emerald-50')
+            ->assertDontSeeHtml('bg-orange-50')
+            ->assertSeeHtml('>'.(string) (int) $card->late_in_minutes.'</td>')
+            ->assertSeeHtml('>'.OtHours::display((int) $card->ot_evening_minutes).'</td>');
+    }
+
+    public function test_approval_date_can_reapprove_saved_late_and_ot(): void
+    {
+        Carbon::setTestNow('2026-12-10 09:00:00');
+        $company = $this->company();
+        $employment = $this->profiled('2026-01-01', $company, [
+            'ot_mode' => OtMode::EVENING,
+            'late_deduction' => true,
+        ]);
+        $this->work($employment, ['2026-12-01' => ['08:36', '19:00']]);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->call('applyFilters')
+            ->set('selected', [$employment->id.'|2026-12-01'])
+            ->call('completeDate')
+            ->assertSet('error', '');
+
+        $card = Timecard::query()
+            ->where('employment_id', $employment->id)
+            ->whereDate('work_date', '2026-12-01')
+            ->firstOrFail();
+        $firstOtDecidedAt = (string) $card->ot_decided_at;
+        $firstLateDecidedAt = (string) $card->late_decided_at;
+
+        Carbon::setTestNow('2026-12-10 09:05:00');
+
+        Livewire::test(DailyBoard::class)
+            ->set('from', '2026-12-01')->set('to', '2026-12-01')
+            ->call('applyFilters')
+            ->set('selected', [$employment->id.'|2026-12-01'])
+            ->call('completeDate')
+            ->assertSet('error', '')
+            ->assertSet('notice', fn (string $message): bool => str_contains($message, 'OT approved')
+                && str_contains($message, 'Late approved'));
+
+        $fresh = $card->fresh();
+        $this->assertSame(
+            (int) $fresh->ot_morning_minutes + (int) $fresh->ot_evening_minutes,
+            (int) $fresh->ot_approved_minutes,
+        );
+        $this->assertSame(
+            (int) $fresh->late_in_minutes + (int) $fresh->early_out_minutes,
+            (int) $fresh->late_approved_minutes,
+        );
+        $this->assertNotSame($firstOtDecidedAt, (string) $fresh->ot_decided_at);
+        $this->assertNotSame($firstLateDecidedAt, (string) $fresh->late_decided_at);
     }
 
     public function test_medical_maternity_and_company_leave_count_as_present_on_board_and_reports(): void

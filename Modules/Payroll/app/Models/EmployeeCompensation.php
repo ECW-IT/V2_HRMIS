@@ -23,7 +23,7 @@ class EmployeeCompensation extends Model
     protected string $effectiveOwnerKey = 'employment_id';
 
     /** @var list<string> */
-    protected array $auditMasked = ['basic_salary', 'ot_rate'];
+    protected array $auditMasked = ['basic_salary', 'ot_rate', 'super_ot_rate'];
 
     protected $fillable = [
         'company_id',
@@ -33,6 +33,7 @@ class EmployeeCompensation extends Model
         'basic_salary',
         'ot_rate_mode',
         'ot_rate',
+        'super_ot_rate',
         'attendance_tier_code',
         'change_reason',
         'approval_request_id',
@@ -46,6 +47,7 @@ class EmployeeCompensation extends Model
             'basic_salary' => 'decimal:2',
             'ot_rate_mode' => OtRateMode::class,
             'ot_rate' => 'decimal:2',
+            'super_ot_rate' => 'decimal:2',
         ];
     }
 

@@ -303,6 +303,31 @@ class EmployeeCompensationPanelTest extends TestCase
         $this->assertSame('65000.00', $request->payload['basic_salary']);
     }
 
+    public function test_edit_form_approval_payload_includes_super_ot_rate(): void
+    {
+        $this->seed(ApprovalDefinitionSeeder::class);
+        $company = $this->company();
+        $employment = $this->paid('2026-01-01', $company);
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(EmployeeCompensationPanel::class, [
+            'employment' => $employment,
+            'profileSheet' => true,
+        ])
+            ->assertSee('Super OT Rate')
+            ->set('super_ot_rate', '100.00')
+            ->assertSee('100.00')
+            ->call('saveFromEditForm', 'Set Super OT Rate', '2026-12-19')
+            ->assertHasNoErrors()
+            ->assertSet('formError', null);
+
+        $request = ApprovalRequest::canonical()->sole();
+        $this->assertSame('SET_COMPENSATION', $request->payload['operation']);
+        $this->assertSame('100.00', $request->payload['super_ot_rate']);
+    }
+
     public function test_edit_form_meals_change_stores_one_field_row(): void
     {
         $this->seed(ApprovalDefinitionSeeder::class);

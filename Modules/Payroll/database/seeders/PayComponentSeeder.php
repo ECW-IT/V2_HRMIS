@@ -85,6 +85,16 @@ class PayComponentSeeder extends Seeder
                 'display_order' => 20,
             ],
             [
+                'code' => 'SUPER_OT',
+                'name' => 'Super OT',
+                'kind' => ComponentKind::EARNING,
+                'method' => CalcMethod::OT,
+                'sheet' => 1,
+                'epf_liable' => false,
+                'taxable' => true,
+                'display_order' => 21,
+            ],
+            [
                 'code' => 'EXTRA_DAY',
                 'name' => 'Extra day payment',
                 'kind' => ComponentKind::EARNING,

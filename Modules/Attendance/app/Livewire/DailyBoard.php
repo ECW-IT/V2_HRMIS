@@ -25,6 +25,7 @@ use Modules\Attendance\Services\LateApprovalService;
 use Modules\Attendance\Services\OtApprovalService;
 use Modules\Attendance\Services\TimecardService;
 use Modules\Attendance\Support\AttendanceNav;
+use Modules\Attendance\Support\OtHours;
 use Modules\Attendance\Timecards\WorkDate;
 use Modules\Calendar\Services\HolidayService;
 use Modules\CoreHr\Models\Employment;
@@ -375,6 +376,9 @@ class DailyBoard extends Component
             $earlyOut = $card !== null ? (int) $card->early_out_minutes : 0;
             $otMorning = $card !== null ? (int) $card->ot_morning_minutes : 0;
             $otEvening = $card !== null ? (int) $card->ot_evening_minutes : 0;
+            $superOt = $card !== null ? (int) $card->super_ot_minutes : 0;
+            $superOtFirst = $card?->super_ot_from?->timezone(config('app.timezone'))->format('H:i') ?? '';
+            $superOtLast = $card?->super_ot_to?->timezone(config('app.timezone'))->format('H:i') ?? '';
             $late = ($lateIn + $earlyOut) > 0;
 
             $leave = $leavesByEmployment->get((int) $employment->id);
@@ -437,11 +441,15 @@ class DailyBoard extends Component
                 'day_value' => $this->dayValueLabel($card),
                 'first_in' => $first,
                 'last_out' => $last,
+                'super_ot_first' => $superOtFirst,
+                'super_ot_last' => $superOtLast,
                 'late_in' => $lateIn > 0 ? (string) $lateIn : '',
                 'early_out' => $earlyOut > 0 ? (string) $earlyOut : '',
-                'ot_morning' => $otMorning > 0 ? (string) $otMorning : '',
-                'ot_evening' => $otEvening > 0 ? (string) $otEvening : '',
+                'ot_morning' => OtHours::displayOrBlank($otMorning),
+                'ot_evening' => OtHours::displayOrBlank($otEvening),
+                'super_ot' => OtHours::displayOrBlank($superOt),
                 'is_incomplete' => $isIncomplete,
+                'approval_state' => $this->approvalState($card),
                 'month' => substr($date, 0, 7),
             ];
         }
@@ -489,6 +497,27 @@ class DailyBoard extends Component
             ->whereDate('work_date', $date)
             ->get()
             ->keyBy('employment_id');
+    }
+
+    private function approvalState(?Timecard $card): string
+    {
+        if ($card === null || $card->exception !== null) {
+            return '';
+        }
+
+        $lateComputed = (int) $card->late_in_minutes + (int) $card->early_out_minutes;
+        $otComputed = (int) $card->ot_morning_minutes + (int) $card->ot_evening_minutes;
+        if ($lateComputed === 0 && $otComputed === 0) {
+            return '';
+        }
+
+        $lateMatched = $lateComputed === 0
+            || (bool) $card->late_waived
+            || ($card->late_approved_minutes !== null && (int) $card->late_approved_minutes === $lateComputed);
+        $otMatched = $otComputed === 0
+            || ($card->ot_approved_minutes !== null && (int) $card->ot_approved_minutes === $otComputed);
+
+        return $lateMatched && $otMatched ? 'approved' : 'pending';
     }
 
     private function pastStatus(?Timecard $card): string
@@ -837,7 +866,6 @@ class DailyBoard extends Component
 
             $computedOt = (int) $card->ot_morning_minutes + (int) $card->ot_evening_minutes;
             if ($user->can('ot.approve')
-                && $card->ot_approved_minutes === null
                 && $card->exception === null
                 && $computedOt > 0) {
                 $otIds[] = (int) $card->id;
@@ -845,7 +873,6 @@ class DailyBoard extends Component
 
             $computedLate = (int) $card->late_in_minutes + (int) $card->early_out_minutes;
             if ($user->can('late.waive')
-                && $card->late_approved_minutes === null
                 && ! $card->late_waived
                 && $card->exception === null
                 && $computedLate > 0) {

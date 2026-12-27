@@ -47,6 +47,8 @@ class EmployeeCompensationPanel extends Component
 
     public string $ot_rate = '';
 
+    public string $super_ot_rate = '';
+
     public string $attendance_tier_code = '';
 
     public string $change_reason = '';
@@ -124,6 +126,7 @@ class EmployeeCompensationPanel extends Component
             ? $current->ot_rate_mode->value
             : OtRateMode::CALCULATED->value;
         $this->ot_rate = $current?->ot_rate !== null ? (string) $current->ot_rate : '';
+        $this->super_ot_rate = $current?->super_ot_rate !== null ? (string) $current->super_ot_rate : '';
         $this->attendance_tier_code = $current?->attendance_tier_code ?? '';
         $this->change_reason = '';
         $this->component_kind = ComponentKind::EARNING->value;
@@ -456,6 +459,7 @@ class EmployeeCompensationPanel extends Component
             $this->ot_rate_mode !== '' ? $this->ot_rate_mode : null,
         );
         $add('ot_rate', $this->moneyText($current?->ot_rate), $this->moneyText($this->ot_rate !== '' ? $this->ot_rate : null));
+        $add('super_ot_rate', $this->moneyText($current?->super_ot_rate), $this->moneyText($this->super_ot_rate !== '' ? $this->super_ot_rate : null));
         $add(
             'attendance_tier_code',
             $current?->attendance_tier_code,
@@ -587,6 +591,7 @@ class EmployeeCompensationPanel extends Component
                 $this->ot_rate_mode !== '' ? $this->ot_rate_mode : null,
             ],
             [$this->moneyText($current?->ot_rate), $this->moneyText($this->ot_rate !== '' ? $this->ot_rate : null)],
+            [$this->moneyText($current?->super_ot_rate), $this->moneyText($this->super_ot_rate !== '' ? $this->super_ot_rate : null)],
             [
                 $current?->attendance_tier_code,
                 $this->attendance_tier_code !== '' ? $this->attendance_tier_code : null,
@@ -673,6 +678,7 @@ class EmployeeCompensationPanel extends Component
                 'basic_salary' => ['required', 'string'],
                 'ot_rate_mode' => ['required', 'string'],
                 'ot_rate' => ['nullable', 'string'],
+                'super_ot_rate' => ['nullable', 'string'],
                 'attendance_tier_code' => ['nullable', 'string'],
                 'change_reason' => ['nullable', 'string'],
             ]);
@@ -687,6 +693,7 @@ class EmployeeCompensationPanel extends Component
                         'basic_salary' => $this->basic_salary,
                         'ot_rate_mode' => $this->ot_rate_mode,
                         'ot_rate' => $this->ot_rate !== '' ? $this->ot_rate : null,
+                        'super_ot_rate' => $this->super_ot_rate !== '' ? $this->super_ot_rate : null,
                         'attendance_tier_code' => $this->attendance_tier_code !== '' ? $this->attendance_tier_code : null,
                         'change_reason' => $this->change_reason !== '' ? $this->change_reason : 'Compensation update',
                         'approval_module' => 'hrm',
@@ -783,6 +790,7 @@ class EmployeeCompensationPanel extends Component
                 ? $current->ot_rate_mode->value
                 : (string) $current->ot_rate_mode;
             $this->ot_rate = $current->ot_rate !== null ? (string) $current->ot_rate : '';
+            $this->super_ot_rate = $current->super_ot_rate !== null ? (string) $current->super_ot_rate : '';
             $this->attendance_tier_code = $current->attendance_tier_code ?? '';
             $this->from = CarbonImmutable::now(config('app.timezone'))->toDateString();
         } else {
@@ -869,6 +877,7 @@ class EmployeeCompensationPanel extends Component
             'basic_salary' => ['required', 'string'],
             'ot_rate_mode' => ['required', 'string'],
             'ot_rate' => ['nullable', 'string'],
+            'super_ot_rate' => ['nullable', 'string'],
             'attendance_tier_code' => ['nullable', 'string'],
             'change_reason' => ['nullable', 'string'],
         ]);
@@ -878,6 +887,7 @@ class EmployeeCompensationPanel extends Component
             'basic_salary' => $this->basic_salary,
             'ot_rate_mode' => $this->ot_rate_mode,
             'ot_rate' => $this->ot_rate !== '' ? $this->ot_rate : null,
+            'super_ot_rate' => $this->super_ot_rate !== '' ? $this->super_ot_rate : null,
             'attendance_tier_code' => $this->attendance_tier_code !== '' ? $this->attendance_tier_code : null,
             'change_reason' => $this->change_reason !== '' ? $this->change_reason : null,
         ]);
@@ -1125,6 +1135,7 @@ class EmployeeCompensationPanel extends Component
         $this->basic_salary = '';
         $this->ot_rate_mode = OtRateMode::CALCULATED->value;
         $this->ot_rate = '';
+        $this->super_ot_rate = '';
         $this->attendance_tier_code = '';
         $this->change_reason = '';
     }

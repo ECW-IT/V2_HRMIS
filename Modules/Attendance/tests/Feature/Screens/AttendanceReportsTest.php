@@ -184,6 +184,7 @@ class AttendanceReportsTest extends TestCase
             ->set('dateTo', '2026-12-01')
             ->call('runReport')
             ->assertSee($employment->employee_no)
+            ->assertSee('1h 0m')
             ->assertSee('Approved');
     }
 

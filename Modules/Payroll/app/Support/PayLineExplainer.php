@@ -16,7 +16,7 @@ final class PayLineExplainer
 
         return match ($line->code) {
             'BASIC' => $this->basic($employee, $line),
-            'OT' => $this->ot($line),
+            'OT', 'SUPER_OT' => $this->ot($line),
             'EXTRA_DAY' => $this->extraDay($line),
             'ATT_ALLOW' => $this->attendance($employee, $line),
             'LATE' => $this->late($employee, $line),

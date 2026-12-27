@@ -24,6 +24,7 @@ use Modules\Attendance\Livewire\PeriodShiftsIndex;
 use Modules\Attendance\Livewire\PeriodSummary;
 use Modules\Attendance\Livewire\PunchesIndex;
 use Modules\Attendance\Livewire\ShiftsIndex;
+use Modules\Attendance\Livewire\SuperOtAllowance;
 use Modules\Attendance\Livewire\Tabs\TimeProfile;
 use Modules\Attendance\Livewire\TimeProfilesBulk;
 use Modules\Attendance\Livewire\UnresolvedPunches;

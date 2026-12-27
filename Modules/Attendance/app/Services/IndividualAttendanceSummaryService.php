@@ -7,6 +7,7 @@ use Carbon\Carbon;
 use Modules\Attendance\Enums\DayType;
 use Modules\Attendance\Enums\TimecardException;
 use Modules\Attendance\Models\Timecard;
+use Modules\Attendance\Support\OtHours;
 use Modules\CoreHr\Models\Employment;
 use Modules\Leave\Enums\LeaveStatus;
 use Modules\Leave\Models\LeaveRequest;
@@ -113,7 +114,7 @@ final class IndividualAttendanceSummaryService
                 $card?->last_out?->timezone(config('app.timezone'))->format('H:i'),
                 $hasValue ? number_format($dayValue, 2, '.', '') : null,
                 $card === null ? null : (string) $late,
-                $card === null ? null : number_format($ot / 60, 2, '.', ''),
+                $card === null ? null : OtHours::display($ot),
             ];
             $cursor->addDay();
         }
@@ -128,7 +129,7 @@ final class IndividualAttendanceSummaryService
             null,
             number_format($workedDays, 2, '.', ''),
             (string) $lateMinutes,
-            number_format($otMinutes / 60, 2, '.', ''),
+            OtHours::display($otMinutes),
         ];
 
         return [
@@ -139,7 +140,7 @@ final class IndividualAttendanceSummaryService
                 'worked_days' => number_format($workedDays, 2, '.', ''),
                 'leave_days' => number_format($leaveDays, 2, '.', ''),
                 'late_minutes' => (string) $lateMinutes,
-                'ot_hours' => number_format($otMinutes / 60, 2, '.', ''),
+                'ot_hours' => OtHours::display($otMinutes),
             ],
         ];
     }

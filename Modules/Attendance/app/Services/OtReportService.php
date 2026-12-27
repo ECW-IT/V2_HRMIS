@@ -6,6 +6,7 @@ use App\Support\Reports\ReportEmploymentFilter;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Modules\Attendance\Models\Timecard;
+use Modules\Attendance\Support\OtHours;
 use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Services\OrgUnitService;
@@ -64,10 +65,10 @@ final class OtReportService
                 (string) ($card->employment?->person?->displayCallingName() ?? ''),
                 (string) ($assignment?->orgUnit?->name ?? ''),
                 $card->work_date->toDateString(),
-                $this->hours($morning),
-                $this->hours($evening),
-                $this->hours($total),
-                $approved === null ? null : $this->hours((int) $approved),
+                OtHours::display($morning),
+                OtHours::display($evening),
+                OtHours::display($total),
+                $approved === null ? null : OtHours::display((int) $approved),
                 $status,
             ];
         }
@@ -88,11 +89,6 @@ final class OtReportService
     private function title(string $from, string $to): string
     {
         return $from === $to ? 'OT report — '.$from : 'OT report — '.$from.' to '.$to;
-    }
-
-    private function hours(int $minutes): string
-    {
-        return number_format($minutes / 60, 2, '.', '');
     }
 
     /**

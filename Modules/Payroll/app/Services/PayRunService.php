@@ -179,31 +179,56 @@ final class PayRunService
 
     public function recalculateEmployee(PayRun $run, int $employmentId, User $by): PayRunEmployee
     {
+        $this->recalculateEmployees($run, [$employmentId], $by);
+
+        $row = $run->employees()->where('employment_id', $employmentId)->first();
+        if ($row === null) {
+            throw new InvalidPayRunAction('The employee is not in this pay run.');
+        }
+
+        return $row->fresh(['lines']);
+    }
+
+    /**
+     * @param  list<int>  $employmentIds
+     */
+    public function recalculateEmployees(PayRun $run, array $employmentIds, User $by): PayRun
+    {
         $this->authorize($by, 'payrun.manage', (int) $run->company_id);
         $this->assertStatus($run, [PayRunStatus::CALCULATED, PayRunStatus::DRAFT]);
 
+        $employmentIds = array_values(array_unique(array_map('intval', $employmentIds)));
+        if ($employmentIds === []) {
+            throw new InvalidPayRunAction('No employees match this search.');
+        }
+
         $this->refreshPeriodSummaries($run->payPeriod);
 
-        return DB::transaction(function () use ($run, $employmentId) {
+        return DB::transaction(function () use ($run, $employmentIds) {
             $period = $run->payPeriod()->first() ?? $run->payPeriod;
             $company = Company::query()->findOrFail($run->company_id);
             $rules = $this->payRules->rulesFor($company, $period->end_date);
             $components = $this->componentSpecs();
-            $summary = $this->summaries->final($period)->firstWhere('employment_id', $employmentId);
-            if ($summary === null) {
-                throw new InvalidPayRunAction('The employee is not in this pay run.');
+            $summaries = $this->summaries->final($period);
+
+            foreach ($employmentIds as $employmentId) {
+                $summary = $summaries->firstWhere('employment_id', $employmentId);
+                if ($summary === null) {
+                    throw new InvalidPayRunAction('The employee is not in this pay run.');
+                }
+
+                $existing = $run->employees()->where('employment_id', $employmentId)->first();
+                if ($existing !== null) {
+                    $existing->lines()->delete();
+                    $existing->delete();
+                }
+
+                $this->calculateOne($run->fresh(), $summary, $rules, $components);
             }
 
-            $existing = $run->employees()->where('employment_id', $employmentId)->first();
-            if ($existing !== null) {
-                $existing->lines()->delete();
-                $existing->delete();
-            }
-
-            $row = $this->calculateOne($run->fresh(), $summary, $rules, $components);
             $this->refreshRunTotals($run->fresh());
 
-            return $row->fresh(['lines']);
+            return $run->fresh(['employees.lines', 'events']);
         });
     }
 

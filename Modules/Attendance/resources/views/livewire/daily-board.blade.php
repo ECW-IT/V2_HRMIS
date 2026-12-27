@@ -168,10 +168,13 @@
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Day value</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">First in</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Last out</th>
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Super OT first</th>
+                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Super OT last</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Morning late</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Evening late</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Morning OT</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Evening OT</th>
+                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Super OT</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th>
                 </tr>
             </thead>
@@ -183,7 +186,15 @@
                             'bg-red-50 hover:bg-red-100' => ($row['base_status'] ?? '') === 'Absent',
                             'bg-blue-50 hover:bg-blue-100' => ($row['base_status'] ?? '') === 'On leave',
                             'bg-amber-50 hover:bg-amber-100' => ($row['base_status'] ?? '') === 'Incomplete' || ! empty($row['is_incomplete']),
-                            'hover:bg-gray-50' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Incomplete'], true) && empty($row['is_incomplete']),
+                            'bg-emerald-50 hover:bg-emerald-100' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Incomplete'], true)
+                                && empty($row['is_incomplete'])
+                                && ($row['approval_state'] ?? '') === 'approved',
+                            'bg-orange-50 hover:bg-orange-100' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Incomplete'], true)
+                                && empty($row['is_incomplete'])
+                                && ($row['approval_state'] ?? '') === 'pending',
+                            'hover:bg-gray-50' => ! in_array($row['base_status'] ?? '', ['Absent', 'On leave', 'Incomplete'], true)
+                                && empty($row['is_incomplete'])
+                                && ($row['approval_state'] ?? '') === '',
                         ])
                     >
                         @if ($canSelect)
@@ -208,10 +219,13 @@
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['day_value'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['first_in'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['last_out'] }}</td>
+                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['super_ot_first'] ?? '' }}</td>
+                        <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['super_ot_last'] ?? '' }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['late_in'] }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['early_out'] }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['ot_morning'] ?? '' }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['ot_evening'] ?? '' }}</td>
+                        <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['super_ot'] ?? '' }}</td>
                         <td class="px-3 py-1.5 text-right text-xs">
                             @if (! empty($row['is_incomplete']))
                                 <a

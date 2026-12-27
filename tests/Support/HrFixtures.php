@@ -10,6 +10,7 @@ use Modules\Attendance\Enums\OtMode;
 use Modules\Attendance\Models\PeriodTimeSummary;
 use Modules\Attendance\Models\Shift;
 use Modules\Attendance\Models\ShiftBreak;
+use Modules\Attendance\Services\SuperOtAllowanceService;
 use Modules\Attendance\Services\TimeProfileService;
 use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Models\PayPeriod;
@@ -41,6 +42,11 @@ trait HrFixtures
     protected function company(array $attrs = []): Company
     {
         return Company::factory()->create($attrs);
+    }
+
+    protected function allowSuperOt(Company $company, string $from = '2026-01-01', ?string $to = null): void
+    {
+        app(SuperOtAllowanceService::class)->save($company, $from, $to, true);
     }
 
     /** Acts as a user holding $role for the given companies, with must_change_password = false. */
@@ -303,6 +309,7 @@ trait HrFixtures
             'late_minutes_chargeable' => 0,
             'ot_normal_minutes' => 0,
             'ot_double_minutes' => 0,
+            'super_ot_minutes' => 0,
             'has_override' => false,
             'created_at' => now(),
         ], $figures));

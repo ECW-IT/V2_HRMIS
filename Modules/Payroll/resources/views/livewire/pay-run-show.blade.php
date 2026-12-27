@@ -10,12 +10,19 @@
         }
         this.timer = setInterval(() => { this.seconds += 1; }, 1000);
     },
+    stop() {
+        this.running = false;
+        if (this.timer) {
+            clearInterval(this.timer);
+            this.timer = null;
+        }
+    },
     label() {
         const minutes = Math.floor(this.seconds / 60);
         const rest = this.seconds % 60;
         return minutes > 0 ? (minutes + ' min ' + rest + ' sec') : (rest + ' sec');
     }
-}">
+}" x-on:pay-run-processing-finished.window="stop()">
     <div
         x-show="running"
         x-cloak
@@ -224,7 +231,7 @@
                         <td class="px-3 py-2">
                             <div class="flex flex-wrap gap-2">
                                 @if ($canManage && $openForChange)
-                                    <button type="button" wire:click="recalculate({{ $employee->employment_id }})" class="rounded border px-2 py-1 text-xs">Recalculate</button>
+                                    <button type="button" wire:click="recalculate({{ $employee->employment_id }})" x-on:click="start()" class="rounded border px-2 py-1 text-xs">Recalculate</button>
                                 @endif
                                 @if ($canExport && $employee->status === $employeeOk)
                                     <a href="{{ route('payroll.payslips.show', ['run' => $run, 'employee' => $employee, 'view' => 1]) }}" target="_blank" class="rounded border px-2 py-1 text-xs">View payslip</a>

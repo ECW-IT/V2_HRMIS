@@ -81,8 +81,8 @@ class EmployeeDetailReportServiceTest extends TestCase
     public function test_includes_payroll_and_attendance_when_period_exists(): void
     {
         $this->seed(PayComponentSeeder::class);
-        $this->seed(PayRuleSeeder::class);
         $c = $this->company();
+        $this->seed(PayRuleSeeder::class);
         $e = $this->hired('2026-01-01', $c);
         app(CompensationService::class)->set($e, '2026-01-01', [
             'basic_salary' => '42000.00',
@@ -111,8 +111,8 @@ class EmployeeDetailReportServiceTest extends TestCase
     public function test_includes_attendance_allowance_amount_from_tier(): void
     {
         $this->seed(PayComponentSeeder::class);
-        $this->seed(PayRuleSeeder::class);
         $c = $this->company();
+        $this->seed(PayRuleSeeder::class);
         $e = $this->hired('2026-01-01', $c);
         app(CompensationService::class)->set($e, '2026-01-01', [
             'basic_salary' => '42000.00',

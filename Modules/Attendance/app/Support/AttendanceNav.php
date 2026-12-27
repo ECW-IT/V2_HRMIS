@@ -18,9 +18,11 @@ final class AttendanceNav
         // Time screens sit as top-bar links (not a dropdown).
         foreach ([
             NavPermissionCatalog::allows('nav.attendance.board')
-                ? self::child('Daily board', 'attendance.board', 'board', $active) : null,
+                ? self::child('Attendance Board', 'attendance.board', 'board', $active) : null,
             NavPermissionCatalog::allows('nav.attendance.incomplete')
                 ? self::child('Incomplete attendance', 'attendance.incomplete', 'incomplete', $active) : null,
+            NavPermissionCatalog::allows('nav.attendance.super-ot-allowance')
+                ? self::child('Super OT allowance', 'attendance.super-ot-allowance', 'super-ot-allowance', $active) : null,
             // NavPermissionCatalog::allows('nav.attendance.exceptions')
             //     ? self::child('Exceptions', 'attendance.exceptions', 'exceptions', $active) : null,
             // NavPermissionCatalog::allows('nav.attendance.ot')

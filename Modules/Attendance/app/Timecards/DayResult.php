@@ -4,6 +4,7 @@ namespace Modules\Attendance\Timecards;
 
 use Carbon\CarbonImmutable;
 use Modules\Attendance\Enums\DayType;
+use Modules\Attendance\Enums\SuperOtStatus;
 use Modules\Attendance\Enums\TimecardException;
 
 final readonly class DayResult
@@ -20,5 +21,9 @@ final readonly class DayResult
         public int $otMorningMinutes,
         public int $otEveningMinutes,
         public ?TimecardException $exception,
+        public int $superOtMinutes = 0,
+        public ?SuperOtStatus $superOtStatus = null,
+        public ?CarbonImmutable $superOtFrom = null,
+        public ?CarbonImmutable $superOtTo = null,
     ) {}
 }

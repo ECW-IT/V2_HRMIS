@@ -42,6 +42,7 @@ class PeriodTimeSummary extends Model
         'late_minutes_chargeable',
         'ot_normal_minutes',
         'ot_double_minutes',
+        'super_ot_minutes',
         'has_override',
         'created_at',
     ];
@@ -67,6 +68,7 @@ class PeriodTimeSummary extends Model
             'late_minutes_chargeable' => 'integer',
             'ot_normal_minutes' => 'integer',
             'ot_double_minutes' => 'integer',
+            'super_ot_minutes' => 'integer',
             'has_override' => 'boolean',
             'created_at' => 'datetime',
         ];

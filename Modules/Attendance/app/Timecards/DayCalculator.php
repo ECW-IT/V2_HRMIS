@@ -5,6 +5,7 @@ namespace Modules\Attendance\Timecards;
 use Carbon\CarbonImmutable;
 use Modules\Attendance\Enums\DayType;
 use Modules\Attendance\Enums\OtMode;
+use Modules\Attendance\Enums\SuperOtStatus;
 use Modules\Attendance\Enums\TimecardException;
 use Modules\Attendance\Models\Shift;
 
@@ -102,6 +103,16 @@ final class DayCalculator
             }
         }
 
+        [$superOtMinutes, $superOtStatus, $superOtFrom, $superOtTo] = $this->superOt(
+            $unique,
+            $workDate,
+            $start,
+            $end,
+            $otMode,
+            $breaks,
+            $block,
+        );
+
         return new DayResult(
             $first,
             $last,
@@ -114,7 +125,89 @@ final class DayCalculator
             $otMorning,
             $otEvening,
             $exception,
+            $superOtMinutes,
+            $superOtStatus,
+            $superOtFrom,
+            $superOtTo,
         );
+    }
+
+    /**
+     * Super OT after shift end. Extra session: checkout at/after shift end, then later punches.
+     * Continuous stay: last punch after shift end with no checkout gap.
+     *
+     * @param  list<\DateTimeInterface>  $punches
+     * @param  array<int, array{start: string, end: string, paid: bool}>  $breaks
+     * @return array{0: int, 1: ?SuperOtStatus, 2: ?CarbonImmutable, 3: ?CarbonImmutable}
+     */
+    private function superOt(
+        array $punches,
+        string $workDate,
+        CarbonImmutable $shiftStart,
+        CarbonImmutable $shiftEnd,
+        OtMode $otMode,
+        array $breaks,
+        int $block,
+    ): array {
+        if (! in_array($otMode, [OtMode::EVENING, OtMode::BOTH], true)) {
+            return [0, null, null, null];
+        }
+
+        $sorted = $this->uniqueByMinute($punches);
+        if ($sorted === []) {
+            return [0, null, null, null];
+        }
+
+        $lastPunch = $sorted[count($sorted) - 1];
+        if (! $lastPunch->gt($shiftEnd)) {
+            return [0, null, null, null];
+        }
+
+        $checkout = null;
+        foreach ($sorted as $punch) {
+            if ($punch->gte($shiftEnd) && $punch->lt($lastPunch)) {
+                $checkout = $punch;
+                break;
+            }
+        }
+
+        if ($checkout !== null) {
+            $afterGap = array_values(array_filter(
+                $sorted,
+                fn (CarbonImmutable $punch) => $punch->gt($checkout),
+            ));
+            if (count($afterGap) < 2) {
+                return [0, SuperOtStatus::INCOMPLETE, $afterGap[0] ?? null, null];
+            }
+
+            $windowStart = $afterGap[0];
+            $windowEnd = $afterGap[count($afterGap) - 1];
+        } else {
+            $windowStart = $shiftEnd;
+            $windowEnd = $lastPunch;
+        }
+
+        $gross = intdiv($windowEnd->getTimestamp() - $windowStart->getTimestamp(), 60);
+        $unpaid = $this->unpaidBreakOverlapMinutes($breaks, $workDate, $shiftStart, $windowStart, $windowEnd);
+        $minutes = $this->roundDownToBlock(max(0, $gross - $unpaid), $block);
+
+        return [$minutes, SuperOtStatus::COMPLETE, $windowStart, $windowEnd];
+    }
+
+    /**
+     * @param  list<\DateTimeInterface>  $punches
+     * @return list<CarbonImmutable>
+     */
+    private function uniqueByMinute(array $punches): array
+    {
+        $keyed = [];
+        foreach ($punches as $punch) {
+            $at = CarbonImmutable::instance($punch)->timezone($this->timezone())->startOfMinute();
+            $keyed[$at->format('Y-m-d H:i')] = $at;
+        }
+        ksort($keyed);
+
+        return array_values($keyed);
     }
 
     /**

@@ -32,6 +32,10 @@
                 <input type="text" wire:model.live.debounce.300ms="ot_rate" inputmode="decimal"
                     class="{{ $ctrl }}" @disabled(! $canManage || $ot_rate_mode !== 'FIXED') />
             </x-profile-field>
+            <x-profile-field label="Super OT Rate">
+                <input type="text" wire:model.live.debounce.300ms="super_ot_rate" inputmode="decimal"
+                    class="{{ $ctrl }}" @disabled(! $canManage) />
+            </x-profile-field>
 
             <x-profile-field label="Attendance Allowance">
                 <select wire:model.live="attendance_tier_code" class="{{ $ctrl }}" @disabled(! $canManage)>
@@ -94,6 +98,10 @@
                     <div class="flex justify-between gap-3">
                         <dt>OT rate</dt>
                         <dd class="font-medium tabular-nums">{{ $fmt($footerOtRate) }}</dd>
+                    </div>
+                    <div class="flex justify-between gap-3">
+                        <dt>Super OT Rate</dt>
+                        <dd class="font-medium tabular-nums">{{ $fmt($super_ot_rate) }}</dd>
                     </div>
                     <div class="flex justify-between gap-3">
                         <dt>Attendance allowance</dt>

@@ -195,8 +195,8 @@ class HrReportsScreenTest extends TestCase
     public function test_salary_increment_report_lists_compensation_rows(): void
     {
         $this->seed(PayComponentSeeder::class);
-        $this->seed(PayRuleSeeder::class);
         $c = $this->company();
+        $this->seed(PayRuleSeeder::class);
         $e = $this->hired('2026-01-01', $c);
         app(CompensationService::class)->set($e, '2026-01-01', [
             'basic_salary' => '50000.00',

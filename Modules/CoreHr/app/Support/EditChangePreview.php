@@ -105,6 +105,7 @@ final class EditChangePreview
             'basic_salary' => 'Basic salary',
             'ot_rate_mode' => 'OT rate mode',
             'ot_rate' => 'Fixed OT rate',
+            'super_ot_rate' => 'Super OT Rate',
             'attendance_tier_code' => 'Attendance tier',
             'pay_group_id' => 'Pay group',
             'shift_id' => 'Shift',

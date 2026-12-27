@@ -258,7 +258,8 @@ final class MonthPunchService
                 if (! $employment->isAttendanceActiveOn($date)) {
                     $inChanged = $this->normalize((string) ($row['in'] ?? '')) !== $this->normalize((string) ($row['in_original'] ?? ''));
                     $outChanged = $this->normalize((string) ($row['out'] ?? '')) !== $this->normalize((string) ($row['out_original'] ?? ''));
-                    if ($inChanged || $outChanged) {
+                    $superOtChanged = $this->normalize((string) ($row['super_ot_last'] ?? '')) !== $this->normalize((string) ($row['super_ot_last_original'] ?? ''));
+                    if ($inChanged || $outChanged || $superOtChanged) {
                         throw new AttendanceNotActive('Attendance is not active for this employee on this date.');
                     }
 
@@ -281,6 +282,16 @@ final class MonthPunchService
                     (string) ($row['out'] ?? ''),
                     $by,
                 );
+                if (array_key_exists('super_ot_last', $row)) {
+                    $pending += $this->applySlot(
+                        $employment,
+                        $date,
+                        $row['super_ot_last_id'] ?? null,
+                        (string) ($row['super_ot_last_original'] ?? ''),
+                        (string) ($row['super_ot_last'] ?? ''),
+                        $by,
+                    );
+                }
             } catch (InvalidPunch|AttendanceNotActive|InvalidAdjustment|AuthorizationException $e) {
                 $problems[] = $row['employee_no'].' '.$date.': '.$e->getMessage();
             }

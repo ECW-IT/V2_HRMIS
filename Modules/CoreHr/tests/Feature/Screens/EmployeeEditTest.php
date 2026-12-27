@@ -75,6 +75,7 @@ class EmployeeEditTest extends TestCase
 
         Livewire::test(EmployeeEdit::class, ['employment' => $active])
             ->assertSee('Salary details')
+            ->assertSee('Super OT Rate')
             ->assertSee('Employment details')
             ->assertSee('Update')
             ->assertSee('Back to list');

@@ -24,7 +24,8 @@
                         {{-- <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Day value</th> --}}
                         <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Late</th>
                         <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Early</th>
-                        <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">OT minutes</th>
+                        <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">OT</th>
+                        <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Super OT</th>
                         <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600"></th>
                     </tr>
                 </thead>
@@ -44,6 +45,7 @@
                             <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['late_in'] }}</td>
                             <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['early_out'] }}</td>
                             <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['ot'] }}</td>
+                            <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['super_ot'] }}</td>
                             <td class="px-3 py-1.5 text-xs">
                                 @if(! $locked)
                                     @can('attendance.adjust')
@@ -64,7 +66,7 @@
                         </tr>
                         @if($detailDate === $row['date'])
                             <tr class="bg-gray-50" wire:key="detail-{{ $row['date'] }}">
-                                <td colspan="8" class="px-3 py-2">
+                                <td colspan="9" class="px-3 py-2">
                                     <table class="w-full text-xs">
                                         <thead>
                                             <tr class="text-left text-gray-500">

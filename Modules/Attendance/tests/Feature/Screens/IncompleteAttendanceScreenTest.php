@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Modules\Attendance\Enums\AdjustmentStatus;
 use Modules\Attendance\Enums\AdjustmentType;
+use Modules\Attendance\Enums\OtMode;
 use Modules\Attendance\Livewire\IncompleteAttendance;
 use Modules\Attendance\Models\AttendanceAdjustment;
 use Modules\Attendance\Models\Device;
@@ -134,6 +135,39 @@ class IncompleteAttendanceScreenTest extends TestCase
             ->assertDontSee('Full Day')
             ->assertDontSee('No Punch')
             ->assertDontSee('On Leave');
+    }
+
+    public function test_range_lists_super_ot_incomplete_rows(): void
+    {
+        $company = $this->company();
+        $this->allowSuperOt($company);
+        $shift = $this->shift(['breaks' => []]);
+        $open = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::EVENING, 'shift_id' => $shift->id]);
+        $open->person->update(['calling_name' => 'Super OT Open']);
+        $this->punch($open, '2026-12-09 08:00:00');
+        $this->punch($open, '2026-12-09 17:00:00');
+        $this->punch($open, '2026-12-09 18:00:00');
+        app(TimecardService::class)->compute($open, '2026-12-09');
+
+        $done = $this->profiled('2026-01-01', $company, ['ot_mode' => OtMode::EVENING, 'shift_id' => $shift->id]);
+        $done->person->update(['calling_name' => 'Super OT Done']);
+        $this->punch($done, '2026-12-09 08:00:00');
+        $this->punch($done, '2026-12-09 17:00:00');
+        $this->punch($done, '2026-12-09 18:00:00');
+        $this->punch($done, '2026-12-09 20:30:00');
+        app(TimecardService::class)->compute($done, '2026-12-09');
+
+        $this->loginAs('hr-manager', $company);
+        CompanyContext::set($company->id);
+
+        Livewire::test(IncompleteAttendance::class)
+            ->assertSee('Super OT Open')
+            ->assertSee('Super OT incomplete')
+            ->assertSee('18:00:00')
+            ->assertDontSee('Super OT Done')
+            ->assertSet('rows.0.status', 'Super OT incomplete')
+            ->assertSet('rows.0.super_ot_first', '18:00:00')
+            ->assertSet('rows.0.super_ot_last', '');
     }
 
     public function test_saving_missing_out_submits_pending_adjustment(): void
