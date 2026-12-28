@@ -17,25 +17,6 @@
 @endphp
 
 <div class="home-dash">
-    <section class="home-hello" style="--shell-bg-image: url('{{ asset('images/shell2.jpg') }}')">
-        <div class="home-hello-copy">
-            <h1>{{ $greeting }} {{ $userName }}</h1>
-            {{-- <p>
-                @if ($metrics['today_present'] !== null)
-                    Today {{ $presentTotal }} present, {{ $absentTotal }} absent.
-                @endif
-                {{ $total }} employees on the roster. Have a good day at work.
-            </p>
-            @if ($canOpenEmployees)
-                <a href="{{ route('employees.index') }}" class="home-hello-btn" wire:navigate>View employees</a>
-            @endif --}}
-            <p> Welcome to the dashboard. Have a good day at work. </p>
-        </div>
-        <div class="home-hello-art" aria-hidden="true">
-            <img src="{{ asset('images/dashboard-hello.png') }}" alt="">
-        </div>
-    </section>
-
     <div class="dash-kpis">
         @foreach ($allCards as $card)
             @php $block = $metrics[$card['key']] ?? null; @endphp

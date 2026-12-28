@@ -179,7 +179,8 @@ class HomeDashboardTest extends TestCase
             ->assertSee('Today Birthday')
             ->assertSee('3 Months Completed (This Month)')
             ->assertSee('Total Employees — Department Wise')
-            ->assertSee('Good morning')
+            ->assertDontSee('Good morning')
+            ->assertDontSee('Welcome to the dashboard.')
             ->assertSee($user->name)
             ->assertDontSee('Attendance Bar Chart');
     }
