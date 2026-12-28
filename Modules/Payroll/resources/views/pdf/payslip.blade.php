@@ -59,7 +59,7 @@
         .days-box td {
             border: 1px solid #000;
             padding: 2px 3px;
-            width: 33.33%;
+            width: 25%;
             vertical-align: middle;
         }
         .emp { margin: 3px 0 4px; }
@@ -179,6 +179,7 @@
             <td>Working Days</td>
             <td>Late Minutes</td>
             <td>OT Hours</td>
+            <td>Super OT Hours</td>
         </tr>
         {{-- <tr>
             <td><span class="si" lang="si">වැඩ කළ දින ගණන</span></td>
@@ -189,6 +190,7 @@
             <td>{{ $daysDisplay }}</td>
             <td>{{ $lateMinutes }}</td>
             <td>{{ $otHoursDisplay }}</td>
+            <td>{{ filled($p['super_ot_hours'] ?? null) ? $p['super_ot_hours'] : '0.00' }}</td>
         </tr>
     </table>
 

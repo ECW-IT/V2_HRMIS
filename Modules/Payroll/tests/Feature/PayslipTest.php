@@ -95,6 +95,58 @@ class PayslipTest extends TestCase
         $this->assertSame('ආහාර සඳහා අයකිරීම', $deductions['MEALS']['name_si']);
     }
 
+    public function test_payslip_shows_super_ot_hours_separately_from_ot_hours(): void
+    {
+        $row = $this->row($this->employeeA);
+        $ot = DB::table('pay_run_lines')
+            ->where('pay_run_employee_id', $row->id)
+            ->where('code', 'OT')
+            ->first();
+
+        $data = app(PayslipData::class)->for($row);
+        $this->assertSame('0.00', $data['super_ot_hours']);
+
+        $super = (array) $ot;
+        unset($super['id']);
+        $super['code'] = 'SUPER_OT';
+        $super['quantity'] = '6.50';
+        $super['rate'] = '500.00';
+        $super['amount'] = '3250.00';
+        $id = DB::table('pay_run_lines')->insertGetId($super);
+
+        $data = app(PayslipData::class)->for($row->fresh());
+        $this->assertSame('10.00', $data['ot_hours']);
+        $this->assertSame('6.50', $data['super_ot_hours']);
+
+        $html = view('payroll::pdf.payslip', ['payslips' => [$data]])->render();
+        $this->assertMatchesRegularExpression(
+            '/<td>Working Days<\/td>\s*<td>Late Minutes<\/td>\s*<td>OT Hours<\/td>\s*<td>Super OT Hours<\/td>/',
+            $html,
+        );
+        $this->assertMatchesRegularExpression(
+            '/<td>24<\/td>\s*<td>30<\/td>\s*<td>10\.00<\/td>\s*<td>6\.50<\/td>/',
+            $html,
+        );
+
+        $summary = DB::table('period_time_summaries')
+            ->where('employment_id', $row->employment_id)
+            ->where('pay_period_id', $this->run->pay_period_id)
+            ->orderByDesc('version')
+            ->first();
+        $this->assertNotNull($summary);
+        DB::table('period_time_summaries')->where('id', $summary->id)->update(['super_ot_minutes' => 390]);
+
+        DB::table('pay_run_lines')->where('id', $id)->update([
+            'quantity' => null,
+            'rate' => null,
+            'is_override' => true,
+        ]);
+        $this->assertSame('6.50', app(PayslipData::class)->for($row->fresh())['super_ot_hours']);
+
+        DB::table('pay_run_lines')->where('id', $id)->delete();
+        $this->assertSame('6.50', app(PayslipData::class)->for($row->fresh())['super_ot_hours']);
+    }
+
     public function test_payslip_shows_the_carried_forward_amount(): void
     {
         $data = app(PayslipData::class)->for($this->row($this->employeeC));

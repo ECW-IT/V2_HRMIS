@@ -3,6 +3,7 @@
 namespace Modules\Payroll\Reports;
 
 use Illuminate\Support\Facades\Auth;
+use Modules\Attendance\Models\PeriodTimeSummary;
 use Modules\CoreHr\Models\Bank;
 use Modules\CoreHr\Models\BankBranch;
 use Modules\CoreHr\Models\Employment;
@@ -99,6 +100,26 @@ final class PayslipData
         $ytd = $this->ytd->for((int) $e->employment_id, $taxYearStart, $period);
 
         $otHours = number_format(((int) $e->ot_minutes) / 60, 2, '.', '');
+
+        $superOtLines = $e->lines->where('code', 'SUPER_OT');
+        if ($superOtLines->isNotEmpty() && $superOtLines->every(fn ($line) => $line->quantity !== null)) {
+            $superOtHours = '0.00';
+            foreach ($superOtLines as $line) {
+                $superOtHours = bcadd($superOtHours, (string) $line->quantity, 2);
+            }
+        } else {
+            $latestVersion = PeriodTimeSummary::query()
+                ->where('company_id', $run->company_id)
+                ->where('pay_period_id', $period->id)
+                ->max('version');
+            $superOtMinutes = PeriodTimeSummary::query()
+                ->where('company_id', $run->company_id)
+                ->where('pay_period_id', $period->id)
+                ->where('employment_id', $e->employment_id)
+                ->where('version', $latestVersion)
+                ->value('super_ot_minutes');
+            $superOtHours = number_format(((int) $superOtMinutes) / 60, 2, '.', '');
+        }
         $gross = bcadd((string) $e->gross_sheet1, (string) $e->gross_sheet2, 2);
         $monthNames = [
             1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April',
@@ -131,6 +152,7 @@ final class PayslipData
             'nopay_days' => $this->access->money((string) $e->nopay_days),
             'late_minutes_chargeable' => (int) $e->late_minutes_chargeable,
             'ot_hours' => $otHours,
+            'super_ot_hours' => $superOtHours,
             'earnings' => $earnings,
             'deductions' => $deductions,
             'basic_salary' => $this->access->money((string) $e->basic_salary),
