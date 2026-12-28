@@ -16,6 +16,9 @@ use Modules\Attendance\Services\OtApprovalService;
 use Modules\Attendance\Services\TimecardService;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
+use Modules\Organisation\Database\Seeders\StaffWorkCategorySeeder;
+use Modules\Organisation\Models\StaffWorkCategory;
+use Modules\Payroll\Database\Seeders\PayGroupSeeder;
 use Modules\Payroll\Models\PayGroup;
 use Modules\Payroll\Models\PayGroupSetting;
 use Tests\Support\HrFixtures;
@@ -104,13 +107,15 @@ class OtApprovalServiceTest extends TestCase
     public function test_approval_block_follows_pay_group_ot_grace_minutes(): void
     {
         $e = $this->evening();
-        $group = PayGroup::factory()->create();
-        PayGroupSetting::factory()->create([
-            'pay_group_id' => $group->id,
-            'ot_grace_minutes' => 15,
-            'effective_from' => '2026-01-01',
-        ]);
-        $e->update(['pay_group_id' => $group->id]);
+        $this->seed(PayGroupSeeder::class);
+        $this->seed(StaffWorkCategorySeeder::class);
+        $group = PayGroup::query()->where('code', 'SHOP_OFFICE')->sole();
+        PayGroupSetting::query()
+            ->where('pay_group_id', $group->id)
+            ->whereDate('effective_from', '2026-01-01')
+            ->update(['ot_grace_minutes' => 15]);
+        $staff = StaffWorkCategory::query()->where('code', 'SHO')->sole();
+        $e->update(['staff_work_category_id' => $staff->id]);
 
         $t = $this->otDay($e->fresh(), '2026-12-01', '18:00:00');
         $this->assertSame(45, (int) $t->ot_evening_minutes);
