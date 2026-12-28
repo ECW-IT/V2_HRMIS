@@ -100,7 +100,7 @@
                                         <x-action-icon-button variant="edit" wire:click="openEdit({{ $unit->id }})" />
                                         <x-action-icon-button variant="move" wire:click="openMove({{ $unit->id }})" />
                                         @if ($unit->is_active)
-                                            <x-action-icon-button variant="deactivate" wire:click="deactivate({{ $unit->id }})" />
+                                            <x-action-icon-button variant="deactivate" :confirm="false" wire:click="deactivate({{ $unit->id }})" />
                                         @endif
                                     </div>
                                 @endcan

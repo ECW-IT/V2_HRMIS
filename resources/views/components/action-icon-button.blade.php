@@ -2,6 +2,7 @@
     'variant' => 'edit',
     'label' => null,
     'href' => null,
+    'confirm' => true,
 ])
 
 @php
@@ -51,7 +52,7 @@
 
     $confirmVariants = ['delete', 'deactivate'];
     $existingConfirm = $attributes->get('wire:confirm');
-    $needsConfirm = in_array($variant, $confirmVariants, true) || $attributes->has('wire:confirm');
+    $needsConfirm = $confirm && (in_array($variant, $confirmVariants, true) || $attributes->has('wire:confirm'));
     $confirmMessage = (is_string($existingConfirm) && trim($existingConfirm) !== '')
         ? $existingConfirm
         : 'Are you sure?';
