@@ -19,8 +19,8 @@
                     <td class="px-3 py-1.5 font-mono text-xs text-gray-600">{{ $row['effective_date'] }}</td>
                     <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['change'] }}</td>
                     <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['field'] }}</td>
-                    <td class="px-3 py-1.5 text-xs text-gray-500">{{ $row['old_value'] }}</td>
-                    <td class="px-3 py-1.5 text-xs text-gray-800">{{ $row['new_value'] }}</td>
+                    <td class="px-3 py-1.5 text-xs text-gray-500">{{ \App\Support\MoneyDisplay::field($row['field'], $row['old_value']) }}</td>
+                    <td class="px-3 py-1.5 text-xs text-gray-800">{{ \App\Support\MoneyDisplay::field($row['field'], $row['new_value']) }}</td>
                     <td class="px-3 py-1.5 text-xs text-gray-500">{{ $row['who'] }}</td>
                 </tr>
             @empty

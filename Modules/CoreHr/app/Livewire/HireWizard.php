@@ -2465,19 +2465,19 @@ class HireWizard extends Component
                 'Earnings' => $this->payComponentsSummary($this->earningComponents),
                 'Deductions' => $this->payComponentsSummary($this->deductionComponents),
                 'Hostel' => $this->hostelAvailable
-                    ? ($this->hostelPaidAmount !== '' ? 'Yes · '.$this->hostelPaidAmount : 'Yes')
+                    ? ($this->hostelPaidAmount !== '' ? 'Yes · '.\App\Support\MoneyDisplay::format($this->hostelPaidAmount) : 'Yes')
                     : 'No',
                 'Breakfast' => $this->foodBreakfast
-                    ? ($this->breakfastAmount !== '' ? $this->breakfastAmount : 'Yes')
+                    ? ($this->breakfastAmount !== '' ? \App\Support\MoneyDisplay::format($this->breakfastAmount) : 'Yes')
                     : 'No',
                 'Lunch' => $this->foodLunch
-                    ? ($this->lunchAmount !== '' ? $this->lunchAmount : 'Yes')
+                    ? ($this->lunchAmount !== '' ? \App\Support\MoneyDisplay::format($this->lunchAmount) : 'Yes')
                     : 'No',
                 'Dinner' => $this->foodDinner
-                    ? ($this->dinnerAmount !== '' ? $this->dinnerAmount : 'Yes')
+                    ? ($this->dinnerAmount !== '' ? \App\Support\MoneyDisplay::format($this->dinnerAmount) : 'Yes')
                     : 'No',
                 'Meals' => ($this->foodBreakfast || $this->foodLunch || $this->foodDinner)
-                    ? ($this->mealsAmount !== '' ? $this->mealsAmount : '—')
+                    ? ($this->mealsAmount !== '' ? \App\Support\MoneyDisplay::format($this->mealsAmount) : '—')
                     : 'No',
                 'Paid in cash' => $this->isCash ? 'Yes' : 'No',
                 'Bank' => $this->isCash ? '—' : $names['bank'],

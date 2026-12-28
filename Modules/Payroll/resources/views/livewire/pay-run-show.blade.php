@@ -225,9 +225,9 @@
                         <td class="px-3 py-2">{{ $employee->name }}</td>
                         <td class="px-3 py-2">{{ $employee->status->value }}</td>
                         <td class="px-3 py-2">{{ $employee->error }}</td>
-                        <td class="px-3 py-2">{{ $employee->gross_sheet1 }}</td>
-                        <td class="px-3 py-2">{{ $employee->gross_sheet2 }}</td>
-                        <td class="px-3 py-2">{{ $employee->net_pay }}</td>
+                        <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($employee->gross_sheet1) }}</td>
+                        <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($employee->gross_sheet2) }}</td>
+                        <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($employee->net_pay) }}</td>
                         <td class="px-3 py-2">
                             <div class="flex flex-wrap gap-2">
                                 @if ($canManage && $openForChange)
@@ -354,7 +354,7 @@
                                     <td class="py-1 pr-3">{{ $line->kind->value }}</td>
                                     <td class="py-1 pr-3">{{ $line->sheet }}</td>
                                     <td class="py-1 pr-3">{{ $line->quantity }}</td>
-                                    <td class="py-1 pr-3">{{ $line->rate }}</td>
+                                    <td class="py-1 pr-3">{{ \App\Support\MoneyDisplay::format($line->rate) }}</td>
                                     @php
                                         $pendingOverride = $pendingOverrides->get((string) $line->code);
                                         $editedState = $pendingOverride ? 'pending' : ($line->is_override ? 'edited' : null);
@@ -372,12 +372,12 @@
                                                     wire:click="fillOverrideFromLine('{{ $line->code }}', '{{ $line->amount }}')"
                                                     class="cell-editable rounded px-1 text-left font-medium text-[var(--color-erp-accent)] underline"
                                                     title="Edit amount"
-                                                >{{ $line->amount }}</button>
+                                                >{{ \App\Support\MoneyDisplay::format($line->amount) }}</button>
                                             @else
-                                                {{ $line->amount }}
+                                                {{ \App\Support\MoneyDisplay::format($line->amount) }}
                                             @endif
                                             @if ($pendingOverride)
-                                                <div class="text-xs font-medium text-amber-900" title="{{ $pendingOverride->reason }}">Pending approval: {{ $pendingOverride->amount }}</div>
+                                                <div class="text-xs font-medium text-amber-900" title="{{ $pendingOverride->reason }}">Pending approval: {{ \App\Support\MoneyDisplay::format($pendingOverride->amount) }}</div>
                                             @elseif ($line->is_override)
                                                 <div class="px-1 text-xs font-medium text-amber-900"></div>
                                             @endif

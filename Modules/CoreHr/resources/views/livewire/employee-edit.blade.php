@@ -200,8 +200,8 @@
                                 @foreach($changeRows as $row)
                                     <tr class="border-t border-slate-100">
                                         <td class="px-3 py-1.5 font-medium text-slate-700">{{ $row['label'] }}</td>
-                                        <td class="px-3 py-1.5 text-slate-600">{{ $row['old'] }}</td>
-                                        <td class="px-3 py-1.5 text-slate-900">{{ $row['new'] }}</td>
+                                        <td class="px-3 py-1.5 text-slate-600">{{ \App\Support\MoneyDisplay::field($row['label'], $row['old']) }}</td>
+                                        <td class="px-3 py-1.5 text-slate-900">{{ \App\Support\MoneyDisplay::field($row['label'], $row['new']) }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>

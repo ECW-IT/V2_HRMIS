@@ -96,7 +96,7 @@
             @foreach ($detailLabels as $key => $label)
                 <div>
                     <div class="text-[11px] uppercase tracking-wide text-slate-500">{{ $label }}</div>
-                    <div class="text-sm font-medium text-slate-800">{{ $employeeDetails[$key] ?? '—' }}</div>
+                    <div class="text-sm font-medium text-slate-800">{{ \App\Support\MoneyDisplay::field($key, $employeeDetails[$key] ?? '—') }}</div>
                 </div>
             @endforeach
         </div>
@@ -183,7 +183,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse ($rows as $row)
+                    @forelse ($displayRows as $row)
                         <tr class="border-t hover:bg-[var(--color-erp-row-hover)]">
                             @foreach ($row as $cell)
                                 <td class="px-3 py-2">{{ $cell ?? '—' }}</td>

@@ -36,7 +36,7 @@
                 <tr>
                     <td>{{ $line['employee_no'] }}</td>
                     <td>{{ $line['employee_name'] }}</td>
-                    <td class="num">{{ $line['payable_amount'] }}</td>
+                    <td class="num">{{ \App\Support\MoneyDisplay::format($line['payable_amount']) }}</td>
                     <td class="sig"></td>
                 </tr>
             @endforeach

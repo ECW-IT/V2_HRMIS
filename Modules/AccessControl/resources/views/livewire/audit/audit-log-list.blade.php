@@ -80,8 +80,8 @@
                             @foreach ($keys as $key)
                                 <tr class="border-t border-slate-100">
                                     <td class="py-1 pr-3 font-mono text-slate-700">{{ $key }}</td>
-                                    <td class="py-1 pr-3 text-slate-500">{{ $log->old_values[$key] ?? '—' }}</td>
-                                    <td class="py-1 text-slate-800">{{ $log->new_values[$key] ?? '—' }}</td>
+                                    <td class="py-1 pr-3 text-slate-500">{{ \App\Support\MoneyDisplay::field($key, $log->old_values[$key] ?? '—') }}</td>
+                                    <td class="py-1 text-slate-800">{{ \App\Support\MoneyDisplay::field($key, $log->new_values[$key] ?? '—') }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

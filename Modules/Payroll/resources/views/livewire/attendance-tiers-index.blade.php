@@ -28,8 +28,8 @@
                     <tr class="border-t">
                         <td class="px-3 py-2 font-medium">{{ $tier->code }}</td>
                         <td class="px-3 py-2">{{ $tier->name }}</td>
-                        <td class="px-3 py-2">{{ $tier->base_amount }}</td>
-                        <td class="px-3 py-2">{{ $tier->per_day_rate }}</td>
+                        <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($tier->base_amount) }}</td>
+                        <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($tier->per_day_rate) }}</td>
                         <td class="px-3 py-2">{{ $tier->max_absent_days }}</td>
                         <td class="px-3 py-2">{{ $tier->effective_from->toDateString() }}</td>
                         @if ($canConfigure)

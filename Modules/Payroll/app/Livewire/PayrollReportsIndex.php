@@ -3,11 +3,13 @@
 namespace Modules\Payroll\Livewire;
 
 use App\Support\Company\CompanyContext;
+use App\Support\MoneyDisplay;
 use App\Support\Reports\ReportEmploymentFilter;
 use App\Support\Reports\ReportsNav;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\CoreHr\Support\OrgUnitOptions;
@@ -75,6 +77,9 @@ class PayrollReportsIndex extends Component
 
     /** @var list<string> */
     public array $selectedPayslipIds = [];
+
+    #[Locked]
+    public string $displayedReportType = '';
 
     public function mount(): void
     {
@@ -187,6 +192,7 @@ class PayrollReportsIndex extends Component
             $this->headings = $built['headings'];
             $this->rows = $built['rows'];
             $this->employeeDetails = $built['employee_details'] ?? null;
+            $this->displayedReportType = $this->reportType;
         } catch (ReportNotAvailable|AuthorizationException|\InvalidArgumentException $e) {
             $this->clearResult();
             $this->error = $e->getMessage();
@@ -298,7 +304,29 @@ class PayrollReportsIndex extends Component
             }
         }
 
+        $moneyFrom = match ($this->displayedReportType ?: $this->reportType) {
+            'summary', 'epf_etf' => 4,
+            'employee_payroll' => 9,
+            'salary_cash_bank' => 6,
+            'reconciliation' => 2,
+            'allowance', 'deduction' => 4,
+            'ot' => 3,
+            default => null,
+        };
+
+        $displayRows = $this->rows;
+        if ($moneyFrom !== null) {
+            foreach ($displayRows as $rowIndex => $row) {
+                foreach ($row as $column => $cell) {
+                    if ($column >= $moneyFrom && ($this->displayedReportType !== 'salary_cash_bank' || $column === 6)) {
+                        $displayRows[$rowIndex][$column] = MoneyDisplay::format($cell);
+                    }
+                }
+            }
+        }
+
         return view('payroll::livewire.payroll-reports-index', [
+            'displayRows' => $displayRows,
             'reportTypes' => self::TYPES,
             'payRuns' => $this->payRuns(),
             'components' => $components,

@@ -185,7 +185,7 @@
                     @if ($foodBreakfast || $foodLunch || $foodDinner)
                         <div class="flex justify-between gap-3">
                             <dt>Meals</dt>
-                            <dd class="font-medium tabular-nums">{{ $mealsAmount !== '' ? $mealsAmount : 'No rate set' }}</dd>
+                            <dd class="font-medium tabular-nums">{{ $mealsAmount !== '' ? \App\Support\MoneyDisplay::format($mealsAmount) : 'No rate set' }}</dd>
                         </div>
                     @endif
                 </dl>
@@ -197,34 +197,34 @@
                         <input type="checkbox" wire:model.live="hostelAvailable" class="rounded border" @disabled(! $canManage) />
                         <span class="w-20">Hostel</span>
                         @if ($hostelAvailable)
-                            <span class="font-mono text-slate-800">{{ $hostelPaidAmount !== '' ? $hostelPaidAmount : 'No rate set' }}</span>
+                            <span class="font-mono text-slate-800">{{ $hostelPaidAmount !== '' ? \App\Support\MoneyDisplay::format($hostelPaidAmount) : 'No rate set' }}</span>
                         @endif
                     </label>
                     <label class="flex flex-wrap items-center gap-2">
                         <input type="checkbox" wire:model.live="foodBreakfast" class="rounded border" @disabled(! $canManage) />
                         <span class="w-20">Breakfast</span>
                         @if ($foodBreakfast)
-                            <span class="font-mono text-slate-800">{{ $breakfastAmount !== '' ? $breakfastAmount : 'No rate set' }}</span>
+                            <span class="font-mono text-slate-800">{{ $breakfastAmount !== '' ? \App\Support\MoneyDisplay::format($breakfastAmount) : 'No rate set' }}</span>
                         @endif
                     </label>
                     <label class="flex flex-wrap items-center gap-2">
                         <input type="checkbox" wire:model.live="foodLunch" class="rounded border" @disabled(! $canManage) />
                         <span class="w-20">Lunch</span>
                         @if ($foodLunch)
-                            <span class="font-mono text-slate-800">{{ $lunchAmount !== '' ? $lunchAmount : 'No rate set' }}</span>
+                            <span class="font-mono text-slate-800">{{ $lunchAmount !== '' ? \App\Support\MoneyDisplay::format($lunchAmount) : 'No rate set' }}</span>
                         @endif
                     </label>
                     <label class="flex flex-wrap items-center gap-2">
                         <input type="checkbox" wire:model.live="foodDinner" class="rounded border" @disabled(! $canManage) />
                         <span class="w-20">Dinner</span>
                         @if ($foodDinner)
-                            <span class="font-mono text-slate-800">{{ $dinnerAmount !== '' ? $dinnerAmount : 'No rate set' }}</span>
+                            <span class="font-mono text-slate-800">{{ $dinnerAmount !== '' ? \App\Support\MoneyDisplay::format($dinnerAmount) : 'No rate set' }}</span>
                         @endif
                     </label>
                     @if ($foodBreakfast || $foodLunch || $foodDinner)
                         <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2 font-semibold">
                             <span class="w-20">Meals</span>
-                            <span class="font-mono text-slate-800">{{ $mealsAmount !== '' ? $mealsAmount : 'No rate set' }}</span>
+                            <span class="font-mono text-slate-800">{{ $mealsAmount !== '' ? \App\Support\MoneyDisplay::format($mealsAmount) : 'No rate set' }}</span>
                         </div>
                     @endif
                 </div>

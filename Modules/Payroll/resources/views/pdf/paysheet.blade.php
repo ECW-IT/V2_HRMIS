@@ -45,21 +45,21 @@
                 <td class="num">{{ $row['ot_hours'] }}</td>
             @endif
             @foreach ($report['columns'] as $code => $name)
-                <td class="num">{{ $row[$code] ?? '' }}</td>
+                <td class="num">{{ \App\Support\MoneyDisplay::format($row[$code] ?? '') }}</td>
             @endforeach
-            <td class="num">{{ $row['gross'] }}</td>
-            <td class="num">{{ $row['deductions'] }}</td>
-            <td class="num">{{ $row['net'] }}</td>
+            <td class="num">{{ \App\Support\MoneyDisplay::format($row['gross']) }}</td>
+            <td class="num">{{ \App\Support\MoneyDisplay::format($row['deductions']) }}</td>
+            <td class="num">{{ \App\Support\MoneyDisplay::format($row['net']) }}</td>
         </tr>
     @endforeach
     <tr>
         <td colspan="{{ !empty($sheet1) ? 6 : 3 }}"><strong>Totals</strong></td>
         @foreach ($report['columns'] as $code => $name)
-            <td class="num"><strong>{{ $report['totals'][$code] ?? '' }}</strong></td>
+            <td class="num"><strong>{{ \App\Support\MoneyDisplay::format($report['totals'][$code] ?? '') }}</strong></td>
         @endforeach
-        <td class="num"><strong>{{ $report['totals']['gross'] }}</strong></td>
-        <td class="num"><strong>{{ $report['totals']['deductions'] }}</strong></td>
-        <td class="num"><strong>{{ $report['totals']['net'] }}</strong></td>
+        <td class="num"><strong>{{ \App\Support\MoneyDisplay::format($report['totals']['gross']) }}</strong></td>
+        <td class="num"><strong>{{ \App\Support\MoneyDisplay::format($report['totals']['deductions']) }}</strong></td>
+        <td class="num"><strong>{{ \App\Support\MoneyDisplay::format($report['totals']['net']) }}</strong></td>
     </tr>
     </tbody>
 </table>

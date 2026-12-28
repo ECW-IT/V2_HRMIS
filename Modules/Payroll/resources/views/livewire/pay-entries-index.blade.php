@@ -51,7 +51,7 @@
                         <td class="px-3 py-2">{{ $entry->employment?->employee_no }}</td>
                         <td class="px-3 py-2 font-medium">{{ $entry->payComponent?->name }}</td>
                         <td class="px-3 py-2">{{ $entry->quantity }}</td>
-                        <td class="px-3 py-2">{{ $entry->amount }}</td>
+                        <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($entry->amount) }}</td>
                         <td class="px-3 py-2">{{ $entry->note ?: '—' }}</td>
                         <td class="px-3 py-2">{{ $entry->status->value }}</td>
                         <td class="px-3 py-2 text-right whitespace-nowrap">
@@ -217,7 +217,7 @@
                                         <tr class="border-t">
                                             <td class="px-3 py-1.5">{{ $row['employee_no'] }}</td>
                                             <td class="px-3 py-1.5">{{ $row['name'] ?? '—' }}</td>
-                                            <td class="px-3 py-1.5 text-right">{{ $row['amount'] }}</td>
+                                            <td class="px-3 py-1.5 text-right">{{ \App\Support\MoneyDisplay::format($row['amount']) }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>

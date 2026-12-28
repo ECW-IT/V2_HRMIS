@@ -86,8 +86,8 @@
                         <td class="px-3 py-2">{{ $advance->employment?->employee_no }}</td>
                         <td class="px-3 py-2">{{ $advance->employment?->person?->name_with_initials ?? '—' }}</td>
                         <td class="px-3 py-2">{{ $advance->requested_on?->toDateString() ?? '—' }}</td>
-                        <td class="px-3 py-2 font-medium">{{ $advance->amount }}</td>
-                        <td class="px-3 py-2">{{ $advance->approved_amount ?? '—' }}</td>
+                        <td class="px-3 py-2 font-medium">{{ \App\Support\MoneyDisplay::format($advance->amount) }}</td>
+                        <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($advance->approved_amount ?? '—') }}</td>
                         <td class="px-3 py-2">{{ $advance->paid_on?->toDateString() ?? '—' }}</td>
                         <td class="px-3 py-2">{{ $advance->cashier_code ?? '—' }}</td>
                         <td class="px-3 py-2">{{ $advance->status->value }}</td>
@@ -165,7 +165,7 @@
                                     </td>
                                     <td class="px-3 py-2">{{ $row['employee_no'] }}</td>
                                     <td class="px-3 py-2">{{ $row['employee_name'] ?? '—' }}</td>
-                                    <td class="px-3 py-2 font-medium">{{ $row['amount'] }}</td>
+                                    <td class="px-3 py-2 font-medium">{{ \App\Support\MoneyDisplay::format($row['amount']) }}</td>
                                     <td class="px-3 py-2">{{ $row['advance_month'] ?? '—' }}</td>
                                     <td class="px-3 py-2">{{ $row['code'] !== '' ? $row['code'] : '—' }}</td>
                                     <td class="px-3 py-2">{{ $row['instalments'] }}</td>

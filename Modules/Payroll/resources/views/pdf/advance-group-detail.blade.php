@@ -39,11 +39,11 @@
                 <tr>
                     <td>{{ $line['employee_no'] }}</td>
                     <td>{{ $line['employee_name'] }}</td>
-                    <td class="num">{{ $line['amount'] }}</td>
-                    <td class="num">{{ $line['net_salary'] ?? '—' }}</td>
-                    <td class="num">{{ $line['last_month_gross'] ?? '—' }}</td>
-                    <td class="num">{{ $line['now_earning'] ?? '—' }}</td>
-                    <td class="num">{{ $line['suggest'] ?? '—' }}</td>
+                    <td class="num">{{ \App\Support\MoneyDisplay::format($line['amount']) }}</td>
+                    <td class="num">{{ \App\Support\MoneyDisplay::format($line['net_salary'] ?? '—') }}</td>
+                    <td class="num">{{ \App\Support\MoneyDisplay::format($line['last_month_gross'] ?? '—') }}</td>
+                    <td class="num">{{ \App\Support\MoneyDisplay::format($line['now_earning'] ?? '—') }}</td>
+                    <td class="num">{{ \App\Support\MoneyDisplay::format($line['suggest'] ?? '—') }}</td>
                 </tr>
             @endforeach
         </tbody>

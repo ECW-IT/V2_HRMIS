@@ -68,8 +68,8 @@
                         <td class="px-3 py-2">{{ $loop->iteration }}</td>
                         <td class="px-3 py-2">{{ $loan->employment?->employee_no }}</td>
                         <td class="px-3 py-2">{{ $loan->employment?->person?->name_with_initials ?? '—' }}</td>
-                        <td class="px-3 py-2 font-medium">{{ $loan->amount }}</td>
-                        <td class="px-3 py-2">{{ number_format((float) ($loan->pending_amount ?? 0), 2, '.', '') }}</td>
+                        <td class="px-3 py-2 font-medium">{{ \App\Support\MoneyDisplay::format($loan->amount) }}</td>
+                        <td class="px-3 py-2">{{ number_format((float) ($loan->pending_amount ?? 0), 2, '.', ',') }}</td>
                         <td class="px-3 py-2">{{ (int) ($loan->pending_instalments ?? 0) }}</td>
                         <td class="px-3 py-2">{{ $loan->status->value }}</td>
                         <td class="px-3 py-2">
@@ -140,7 +140,7 @@
                             @forelse ($scheduleRows as $row)
                                 <tr class="border-t" wire:key="sched-{{ $row->id }}">
                                     <td class="px-3 py-2">{{ $row->due_month->format('Y-m') }}</td>
-                                    <td class="px-3 py-2">{{ $row->amount }}</td>
+                                    <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($row->amount) }}</td>
                                     <td class="px-3 py-2">
                                         @if ($row->status === $recovered)
                                             Paid
@@ -208,7 +208,7 @@
                                         <input type="checkbox" wire:model.live="breakInstalmentIds" value="{{ $row->id }}" />
                                     </td>
                                     <td class="px-3 py-2">{{ $row->due_month->format('Y-m') }}</td>
-                                    <td class="px-3 py-2">{{ $row->amount }}</td>
+                                    <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($row->amount) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -281,7 +281,7 @@
                                     </td>
                                     <td class="px-3 py-2">{{ $row->loan?->loan_no }} · {{ $row->loan?->loanType?->code }}</td>
                                     <td class="px-3 py-2">{{ $row->due_month->format('Y-m') }}</td>
-                                    <td class="px-3 py-2">{{ $row->amount }}</td>
+                                    <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($row->amount) }}</td>
                                 </tr>
                             @empty
                                 <tr>
@@ -457,7 +457,7 @@
                                     </td>
                                     <td class="px-3 py-2">{{ $row['employee_no'] }}</td>
                                     <td class="px-3 py-2">{{ $row['employee_name'] ?? '—' }}</td>
-                                    <td class="px-3 py-2 font-medium">{{ $row['amount'] }}</td>
+                                    <td class="px-3 py-2 font-medium">{{ \App\Support\MoneyDisplay::format($row['amount']) }}</td>
                                     <td class="px-3 py-2">{{ $row['loan_month'] ?? '—' }}</td>
                                     <td class="px-3 py-2">{{ $row['code'] !== '' ? $row['code'] : '—' }}</td>
                                     <td class="px-3 py-2">

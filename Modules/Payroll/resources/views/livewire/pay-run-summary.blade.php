@@ -44,14 +44,14 @@
                             <td class="px-3 py-2">{{ $row['department'] }}</td>
                             <td class="px-3 py-2">{{ $row['epf_no'] }}</td>
                             @foreach ($earningColumns as $code => $name)
-                                <td class="px-3 py-2 text-right">{{ $row[$code] ?? '0.00' }}</td>
+                                <td class="px-3 py-2 text-right">{{ \App\Support\MoneyDisplay::format($row[$code] ?? '0.00') }}</td>
                             @endforeach
-                            <td class="px-3 py-2 text-right">{{ $row['gross'] }}</td>
+                            <td class="px-3 py-2 text-right">{{ \App\Support\MoneyDisplay::format($row['gross']) }}</td>
                             @foreach ($deductionColumns as $code => $name)
-                                <td class="px-3 py-2 text-right">{{ $row[$code] ?? '0.00' }}</td>
+                                <td class="px-3 py-2 text-right">{{ \App\Support\MoneyDisplay::format($row[$code] ?? '0.00') }}</td>
                             @endforeach
-                            <td class="px-3 py-2 text-right">{{ $row['total_deductions'] }}</td>
-                            <td class="px-3 py-2 text-right">{{ $row['net_pay'] }}</td>
+                            <td class="px-3 py-2 text-right">{{ \App\Support\MoneyDisplay::format($row['total_deductions']) }}</td>
+                            <td class="px-3 py-2 text-right">{{ \App\Support\MoneyDisplay::format($row['net_pay']) }}</td>
                         </tr>
                     @empty
                         <tr>
@@ -64,14 +64,14 @@
                         <tr class="border-t bg-slate-50 font-semibold">
                             <td class="summary-freeze-col px-3 py-2" colspan="4">Total</td>
                             @foreach ($earningColumns as $code => $name)
-                                <td class="px-3 py-2 text-right">{{ $report['totals'][$code] ?? '0.00' }}</td>
+                                <td class="px-3 py-2 text-right">{{ \App\Support\MoneyDisplay::format($report['totals'][$code] ?? '0.00') }}</td>
                             @endforeach
-                            <td class="px-3 py-2 text-right">{{ $report['totals']['gross'] }}</td>
+                            <td class="px-3 py-2 text-right">{{ \App\Support\MoneyDisplay::format($report['totals']['gross']) }}</td>
                             @foreach ($deductionColumns as $code => $name)
-                                <td class="px-3 py-2 text-right">{{ $report['totals'][$code] ?? '0.00' }}</td>
+                                <td class="px-3 py-2 text-right">{{ \App\Support\MoneyDisplay::format($report['totals'][$code] ?? '0.00') }}</td>
                             @endforeach
-                            <td class="px-3 py-2 text-right">{{ $report['totals']['total_deductions'] }}</td>
-                            <td class="px-3 py-2 text-right">{{ $report['totals']['net_pay'] }}</td>
+                            <td class="px-3 py-2 text-right">{{ \App\Support\MoneyDisplay::format($report['totals']['total_deductions']) }}</td>
+                            <td class="px-3 py-2 text-right">{{ \App\Support\MoneyDisplay::format($report['totals']['net_pay']) }}</td>
                         </tr>
                     </tfoot>
                 @endif

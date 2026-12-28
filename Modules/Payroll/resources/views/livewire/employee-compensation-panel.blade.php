@@ -26,9 +26,9 @@
         <h4 class="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Current</h4>
         @if ($current)
             <p class="text-sm text-gray-800">
-                Basic {{ $current->basic_salary }} · {{ $current->ot_rate_mode->value }}
+                Basic {{ \App\Support\MoneyDisplay::format($current->basic_salary) }} · {{ $current->ot_rate_mode->value }}
                 @if ($current->ot_rate !== null)
-                    · OT rate {{ $current->ot_rate }}
+                    · OT rate {{ \App\Support\MoneyDisplay::format($current->ot_rate) }}
                 @endif
                 @if ($currentAttendanceLabel)
                     · Attendance {{ $currentAttendanceLabel }}
@@ -55,11 +55,11 @@
                 @forelse ($history as $row)
                     <tr class="border-t">
                         <td class="px-3 py-2">{{ $row->effective_from->toDateString() }}</td>
-                        <td class="px-3 py-2 font-medium">{{ $row->basic_salary }}</td>
+                        <td class="px-3 py-2 font-medium">{{ \App\Support\MoneyDisplay::format($row->basic_salary) }}</td>
                         <td class="px-3 py-2">{{ $row->ot_rate_mode->value }}</td>
                         <td class="px-3 py-2">
                             @if ($row->ot_rate !== null)
-                                {{ $row->ot_rate }}
+                                {{ \App\Support\MoneyDisplay::format($row->ot_rate) }}
                             @else
                                 —
                             @endif
@@ -95,7 +95,7 @@
                     @forelse ($section['rows'] as $row)
                         <tr class="border-t">
                             <td class="px-3 py-2 font-medium">{{ $row->payComponent?->name }}</td>
-                            <td class="px-3 py-2">{{ $row->amount }}</td>
+                            <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($row->amount) }}</td>
                             <td class="px-3 py-2">{{ $row->effective_from->toDateString() }}</td>
                             <td class="px-3 py-2">{{ $row->effective_to?->toDateString() ?? 'Open' }}</td>
                             @if ($canManage)

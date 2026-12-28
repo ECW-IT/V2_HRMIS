@@ -266,25 +266,25 @@
                 <label class="flex items-center gap-2">
                     <input type="checkbox" wire:model.live="foodBreakfast" class="rounded border" /> Breakfast
                     @if ($foodBreakfast)
-                        <span class="font-mono text-slate-800">{{ $breakfastAmount !== '' ? $breakfastAmount : 'No rate set' }}</span>
+                        <span class="font-mono text-slate-800">{{ $breakfastAmount !== '' ? \App\Support\MoneyDisplay::format($breakfastAmount) : 'No rate set' }}</span>
                     @endif
                 </label>
                 <label class="flex items-center gap-2">
                     <input type="checkbox" wire:model.live="foodLunch" class="rounded border" /> Lunch
                     @if ($foodLunch)
-                        <span class="font-mono text-slate-800">{{ $lunchAmount !== '' ? $lunchAmount : 'No rate set' }}</span>
+                        <span class="font-mono text-slate-800">{{ $lunchAmount !== '' ? \App\Support\MoneyDisplay::format($lunchAmount) : 'No rate set' }}</span>
                     @endif
                 </label>
                 <label class="flex items-center gap-2">
                     <input type="checkbox" wire:model.live="foodDinner" class="rounded border" /> Dinner
                     @if ($foodDinner)
-                        <span class="font-mono text-slate-800">{{ $dinnerAmount !== '' ? $dinnerAmount : 'No rate set' }}</span>
+                        <span class="font-mono text-slate-800">{{ $dinnerAmount !== '' ? \App\Support\MoneyDisplay::format($dinnerAmount) : 'No rate set' }}</span>
                     @endif
                 </label>
                 @if ($foodBreakfast || $foodLunch || $foodDinner)
                     <div class="flex items-center gap-2 font-semibold">
                         <span>Meals</span>
-                        <span class="font-mono text-slate-800">{{ $mealsAmount !== '' ? $mealsAmount : 'No rate set' }}</span>
+                        <span class="font-mono text-slate-800">{{ $mealsAmount !== '' ? \App\Support\MoneyDisplay::format($mealsAmount) : 'No rate set' }}</span>
                     </div>
                 @endif
             </div>

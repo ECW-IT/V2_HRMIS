@@ -2,6 +2,7 @@
 
 namespace Modules\Workflow\Support;
 
+use App\Support\MoneyDisplay;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Attendance\Enums\AdjustmentType;
@@ -604,7 +605,7 @@ final class ApprovalReviewPresenter
         }
 
         return [
-            self::row($component, self::display($oldAmount), self::display($payload['amount'] ?? null), true),
+            self::row($component, (string) MoneyDisplay::format(self::display($oldAmount)), (string) MoneyDisplay::format(self::display($payload['amount'] ?? null)), true),
             self::row('Reason', '—', self::display($payload['reason'] ?? null), true),
         ];
     }
@@ -1351,7 +1352,7 @@ final class ApprovalReviewPresenter
             return self::display($value);
         }
 
-        return number_format((float) $value, 2, '.', '');
+        return number_format((float) $value, 2, '.', ',');
     }
 
     /**
@@ -1411,8 +1412,8 @@ final class ApprovalReviewPresenter
     {
         return [
             'field' => $field,
-            'current' => $current,
-            'requested' => $requested,
+            'current' => (string) MoneyDisplay::field($field, $current),
+            'requested' => (string) MoneyDisplay::field($field, $requested),
             'changed' => $changed,
         ];
     }

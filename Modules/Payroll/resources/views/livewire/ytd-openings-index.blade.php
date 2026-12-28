@@ -25,8 +25,8 @@
                         <td class="px-3 py-2">{{ $opening->employment?->employee_no }}</td>
                         <td class="px-3 py-2">{{ $opening->tax_year_start->toDateString() }}</td>
                         <td class="px-3 py-2">{{ $opening->months_covered }}</td>
-                        <td class="px-3 py-2 font-medium">{{ $opening->gross }}</td>
-                        <td class="px-3 py-2">{{ $opening->tax }}</td>
+                        <td class="px-3 py-2 font-medium">{{ \App\Support\MoneyDisplay::format($opening->gross) }}</td>
+                        <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($opening->tax) }}</td>
                     </tr>
                 @empty
                     <tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">No openings yet.</td></tr>

@@ -57,7 +57,7 @@
             @endforelse
         </div>
         <div class="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">
-            Example uses basic {{ $basicSalary }}, working days {{ $workingDays }}, expected days {{ $expectedDays }} as of {{ $asOfDisplay }}.
+            Example uses basic {{ \App\Support\MoneyDisplay::format($basicSalary) }}, working days {{ $workingDays }}, expected days {{ $expectedDays }} as of {{ $asOfDisplay }}.
         </div>
     </div>
 

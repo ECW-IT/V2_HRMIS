@@ -33,7 +33,7 @@
                                     type="button"
                                     wire:click="openNowEarning({{ $row['employment_id'] }})"
                                     class="font-medium text-[var(--color-erp-accent)] hover:underline"
-                                >{{ $row['now_earning'] }}</button>
+                                >{{ \App\Support\MoneyDisplay::format($row['now_earning']) }}</button>
                             @else
                                 —
                             @endif
@@ -58,9 +58,9 @@
                     <p class="mt-4 text-sm text-slate-600">Now earning cannot be calculated for this employee (for example, no compensation on the period end date).</p>
                 @else
                     <div class="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-                        <div class="rounded bg-slate-50 px-3 py-2">Gross <span class="font-medium">{{ $nowEarningBreakdown['gross'] }}</span></div>
-                        <div class="rounded bg-slate-50 px-3 py-2">Deductions <span class="font-medium">{{ $nowEarningBreakdown['total_deductions'] }}</span></div>
-                        <div class="rounded bg-slate-50 px-3 py-2">Net <span class="font-medium">{{ $nowEarningBreakdown['net'] }}</span></div>
+                        <div class="rounded bg-slate-50 px-3 py-2">Gross <span class="font-medium">{{ \App\Support\MoneyDisplay::format($nowEarningBreakdown['gross']) }}</span></div>
+                        <div class="rounded bg-slate-50 px-3 py-2">Deductions <span class="font-medium">{{ \App\Support\MoneyDisplay::format($nowEarningBreakdown['total_deductions']) }}</span></div>
+                        <div class="rounded bg-slate-50 px-3 py-2">Net <span class="font-medium">{{ \App\Support\MoneyDisplay::format($nowEarningBreakdown['net']) }}</span></div>
                     </div>
 
                     <h3 class="mt-4 text-sm font-semibold text-slate-700">Attendance details</h3>
@@ -88,7 +88,7 @@
                                     <tr class="border-t bg-white">
                                         <td class="px-3 py-2">{{ $payLine['name'] }} <span class="text-xs text-slate-400">({{ $payLine['code'] }})</span></td>
                                         <td class="px-3 py-2">{{ $payLine['kind'] }}</td>
-                                        <td class="px-3 py-2 text-right font-medium">{{ $payLine['amount'] }}</td>
+                                        <td class="px-3 py-2 text-right font-medium">{{ \App\Support\MoneyDisplay::format($payLine['amount']) }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>

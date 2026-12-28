@@ -42,7 +42,7 @@
                     <tr class="border-t" wire:key="pay-rate-{{ $rate->id }}">
                         <td class="px-3 py-2">{{ $loop->iteration }}</td>
                         <td class="px-3 py-2">{{ $rate->payComponent?->code }} · {{ $rate->payComponent?->name }}</td>
-                        <td class="px-3 py-2 font-medium">{{ $rate->amount }}</td>
+                        <td class="px-3 py-2 font-medium">{{ \App\Support\MoneyDisplay::format($rate->amount) }}</td>
                         <td class="px-3 py-2">{{ $rate->effective_from?->format('Y-m') }}</td>
                         <td class="px-3 py-2">{{ $rate->effective_to?->format('Y-m') ?? '—' }}</td>
                         <td class="px-3 py-2">{{ $rate->status->value }}</td>

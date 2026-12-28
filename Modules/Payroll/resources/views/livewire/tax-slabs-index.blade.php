@@ -23,7 +23,7 @@
                     @foreach ($rows as $row)
                         <tr class="border-t">
                             <td class="px-3 py-2">{{ $row->sequence }}</td>
-                            <td class="px-3 py-2">{{ $row->width ?? 'Open' }}</td>
+                            <td class="px-3 py-2">{{ \App\Support\MoneyDisplay::format($row->width ?? 'Open') }}</td>
                             <td class="px-3 py-2">{{ $row->percent }}</td>
                         </tr>
                     @endforeach
