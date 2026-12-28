@@ -210,11 +210,13 @@ class OrgTree extends Component
     {
         $this->authorize('org.view');
         $unit = OrgUnit::query()->findOrFail($unitId);
-        $employments = $this->constrainCurrentAssignment(
-            $this->nonExitedEmploymentsQuery(),
-            'org_unit_id',
-            $unit->id,
-        )->get();
+        $unitIds = app(OrgUnitService::class)->descendantIds($unit);
+        $employments = $this->nonExitedEmploymentsQuery()
+            ->where('company_id', $unit->company_id)
+            ->whereHas('assignments', fn ($assignments) => $assignments
+                ->current()
+                ->whereIn('org_unit_id', $unitIds))
+            ->get();
 
         $this->presentEmployees('Employees — '.$unit->code.' '.$unit->name, $employments);
     }
@@ -230,9 +232,6 @@ class OrgTree extends Component
         if ($companyId !== null) {
             $all = OrgUnit::query()
                 ->where('company_id', $companyId)
-                ->withCount([
-                    'assignments as employees_count' => $this->currentAssignmentEmployeesCountConstraint(),
-                ])
                 ->when(! $this->showInactive, fn ($q) => $q->where('is_active', true))
                 ->when($this->search !== '', function ($query) {
                     $term = '%'.$this->search.'%';
@@ -248,6 +247,11 @@ class OrgTree extends Component
             if ($this->search !== '' && $all->isNotEmpty()) {
                 $all = $this->withAncestors($all, $companyId);
                 $this->expandAncestorsForSearch($all);
+            }
+
+            $employeeCounts = app(OrgUnitService::class)->employeeCounts($companyId);
+            foreach ($all as $unit) {
+                $unit->setAttribute('employees_count', $employeeCounts[$unit->id] ?? 0);
             }
 
             $tree = $this->buildTree($all);
@@ -343,9 +347,6 @@ class OrgTree extends Component
             $parents = OrgUnit::query()
                 ->where('company_id', $companyId)
                 ->whereIn('id', $missing)
-                ->withCount([
-                    'assignments as employees_count' => $this->currentAssignmentEmployeesCountConstraint(),
-                ])
                 ->get();
 
             foreach ($parents as $parent) {

@@ -123,6 +123,48 @@ final class OrgUnitService
         OrgUnitOptions::flushForCompany((int) $unit->company_id);
     }
 
+    /**
+     * Current non-exited employees in each unit, including all units beneath it.
+     *
+     * @return array<int, int>
+     */
+    public function employeeCounts(int $companyId): array
+    {
+        $parents = OrgUnit::query()
+            ->where('company_id', $companyId)
+            ->get(['id', 'parent_id'])
+            ->mapWithKeys(fn (OrgUnit $unit) => [
+                (int) $unit->id => $unit->parent_id !== null ? (int) $unit->parent_id : null,
+            ])
+            ->all();
+
+        $employees = [];
+        foreach (array_keys($parents) as $id) {
+            $employees[$id] = [];
+        }
+
+        $assignments = Assignment::query()
+            ->current()
+            ->whereIn('org_unit_id', array_keys($parents))
+            ->whereHas('employment', fn ($query) => $query
+                ->where('company_id', $companyId)
+                ->where('status', '!=', EmploymentStatus::EXITED))
+            ->get(['org_unit_id', 'employment_id']);
+
+        foreach ($assignments as $assignment) {
+            $unitId = (int) $assignment->org_unit_id;
+            $visited = [];
+
+            while ($unitId !== null && array_key_exists($unitId, $parents) && ! isset($visited[$unitId])) {
+                $visited[$unitId] = true;
+                $employees[$unitId][(int) $assignment->employment_id] = true;
+                $unitId = $parents[$unitId];
+            }
+        }
+
+        return array_map('count', $employees);
+    }
+
     /** @return list<int> */
     public function descendantIds(OrgUnit $unit): array
     {
