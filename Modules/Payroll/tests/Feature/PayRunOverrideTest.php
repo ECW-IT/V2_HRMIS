@@ -259,9 +259,9 @@ class PayRunOverrideTest extends TestCase
 
     public function test_override_needs_a_reason_permission_and_an_open_run(): void
     {
-        // A reason of at least 10 characters.
-        $this->assertRefused(InvalidPayRunAction::class, fn () => $this->overrides()->set($this->run, $this->standard, 'FUEL', '2000.00', '.', $this->officer));
-        $this->assertRefused(InvalidPayRunAction::class, fn () => $this->overrides()->set($this->run, $this->standard, 'FUEL', '2000.00', 'too short', $this->officer));
+        // A reason is required.
+        $this->assertRefused(InvalidPayRunAction::class, fn () => $this->overrides()->set($this->run, $this->standard, 'FUEL', '2000.00', '', $this->officer));
+        $this->assertRefused(InvalidPayRunAction::class, fn () => $this->overrides()->set($this->run, $this->standard, 'FUEL', '2000.00', '   ', $this->officer));
 
         // payrun.override: hr-manager does not have it.
         $this->assertRefused(AuthorizationException::class, fn () => $this->overrides()->set($this->run, $this->standard, 'FUEL', '2000.00', 'Fuel card was withdrawn', $this->approver));

@@ -355,17 +355,33 @@
                                     <td class="py-1 pr-3">{{ $line->sheet }}</td>
                                     <td class="py-1 pr-3">{{ $line->quantity }}</td>
                                     <td class="py-1 pr-3">{{ $line->rate }}</td>
+                                    @php
+                                        $pendingOverride = $pendingOverrides->get((string) $line->code);
+                                        $editedState = $pendingOverride ? 'pending' : ($line->is_override ? 'edited' : null);
+                                    @endphp
                                     <td class="py-1 pr-3">
-                                        @if ($lineEditable)
-                                            <button
-                                                type="button"
-                                                wire:click="fillOverrideFromLine('{{ $line->code }}', '{{ $line->amount }}')"
-                                                class="cell-editable rounded px-1 text-left font-medium text-[var(--color-erp-accent)] underline"
-                                                title="Edit amount"
-                                            >{{ $line->amount }}</button>
-                                        @else
-                                            {{ $line->amount }}
-                                        @endif
+                                        <div
+                                            @if ($editedState)
+                                                data-edited-amount="{{ $editedState }}"
+                                                class="inline-block rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5"
+                                            @endif
+                                        >
+                                            @if ($lineEditable)
+                                                <button
+                                                    type="button"
+                                                    wire:click="fillOverrideFromLine('{{ $line->code }}', '{{ $line->amount }}')"
+                                                    class="cell-editable rounded px-1 text-left font-medium text-[var(--color-erp-accent)] underline"
+                                                    title="Edit amount"
+                                                >{{ $line->amount }}</button>
+                                            @else
+                                                {{ $line->amount }}
+                                            @endif
+                                            @if ($pendingOverride)
+                                                <div class="text-xs font-medium text-amber-900" title="{{ $pendingOverride->reason }}">Pending approval: {{ $pendingOverride->amount }}</div>
+                                            @elseif ($line->is_override)
+                                                <div class="px-1 text-xs font-medium text-amber-900"></div>
+                                            @endif
+                                        </div>
                                     </td>
                                     @if ($canSeeHowCalculated && $showHowCalculated)
                                         <td class="py-1 pr-3 text-slate-600">{{ $explainer->explain($employee, $line) }}</td>
@@ -412,7 +428,7 @@
                                 </div>
                                 <div class="sm:col-span-2">
                                     <label class="mb-1 block text-xs font-medium text-gray-600">Reason</label>
-                                    <input type="text" data-override-reason wire:model="overrideReason" class="w-full rounded border px-3 py-2 text-sm" placeholder="At least 10 characters">
+                                    <input type="text" data-override-reason wire:model="overrideReason" class="w-full rounded border px-3 py-2 text-sm" placeholder="Enter a reason">
                                 </div>
                             </div>
                             <div class="mt-3 flex justify-end">

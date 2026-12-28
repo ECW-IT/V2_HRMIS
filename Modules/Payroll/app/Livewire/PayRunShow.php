@@ -15,6 +15,7 @@ use Modules\CoreHr\Models\Employment;
 use Modules\Organisation\Models\Company;
 use Modules\Organisation\Models\EmployeeCategory;
 use Modules\Payroll\Calculator\PayCalculator;
+use Modules\Payroll\Enums\OverrideStatus;
 use Modules\Payroll\Enums\PayRunEmployeeStatus;
 use Modules\Payroll\Enums\PayRunStatus;
 use Modules\Payroll\Exceptions\PayRunBlocked;
@@ -399,10 +400,25 @@ class PayRunShow extends Component
 
         $user = auth()->user();
 
+        $pendingOverrides = collect();
+        if ($run !== null && $selectedEmployee !== null) {
+            $pendingOverrides = PayRunOverride::query()
+                ->with('payComponent')
+                ->where('pay_run_id', $run->id)
+                ->where('employment_id', $selectedEmployee->employment_id)
+                ->where('status', OverrideStatus::PENDING)
+                ->whereNull('cancelled_at')
+                ->orderBy('id')
+                ->get()
+                ->filter(fn (PayRunOverride $override) => $override->payComponent !== null)
+                ->keyBy(fn (PayRunOverride $override) => (string) $override->payComponent->code);
+        }
+
         return view('payroll::livewire.pay-run-show', [
             'run' => $run,
             'employees' => $employees,
             'selectedEmployee' => $selectedEmployee,
+            'pendingOverrides' => $pendingOverrides,
             'years' => $this->yearOptions(),
             'months' => $this->monthOptions(),
             'components' => PayComponent::query()

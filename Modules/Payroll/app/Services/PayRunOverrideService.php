@@ -40,8 +40,8 @@ final class PayRunOverrideService
         $this->refuseSelf($by, $e);
 
         $reason = trim($reason);
-        if (mb_strlen($reason) < 10) {
-            throw new InvalidPayRunAction('A reason of at least 10 characters is required.');
+        if ($reason === '') {
+            throw new InvalidPayRunAction('A reason is required.');
         }
 
         if (! $run->employees()->where('employment_id', $e->id)->exists()) {

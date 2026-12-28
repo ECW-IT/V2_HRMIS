@@ -451,33 +451,47 @@ class PayRunScreenTest extends TestCase
         $this->assertSame(PayRunStatus::LOCKED, $run->fresh()->status);
     }
 
-    public function test_a_short_override_reason_is_shown_and_not_saved(): void
+    public function test_salary_modal_highlights_edited_amounts(): void
     {
         $company = $this->company();
-        $this->loginAs('payroll-officer', $company);
+        $user = $this->loginAs('payroll-officer', $company);
         CompanyContext::set($company->id);
 
-        $run = PayRun::factory()->create([
-            'company_id' => $company->id,
-            'pay_period_id' => PayPeriod::factory()->create(['company_id' => $company->id])->id,
-            'status' => PayRunStatus::CALCULATED,
-        ]);
-        $employment = Employment::factory()->create(['company_id' => $company->id]);
-        PayRunEmployee::factory()->create([
+        [$run, $employee] = $this->calculatedRunWithBasicLine($company);
+        $line = $employee->lines()->where('code', 'BASIC')->firstOrFail();
+
+        $component = Livewire::test(PayRunShow::class, ['run' => $run])
+            ->call('selectEmployee', $employee->id)
+            ->assertDontSeeHtml('data-edited-amount=')
+            ->assertDontSeeHtml('placeholder="At least 10 characters"');
+
+        $override = PayRunOverride::factory()->create([
             'pay_run_id' => $run->id,
-            'company_id' => $company->id,
-            'employment_id' => $employment->id,
+            'employment_id' => $employee->employment_id,
+            'pay_component_id' => $line->pay_component_id,
+            'amount' => '42000.00',
+            'reason' => 'Fix',
+            'status' => OverrideStatus::PENDING,
+            'set_by' => $user->id,
         ]);
 
-        Livewire::test(PayRunShow::class, ['run' => $run])
-            ->set('overrideEmploymentId', (string) $employment->id)
-            ->set('overrideCode', 'BASIC')
-            ->set('overrideAmount', '100.00')
-            ->set('overrideReason', 'too short')
-            ->call('setOverride')
-            ->assertSee('A reason of at least 10 characters is required.');
+        $component->call('$refresh')
+            ->assertSeeHtml('data-edited-amount="pending"')
+            ->assertSee('Pending approval: 42000.00');
 
-        $this->assertSame(0, PayRunOverride::query()->count());
+        $override->update(['status' => OverrideStatus::APPROVED]);
+        $line->update(['amount' => '42000.00', 'is_override' => true]);
+
+        $component->call('$refresh')
+            ->assertSeeHtml('data-edited-amount="edited"')
+            ->assertDontSeeHtml('data-edited-amount="pending"')
+            ->assertSee('Edited');
+
+        $override->update(['status' => OverrideStatus::CANCELLED, 'cancelled_at' => now()]);
+        $line->update(['amount' => '43125.00', 'is_override' => false]);
+
+        $component->call('$refresh')
+            ->assertDontSeeHtml('data-edited-amount=');
     }
 
     public function test_selecting_an_employee_shows_component_names_without_how_calculated_for_payroll_officer(): void
@@ -573,9 +587,12 @@ class PayRunScreenTest extends TestCase
             ->call('selectEmployee', $employee->id)
             ->call('fillOverrideFromLine', 'BASIC', $basicAmount)
             ->set('overrideAmount', '40000.00')
-            ->set('overrideReason', 'Corrected basic after review')
+            ->set('overrideReason', 'Fix')
             ->call('setOverride')
-            ->assertSee('Override submitted for approval.');
+            ->assertHasNoErrors()
+            ->assertSee('Override submitted for approval.')
+            ->assertSeeHtml('data-edited-amount="pending"')
+            ->assertSee('Pending approval: 40000.00');
 
         $override = PayRunOverride::query()->first();
         $this->assertNotNull($override);
