@@ -2,7 +2,7 @@
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-lg font-semibold text-slate-800">Permissions</h1>
-            <p class="mt-1 text-sm text-slate-600">Choose a main role, then set the view pages it can open.</p>
+            {{-- <p class="mt-1 text-sm text-slate-600">Choose a main role, then set the view pages it can open.</p> --}}
         </div>
     </div>
 

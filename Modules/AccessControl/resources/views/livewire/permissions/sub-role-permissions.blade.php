@@ -13,7 +13,7 @@
     </div>
 
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-sm text-slate-600">Full access can create, edit, update, delete, download reports and approve on the main role pages. Partial access is view only.</p>
+        {{-- <p class="text-sm text-slate-600">Full access can create, edit, update, delete, download reports and approve on the main role pages. Partial access is view only.</p> --}}
         @if ($canManage)
             <button
                 type="button"
