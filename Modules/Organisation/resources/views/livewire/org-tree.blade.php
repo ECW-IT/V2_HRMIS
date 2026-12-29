@@ -4,9 +4,9 @@
             <h1 class="text-lg font-semibold text-slate-800">Department break down</h1>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-            <label class="flex items-center gap-2 text-sm text-slate-700">
+            {{-- <label class="flex items-center gap-2 text-sm text-slate-700">
                 <input type="checkbox" wire:model.live="showInactive"> Show inactive
-            </label>
+            </label> --}}
             @can('org.manage')
                 @if ($companySelected)
                     <button type="button" wire:click="openAddDepartment" class="rounded bg-[var(--color-erp-accent)] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">
@@ -98,7 +98,7 @@
                                             <x-action-icon-button variant="add" label="Add sub section" wire:click="openAddChild({{ $unit->id }})" />
                                         @endif
                                         <x-action-icon-button variant="edit" wire:click="openEdit({{ $unit->id }})" />
-                                        <x-action-icon-button variant="move" wire:click="openMove({{ $unit->id }})" />
+                                        {{-- <x-action-icon-button variant="move" wire:click="openMove({{ $unit->id }})" /> --}}
                                         @if ($unit->is_active)
                                             <x-action-icon-button variant="deactivate" :confirm="false" wire:click="deactivate({{ $unit->id }})" />
                                         @endif

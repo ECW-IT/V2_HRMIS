@@ -29,23 +29,23 @@ final class EmployeesNav
             ];
         }
 
-        if (NavPermissionCatalog::allows('nav.employees.hire')) {
-            $items[] = [
-                'icon' => '➕',
-                'label' => 'Add employee',
-                'route' => route('employees.create'),
-                'active' => $active === 'hire',
-            ];
-        }
+        // if (NavPermissionCatalog::allows('nav.employees.hire')) {
+        //     $items[] = [
+        //         'icon' => '➕',
+        //         'label' => 'Add employee',
+        //         'route' => route('employees.create'),
+        //         'active' => $active === 'hire',
+        //     ];
+        // }
 
-        if (NavPermissionCatalog::allows('nav.employees.readiness')) {
-            $items[] = [
-                'icon' => '✅',
-                'label' => 'Readiness',
-                'route' => route('employees.readiness'),
-                'active' => $active === 'readiness',
-            ];
-        }
+        // if (NavPermissionCatalog::allows('nav.employees.readiness')) {
+        //     $items[] = [
+        //         'icon' => '✅',
+        //         'label' => 'Readiness',
+        //         'route' => route('employees.readiness'),
+        //         'active' => $active === 'readiness',
+        //     ];
+        // }
 
         return $items;
     }

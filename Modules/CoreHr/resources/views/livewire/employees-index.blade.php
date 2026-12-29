@@ -104,7 +104,7 @@
         @endif
 
         <div class="ml-auto flex items-center gap-2">
-            @if($showExportDataActions)
+            {{-- @if($showExportDataActions)
                 <button type="button" wire:click="openExportData"
                     class="rounded border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
                     Export data
@@ -115,7 +115,7 @@
                         Upload data
                     </button>
                 @endif
-            @endif
+            @endif --}}
             {{-- <button type="button" wire:click="export" wire:loading.attr="disabled" wire:target="export"
                 class="rounded bg-green-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50">
                 Export to Excel

@@ -122,6 +122,20 @@ class EmployeesIndexTest extends TestCase
             ->assertDontSee($inA->employee_no);
     }
 
+    public function test_list_shows_confirmation_type_column(): void
+    {
+        $a = $this->company();
+        $this->hired(c: $a, emp: ['type' => 'PERMANENT']);
+        $this->loginAs('hr-officer', $a);
+
+        Livewire::test(EmployeesIndex::class)
+            ->assertSeeHtml('>Confirmation type</th>')
+            ->assertSeeHtml('>PERMANENT</span>')
+            ->set('type', 'INTERN')
+            ->assertDontSeeHtml('>PERMANENT</span>')
+            ->assertSeeHtml('colspan="15"');
+    }
+
     public function test_view_only_user_sees_view_action_but_not_edit(): void
     {
         $a = $this->company();
