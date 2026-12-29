@@ -735,7 +735,7 @@ class EmployeesIndex extends Component
             'departments' => once(fn () => OrgUnitOptions::departments($departmentScope)),
             'designations' => once(fn () => Designation::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])),
             'employeeCategories' => once(fn () => EmployeeCategory::query()->where('is_active', true)->orderBy('level')->orderBy('name')->get(['id', 'name'])),
-            'types' => EmploymentType::cases(),
+            'types' => EmploymentType::hireOptions(),
             'statuses' => [
                 'ACTIVE' => 'Active',
                 'SUSPENDED' => 'Suspended',

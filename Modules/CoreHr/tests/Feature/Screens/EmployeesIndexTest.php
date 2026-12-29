@@ -136,6 +136,17 @@ class EmployeesIndexTest extends TestCase
             ->assertSeeHtml('colspan="15"');
     }
 
+    public function test_type_filter_does_not_offer_contract(): void
+    {
+        $this->loginAs('hr-officer', $this->company());
+
+        Livewire::test(EmployeesIndex::class)
+            ->assertSeeHtml('<option value="PERMANENT">Permanent</option>')
+            ->assertSeeHtml('<option value="PROBATION">Probation</option>')
+            ->assertSeeHtml('<option value="INTERN">Intern</option>')
+            ->assertDontSeeHtml('<option value="CONTRACT">');
+    }
+
     public function test_view_only_user_sees_view_action_but_not_edit(): void
     {
         $a = $this->company();
