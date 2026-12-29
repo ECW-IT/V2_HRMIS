@@ -147,7 +147,8 @@ class EmployeeProfile extends Component
         return view('corehr::livewire.employee-profile', [
             'employment' => $employment,
             'assignment' => AssignmentLookup::display($employment),
-            'tabs' => $tabs,
+            // Leave, time, readiness and audit stay reachable by direct link only.
+            'tabs' => array_intersect_key($tabs, array_flip(['summary', 'history'])),
             'pendingCount' => $pending,
             'service' => $this->lengthOfService($employment),
         ])->layout('components.layouts.module', [

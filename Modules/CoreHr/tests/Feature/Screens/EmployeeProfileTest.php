@@ -98,6 +98,20 @@ class EmployeeProfileTest extends TestCase
             ->assertSet('tab', 'summary');
     }
 
+    public function test_leave_time_readiness_and_audit_tab_buttons_are_hidden(): void
+    {
+        $e = $this->hired();
+        $this->loginAs('super-admin', $e->company);
+
+        $profile = Livewire::test(EmployeeProfile::class, ['employment' => $e])
+            ->assertSeeHtml("wire:click=\"selectTab('summary')\"")
+            ->assertSeeHtml("wire:click=\"selectTab('history')\"");
+
+        foreach (['leave', 'time', 'readiness', 'audit'] as $tab) {
+            $profile->assertDontSeeHtml("wire:click=\"selectTab('{$tab}')\"");
+        }
+    }
+
     public function test_history_tab_lists_events_newest_first(): void
     {
         $e = $this->hired('2026-01-01');
@@ -167,8 +181,8 @@ class EmployeeProfileTest extends TestCase
 
         $this->loginAs('auditor', $e->company);
         Livewire::test(EmployeeProfile::class, ['employment' => $e])
-            ->assertSee('Audit')
             ->set('tab', 'audit')
+            ->assertSet('tab', 'audit')
             ->assertSee('CREATED')
             ->assertSee('***5678')
             ->assertDontSee('0012345678');
