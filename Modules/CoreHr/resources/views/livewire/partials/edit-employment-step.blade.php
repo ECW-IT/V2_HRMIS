@@ -353,7 +353,7 @@
             <select wire:model="staffWorkCategoryId" class="{{ $input }}">
                 <option value="">None</option>
                 @foreach ($staffWorkCategories as $category)
-                    <option value="{{ $category->id }}">{{ $category->name }} ({{ $category->code }})</option>
+                    <option value="{{ $category->id }}">{{ $category->name }}</option>
                 @endforeach
             </select>
         </div>

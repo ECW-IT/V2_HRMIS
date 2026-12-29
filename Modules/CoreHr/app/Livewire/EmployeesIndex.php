@@ -734,7 +734,7 @@ class EmployeesIndex extends Component
             'perPageOptions' => self::PER_PAGE_OPTIONS,
             'departments' => once(fn () => OrgUnitOptions::departments($departmentScope)),
             'designations' => once(fn () => Designation::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])),
-            'employeeCategories' => once(fn () => EmployeeCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])),
+            'employeeCategories' => once(fn () => EmployeeCategory::query()->where('is_active', true)->orderBy('level')->orderBy('name')->get(['id', 'name'])),
             'types' => EmploymentType::cases(),
             'statuses' => [
                 'ACTIVE' => 'Active',

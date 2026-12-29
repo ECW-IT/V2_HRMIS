@@ -228,7 +228,7 @@
                     <select wire:model="staffWorkCategoryId" class="rounded border border-gray-300 px-2 py-1 text-sm">
                         <option value="">None</option>
                         @foreach ($staffWorkCategories as $category)
-                            <option value="{{ $category->id }}">{{ $category->name }} ({{ $category->code }})</option>
+                            <option value="{{ $category->id }}">{{ $category->name }}</option>
                         @endforeach
                     </select>
                     <button type="button" wire:click="saveStaffWorkCategory" class="text-xs text-[var(--color-erp-accent)] hover:underline">Save</button>

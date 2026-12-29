@@ -1722,6 +1722,7 @@ class EditEmploymentStep extends Component
                                 $query->orWhere('id', $categoryId);
                             }
                         })
+                        ->orderBy('level')
                         ->orderBy('name')
                         ->get(['id', 'name']);
                 }),

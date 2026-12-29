@@ -126,7 +126,7 @@
                 <select wire:model.live="staffWorkCategoryId" class="{{ $ctrl }}">
                     <option value="">None</option>
                     @foreach ($staffWorkCategories as $category)
-                        <option value="{{ $category->id }}">{{ $category->name }} ({{ $category->code }})</option>
+                        <option value="{{ $category->id }}">{{ $category->name }}</option>
                     @endforeach
                 </select>
             </x-profile-field>

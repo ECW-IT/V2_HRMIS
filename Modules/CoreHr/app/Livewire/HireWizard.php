@@ -1416,7 +1416,7 @@ class HireWizard extends Component
                 'emergencyContacts' => ['required', 'array', 'min:1'],
             ], $this->emergencyContactRules()),
             3 => [
-                'type' => ['required', Rule::enum(EmploymentType::class)],
+                'type' => ['required', Rule::enum(EmploymentType::class)->only(EmploymentType::hireOptions())],
                 'hireDate' => ['required', 'date_format:Y-m-d'],
                 'appointmentDate' => ['required', 'date_format:Y-m-d'],
                 'confirmationDueDate' => ['nullable', 'date_format:Y-m-d'],
@@ -2091,7 +2091,7 @@ class HireWizard extends Component
         return view('corehr::livewire.hire-wizard', [
             ...$this->assignmentOptions($companyId),
             ...$this->bankOptions(),
-            'types' => EmploymentType::cases(),
+            'types' => EmploymentType::hireOptions(),
             'genders' => Gender::cases(),
             'maritalStatuses' => MaritalStatus::cases(),
             'nationalities' => self::NATIONALITIES,
@@ -2103,7 +2103,7 @@ class HireWizard extends Component
             'relationships' => once(fn () => Relationship::activeNames()),
             'regions' => once(fn () => Region::activeNames()),
             'arriveWorkFromOptions' => ArriveWorkFrom::cases(),
-            'employeeCategories' => once(fn () => EmployeeCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code'])),
+            'employeeCategories' => once(fn () => EmployeeCategory::query()->where('is_active', true)->orderBy('level')->orderBy('name')->get(['id', 'name', 'code'])),
             'staffWorkCategories' => once(fn () => StaffWorkCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code'])),
             'shifts' => once(fn () => Shift::query()->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name'])),
             'otModes' => OtMode::cases(),

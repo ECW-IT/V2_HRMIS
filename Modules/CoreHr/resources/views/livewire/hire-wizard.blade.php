@@ -32,9 +32,9 @@
     </style>
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-lg font-semibold text-slate-800">{{ $step === 5 ? 'Review employee' : 'Add Employee' }}</h2>
-        <p class="text-xs text-slate-500">
+        {{-- <p class="text-xs text-slate-500">
             {{ $step === 5 ? 'Check the details, then submit.' : 'Fill all details, then open the review page.' }}
-        </p>
+        </p> --}}
     </div>
 
     @error('companyId')
@@ -350,7 +350,7 @@
                     <select wire:model="staffWorkCategoryId" class="{{ $input }} @error('staffWorkCategoryId') border-red-400 @enderror">
                         <option value="">Select</option>
                         @foreach($staffWorkCategories as $category)
-                            <option value="{{ $category->id }}">{{ $category->name }} ({{ $category->code }})</option>
+                            <option value="{{ $category->id }}">{{ $category->name }}</option>
                         @endforeach
                     </select>
                     @error('staffWorkCategoryId')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror

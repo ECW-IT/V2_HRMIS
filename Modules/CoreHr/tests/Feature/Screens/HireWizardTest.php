@@ -509,6 +509,22 @@ class HireWizardTest extends TestCase
             ->set('type', 'PERMANENT')->assertSet('epfLiable', true)->assertSet('basicSalary', '');
     }
 
+    public function test_contract_is_not_offered_as_employment_type(): void
+    {
+        $c = $this->company();
+        $this->loginAs('hr-manager', $c);
+
+        Livewire::test(HireWizard::class)
+            ->set('step', 3)
+            ->assertSeeHtml('<option value="PERMANENT">Permanent</option>')
+            ->assertSeeHtml('<option value="PROBATION">Probation</option>')
+            ->assertSeeHtml('<option value="INTERN">Intern</option>')
+            ->assertDontSeeHtml('<option value="CONTRACT">')
+            ->set('type', 'CONTRACT')
+            ->call('next')
+            ->assertHasErrors('type');
+    }
+
     public function test_choosing_intern_shows_epf_zero_on_employment_step(): void
     {
         $c = $this->company(['next_epf_seq' => 10]);
