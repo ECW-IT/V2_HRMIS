@@ -73,6 +73,10 @@ class DailyBoardTest extends TestCase
         $this->assertMatchesRegularExpression('/'.preg_quote($absent->person->name_with_initials, '/').'.{0,400}Absent/s', $html);
         $this->assertStringContainsString('bg-red-50', $html);
         $this->assertStringContainsString('bg-red-100', $html);
+        $this->assertMatchesRegularExpression('/Today attendance.{0,120}>\s*2\s*</s', $html);
+        $this->assertMatchesRegularExpression('/Included employees.{0,120}>\s*3\s*</s', $html);
+        $this->assertTrue(strpos($html, 'Today attendance') < strpos($html, 'Included employees'));
+        $this->assertTrue(strpos($html, 'Included employees') < strpos($html, '>Present</div>'));
     }
 
     public function test_past_date_reads_timecards_and_shows_missing_punch(): void

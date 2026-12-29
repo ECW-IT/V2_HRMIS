@@ -123,28 +123,34 @@
         </button>
     </div>
 
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
         @foreach($cards as $label => $count)
             <div @class([
                 'rounded px-4 py-3 shadow',
+                'border border-green-200 bg-green-50' => $label === 'Today attendance',
+                'border border-slate-200 bg-slate-50' => $label === 'Included employees',
                 'border border-red-200 bg-red-50' => $label === 'Absent',
                 'border border-blue-200 bg-blue-50' => $label === 'On leave',
                 'border border-amber-200 bg-amber-50' => $label === 'Incomplete',
-                'bg-white' => ! in_array($label, ['Absent', 'On leave', 'Incomplete'], true),
+                'bg-white' => ! in_array($label, ['Today attendance', 'Included employees', 'Absent', 'On leave', 'Incomplete'], true),
             ])>
                 <div @class([
                     'text-xs',
+                    'text-green-700' => $label === 'Today attendance',
+                    'text-slate-600' => $label === 'Included employees',
                     'text-red-700' => $label === 'Absent',
                     'text-blue-700' => $label === 'On leave',
                     'text-amber-700' => $label === 'Incomplete',
-                    'text-gray-500' => ! in_array($label, ['Absent', 'On leave', 'Incomplete'], true),
+                    'text-gray-500' => ! in_array($label, ['Today attendance', 'Included employees', 'Absent', 'On leave', 'Incomplete'], true),
                 ])>{{ $label }}</div>
                 <div @class([
                     'text-xl font-semibold',
+                    'text-green-800' => $label === 'Today attendance',
+                    'text-slate-800' => $label === 'Included employees',
                     'text-red-800' => $label === 'Absent',
                     'text-blue-800' => $label === 'On leave',
                     'text-amber-800' => $label === 'Incomplete',
-                    'text-gray-800' => ! in_array($label, ['Absent', 'On leave', 'Incomplete'], true),
+                    'text-gray-800' => ! in_array($label, ['Today attendance', 'Included employees', 'Absent', 'On leave', 'Incomplete'], true),
                 ])>{{ $count }}</div>
             </div>
         @endforeach

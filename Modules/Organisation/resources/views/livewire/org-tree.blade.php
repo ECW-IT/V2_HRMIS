@@ -61,7 +61,7 @@
                                         <span class="inline-block w-4"></span>
                                     @endif
                                     
-                                    <span class="font-medium text-slate-800">{{ $unit->code }}</span>
+                                    {{-- <span class="font-medium text-slate-800">{{ $unit->code }}</span> --}}
                                     <span class="text-slate-600">{{ $unit->name }}</span>
                                 </div>
                             </td>

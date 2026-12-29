@@ -22,15 +22,6 @@ final class OrganisationNav
             ];
         }
 
-        if (NavPermissionCatalog::allows('nav.organisation.locations')) {
-            $items[] = [
-                'icon' => '📍',
-                'label' => 'Locations',
-                'route' => route('org.locations.index'),
-                'active' => $active === 'locations',
-            ];
-        }
-
         if (NavPermissionCatalog::allows('nav.organisation.units')) {
             $items[] = [
                 'icon' => '🗂️',

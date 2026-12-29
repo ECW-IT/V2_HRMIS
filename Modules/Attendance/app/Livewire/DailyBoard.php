@@ -275,6 +275,8 @@ class DailyBoard extends Component
     {
         [$from, $to] = $this->safeRange();
         $emptyCards = [
+            'Today attendance' => 0,
+            'Included employees' => 0,
             'Present' => 0,
             'Absent' => 0,
             'On leave' => 0,
@@ -305,6 +307,8 @@ class DailyBoard extends Component
     {
         $employments = $this->employments($date);
         $emptyCards = [
+            'Today attendance' => 0,
+            'Included employees' => 0,
             'Present' => 0,
             'Absent' => 0,
             'On leave' => 0,
@@ -401,6 +405,11 @@ class DailyBoard extends Component
             $last = $isToday
                 ? ($punchCount >= 2 ? $this->clock($counts->last_at ?? null) : '')
                 : ($card?->last_out?->timezone(config('app.timezone'))->format('H:i') ?? '');
+
+            $cards['Included employees']++;
+            if ($this->attended($base, $punchCount)) {
+                $cards['Today attendance']++;
+            }
 
             if ($this->status !== '' && $this->status !== $base) {
                 continue;
@@ -527,6 +536,12 @@ class DailyBoard extends Component
             || ($card->ot_approved_minutes !== null && (int) $card->ot_approved_minutes === $otComputed);
 
         return $lateMatched && $otMatched ? 'approved' : 'pending';
+    }
+
+    private function attended(string $base, int $punchCount): bool
+    {
+        return $punchCount > 0
+            || in_array($base, ['In', 'Present', 'Half', 'Short', 'Incomplete'], true);
     }
 
     private function pastStatus(?Timecard $card): string
