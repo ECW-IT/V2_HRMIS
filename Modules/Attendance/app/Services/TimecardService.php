@@ -35,6 +35,7 @@ final class TimecardService
         private readonly HolidayService $holidays,
         private readonly DayPayRulesProvider $dayPayRules,
         private readonly SuperOtAllowanceService $superOtAllowances,
+        private readonly LeaveDayProvider $leaveDays,
     ) {}
 
     /**
@@ -69,6 +70,8 @@ final class TimecardService
             'cards' => [],
             'companies' => [],
         ];
+
+        $this->leaveDays->primeDay($ids, $day);
 
         if ($ids === []) {
             return;
@@ -298,7 +301,7 @@ final class TimecardService
             ];
         }
 
-        $leave = app(LeaveDayProvider::class)->forDay((int) $employment->id, $day);
+        $leave = $this->leaveDays->forDay((int) $employment->id, $day);
         $engine['leave_type_id'] = $leave['leave_type_id'] ?? null;
         $engine['leave_days'] = $leave['days'] ?? 0;
 
@@ -310,6 +313,7 @@ final class TimecardService
             $previousApproved = $existing->ot_approved_minutes;
             $previousLateApproved = $existing->late_approved_minutes;
             $wasWaived = (bool) $existing->late_waived;
+            $original = $existing->getAttributes();
             $existing->fill($engine);
             if ($oldOt !== $newOt) {
                 $existing->ot_approved_minutes = null;
@@ -323,6 +327,12 @@ final class TimecardService
             }
             if ($wasWaived && $oldLate !== $newLate) {
                 $existing->late_waived = false;
+            }
+            $meaningful = array_diff(array_keys($existing->getDirty()), ['computed_at', 'updated_at']);
+            if ($meaningful === []) {
+                $existing->setRawAttributes($original);
+
+                return $existing;
             }
             $existing->save();
 

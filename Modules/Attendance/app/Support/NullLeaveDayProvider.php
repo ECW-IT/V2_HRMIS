@@ -10,4 +10,10 @@ final class NullLeaveDayProvider implements LeaveDayProvider
     {
         return null;
     }
+
+    /** @param  list<int>  $employmentIds */
+    public function primeDay(array $employmentIds, string $date): void
+    {
+        // Attendance tests bind this provider and do not load leave rows.
+    }
 }

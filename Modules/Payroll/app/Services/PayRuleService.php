@@ -26,6 +26,9 @@ use Modules\Payroll\Rules\PayRules;
 
 final class PayRuleService
 {
+    /** @var array<string, PayGroupSetting|null> */
+    private array $payGroupSettingCache = [];
+
     public function __construct(
         private readonly PayGroupResolver $payGroups,
         private readonly ExtraDayPayGroupResolver $extraDays,
@@ -109,7 +112,13 @@ final class PayRuleService
 
     public function payGroupSetting(PayGroup $group, \DateTimeInterface|string $on): ?PayGroupSetting
     {
-        return PayGroupSetting::query()
+        $day = $this->asDate($on);
+        $key = $group->id.'|'.$day;
+        if (array_key_exists($key, $this->payGroupSettingCache)) {
+            return $this->payGroupSettingCache[$key];
+        }
+
+        return $this->payGroupSettingCache[$key] = PayGroupSetting::query()
             ->where('pay_group_id', $group->id)
             ->effectiveOn($on)
             ->first();

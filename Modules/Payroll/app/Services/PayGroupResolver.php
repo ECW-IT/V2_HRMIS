@@ -16,6 +16,12 @@ final class PayGroupResolver
         'WBO' => 'WAGES_BOARD',
     ];
 
+    /** @var array<int, StaffWorkCategory|null> */
+    private array $staffCache = [];
+
+    /** @var array<string, PayGroup|null> */
+    private array $groupCache = [];
+
     public function resolve(Employment $employment, \DateTimeInterface|string $on): PayGroup
     {
         $group = $this->tryResolve($employment, $on);
@@ -33,7 +39,10 @@ final class PayGroupResolver
             return null;
         }
 
-        $staff = StaffWorkCategory::query()->find($staffId);
+        if (! array_key_exists($staffId, $this->staffCache)) {
+            $this->staffCache[$staffId] = StaffWorkCategory::query()->find($staffId);
+        }
+        $staff = $this->staffCache[$staffId];
         $payGroupCode = $staff !== null
             ? (self::REGULATION_TO_PAY_GROUP[$staff->code] ?? null)
             : null;
@@ -41,6 +50,10 @@ final class PayGroupResolver
             return null;
         }
 
-        return PayGroup::query()->where('code', $payGroupCode)->first();
+        if (! array_key_exists($payGroupCode, $this->groupCache)) {
+            $this->groupCache[$payGroupCode] = PayGroup::query()->where('code', $payGroupCode)->first();
+        }
+
+        return $this->groupCache[$payGroupCode];
     }
 }
