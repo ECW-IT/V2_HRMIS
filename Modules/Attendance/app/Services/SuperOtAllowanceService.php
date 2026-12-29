@@ -12,9 +12,16 @@ use Modules\Organisation\Models\Company;
 
 final class SuperOtAllowanceService
 {
+    /** @var array<int, SuperOtAllowance|null> */
+    private array $companyCache = [];
+
     public function forCompany(Company $company): ?SuperOtAllowance
     {
-        return SuperOtAllowance::query()
+        if (array_key_exists((int) $company->id, $this->companyCache)) {
+            return $this->companyCache[(int) $company->id];
+        }
+
+        return $this->companyCache[(int) $company->id] = SuperOtAllowance::query()
             ->where('company_id', $company->id)
             ->first();
     }
@@ -45,6 +52,7 @@ final class SuperOtAllowanceService
             ],
         );
 
+        $this->companyCache[(int) $company->id] = $row;
         $this->recompute($company, $oldFrom, $oldTo, $from, $to);
 
         return $row->fresh();
@@ -55,9 +63,12 @@ final class SuperOtAllowanceService
         $companyId = $company instanceof Company ? (int) $company->id : $company;
         $day = Carbon::parse($workDate, config('app.timezone'))->toDateString();
 
-        $row = SuperOtAllowance::query()
-            ->where('company_id', $companyId)
-            ->first();
+        if (! array_key_exists($companyId, $this->companyCache)) {
+            $this->companyCache[$companyId] = SuperOtAllowance::query()
+                ->where('company_id', $companyId)
+                ->first();
+        }
+        $row = $this->companyCache[$companyId];
 
         if ($row === null || ! $row->is_active || $row->effective_from === null) {
             return false;

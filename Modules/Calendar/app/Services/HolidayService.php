@@ -11,6 +11,9 @@ use Modules\Organisation\Models\Company;
 
 final class HolidayService
 {
+    /** @var array<string, Holiday|null> */
+    private array $onCache = [];
+
     public function add(Company $c, \DateTimeInterface|string $date, string $name, HolidayKind $kind): Holiday
     {
         $normalized = $this->normalizeDate($date);
@@ -28,12 +31,15 @@ final class HolidayService
             throw new InvalidHoliday('A holiday already exists on this date.');
         }
 
-        return Holiday::query()->create([
+        $holiday = Holiday::query()->create([
             'company_id' => $c->id,
             'date' => $normalized,
             'name' => $name,
             'kind' => $kind,
         ]);
+        unset($this->onCache[$c->id.'|'.$normalized]);
+
+        return $holiday;
     }
 
     public function remove(Holiday $holiday): void
@@ -43,13 +49,20 @@ final class HolidayService
         }
 
         $holiday->delete();
+        unset($this->onCache[(int) $holiday->company_id.'|'.$this->normalizeDate($holiday->date)]);
     }
 
     public function on(int $companyId, \DateTimeInterface|string $date): ?Holiday
     {
-        return Holiday::withoutGlobalScopes()
+        $day = $this->normalizeDate($date);
+        $key = $companyId.'|'.$day;
+        if (array_key_exists($key, $this->onCache)) {
+            return $this->onCache[$key];
+        }
+
+        return $this->onCache[$key] = Holiday::withoutGlobalScopes()
             ->where('company_id', $companyId)
-            ->whereDate('date', $this->normalizeDate($date))
+            ->where('date', $day)
             ->first();
     }
 

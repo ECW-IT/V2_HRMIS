@@ -8,12 +8,15 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Modules\Attendance\Contracts\DayPayRulesProvider;
 use Modules\Attendance\Contracts\LeaveDayProvider;
+use Modules\Attendance\Enums\AdjustmentStatus;
 use Modules\Attendance\Enums\AdjustmentType;
 use Modules\Attendance\Enums\AttendanceMode;
 use Modules\Attendance\Enums\DayType;
 use Modules\Attendance\Enums\DecisionLogKind;
 use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Enums\TimecardException;
+use Modules\Attendance\Models\AttendanceAdjustment;
+use Modules\Attendance\Models\EmploymentTimeProfile;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Models\TimecardDecisionLog;
@@ -34,23 +37,121 @@ final class TimecardService
         private readonly SuperOtAllowanceService $superOtAllowances,
     ) {}
 
+    /**
+     * @var array{
+     *     day: string,
+     *     punches: array<int, list<Punch>>,
+     *     adjustments: array<int, Collection<int, AttendanceAdjustment>>,
+     *     profiles: array<int, EmploymentTimeProfile|null>,
+     *     cards: array<int, Timecard|null>,
+     *     companies: array<int, Company>
+     * }|null
+     */
+    private ?array $prime = null;
+
+    /** @var array<int, Company> */
+    private array $companies = [];
+
+    /**
+     * Load punches, adjustments, profiles, and cards for one work date.
+     *
+     * @param  list<int>  $employmentIds
+     */
+    public function primeDay(string $workDate, array $employmentIds): void
+    {
+        $day = Carbon::parse($workDate, config('app.timezone'))->toDateString();
+        $ids = array_values(array_unique(array_map('intval', $employmentIds)));
+        $this->prime = [
+            'day' => $day,
+            'punches' => [],
+            'adjustments' => [],
+            'profiles' => [],
+            'cards' => [],
+            'companies' => [],
+        ];
+
+        if ($ids === []) {
+            return;
+        }
+
+        $punches = Punch::query()
+            ->whereIn('employment_id', $ids)
+            ->where('resolution', PunchResolution::RESOLVED)
+            ->forWorkDay($day)
+            ->orderBy('punched_at')
+            ->get()
+            ->groupBy(fn (Punch $punch) => (int) $punch->employment_id);
+
+        $adjustments = AttendanceAdjustment::withoutGlobalScopes()
+            ->whereIn('employment_id', $ids)
+            ->where('work_date', $day)
+            ->where('status', AdjustmentStatus::APPROVED)
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn (AttendanceAdjustment $row) => (int) $row->employment_id);
+
+        $profiles = EmploymentTimeProfile::query()
+            ->with(['shift.breaks', 'breaks'])
+            ->whereIn('employment_id', $ids)
+            ->effectiveOn($day)
+            ->get()
+            ->keyBy(fn (EmploymentTimeProfile $profile) => (int) $profile->employment_id);
+
+        $cards = Timecard::withoutGlobalScopes()
+            ->whereIn('employment_id', $ids)
+            ->where('work_date', $day)
+            ->get()
+            ->keyBy(fn (Timecard $card) => (int) $card->employment_id);
+
+        $employments = Employment::query()
+            ->with('employeeCategory.breaks')
+            ->whereIn('id', $ids)
+            ->get(['id', 'company_id', 'employee_category_id']);
+
+        $companyIds = $employments->pluck('company_id')->unique()->filter()->all();
+        $companies = Company::query()->whereIn('id', $companyIds)->get()->keyBy('id');
+
+        foreach ($ids as $id) {
+            $this->prime['punches'][$id] = array_values(($punches->get($id) ?? collect())->all());
+            $this->prime['adjustments'][$id] = $adjustments->get($id) ?? collect();
+            $this->prime['profiles'][$id] = $profiles->get($id);
+            $this->prime['cards'][$id] = $cards->get($id);
+        }
+
+        foreach ($companies as $company) {
+            $this->companies[(int) $company->id] = $company;
+            $this->prime['companies'][(int) $company->id] = $company;
+        }
+
+        foreach ($employments as $employment) {
+            $this->prime['employments'][(int) $employment->id] = $employment;
+        }
+    }
+
+    public function clearPrime(): void
+    {
+        $this->prime = null;
+    }
+
     /** @return list<CarbonImmutable> */
     public function effectivePunches(int $employmentId, string $workDate): array
     {
-        $adjustments = app(AdjustmentService::class)->approvedFor($employmentId, $workDate);
+        $adjustments = $this->primedAdjustments($employmentId, $workDate)
+            ?? app(AdjustmentService::class)->approvedFor($employmentId, $workDate);
         $voidedPunchIds = $adjustments
             ->filter(fn ($a) => in_array($a->type, [AdjustmentType::VOID_PUNCH, AdjustmentType::CHANGE_PUNCH], true))
             ->pluck('punch_id')
             ->filter()
             ->all();
 
-        $times = Punch::query()
+        $punchRows = $this->primedPunches($employmentId, $workDate) ?? Punch::query()
             ->where('employment_id', $employmentId)
             ->where('resolution', PunchResolution::RESOLVED)
             ->forWorkDay($workDate)
-            ->when($voidedPunchIds !== [], fn ($q) => $q->whereNotIn('id', $voidedPunchIds))
             ->orderBy('punched_at')
-            ->get()
+            ->get();
+        $times = $punchRows
+            ->when($voidedPunchIds !== [], fn ($rows) => $rows->whereNotIn('id', $voidedPunchIds))
             ->map(fn (Punch $p) => CarbonImmutable::parse($p->punched_at, config('app.timezone')))
             ->all();
 
@@ -77,8 +178,9 @@ final class TimecardService
             : Employment::query()->findOrFail($employment);
 
         $day = Carbon::parse($workDate, config('app.timezone'))->toDateString();
-        $company = Company::query()->findOrFail($employment->company_id);
+        $company = $this->company((int) $employment->company_id);
         $period = $this->periods->ensure($company, (int) Carbon::parse($day)->year, (int) Carbon::parse($day)->month);
+        $this->attachPrimedCategory($employment);
 
         $today = Carbon::now(config('app.timezone'))->toDateString();
         $hire = Carbon::parse($employment->hire_date)->toDateString();
@@ -93,7 +195,9 @@ final class TimecardService
         }
 
         $punches = $this->effectivePunches((int) $employment->id, $day);
-        $profile = $this->profiles->on($employment, $day);
+        $profile = $this->primeHas((int) $employment->id, $day)
+            ? ($this->prime['profiles'][(int) $employment->id] ?? null)
+            : $this->profiles->on($employment, $day);
         $profile?->loadMissing(['shift.breaks']);
 
         if ($profile === null && $punches === []) {
@@ -109,10 +213,12 @@ final class TimecardService
         }
 
         $isHoliday = $this->holidays->on((int) $employment->company_id, $day) !== null;
-        $existing = Timecard::withoutGlobalScopes()
-            ->where('employment_id', $employment->id)
-            ->whereDate('work_date', $day)
-            ->first();
+        $existing = $this->primeHas((int) $employment->id, $day)
+            ? ($this->prime['cards'][(int) $employment->id] ?? null)
+            : Timecard::withoutGlobalScopes()
+                ->where('employment_id', $employment->id)
+                ->where('work_date', $day)
+                ->first();
 
         if ($profile === null) {
             $first = $punches[0] ?? null;
@@ -262,12 +368,15 @@ final class TimecardService
                 ]);
             }
 
-            return $existing->fresh(['payPeriod']);
+            $this->rememberCard($existing);
+
+            return $existing;
         }
 
         $row = Timecard::withoutGlobalScopes()->create($engine);
+        $this->rememberCard($row);
 
-        return $row->fresh(['payPeriod']);
+        return $row;
     }
 
     public function computeRange(int $companyId, \DateTimeInterface|string $from, \DateTimeInterface|string $to, ?array $employmentIds = null): int
@@ -338,7 +447,71 @@ final class TimecardService
     {
         Timecard::withoutGlobalScopes()
             ->where('employment_id', $employmentId)
-            ->whereDate('work_date', $day)
+            ->where('work_date', $day)
             ->delete();
+
+        if ($this->prime !== null && $this->prime['day'] === $day) {
+            $this->prime['cards'][$employmentId] = null;
+        }
+    }
+
+    private function company(int $companyId): Company
+    {
+        if (isset($this->companies[$companyId])) {
+            return $this->companies[$companyId];
+        }
+
+        return $this->companies[$companyId] = Company::query()->findOrFail($companyId);
+    }
+
+    private function attachPrimedCategory(Employment $employment): void
+    {
+        $primed = $this->prime['employments'][(int) $employment->id] ?? null;
+        if ($primed instanceof Employment && $primed->relationLoaded('employeeCategory')) {
+            $employment->setRelation('employeeCategory', $primed->employeeCategory);
+        }
+    }
+
+    /** @return Collection<int, AttendanceAdjustment>|null */
+    private function primedAdjustments(int $employmentId, string $workDate): ?Collection
+    {
+        if ($this->prime === null || $this->prime['day'] !== $workDate || ! array_key_exists($employmentId, $this->prime['adjustments'])) {
+            return null;
+        }
+
+        return $this->prime['adjustments'][$employmentId];
+    }
+
+    /** @return Collection<int, Punch>|null */
+    private function primedPunches(int $employmentId, string $workDate): ?Collection
+    {
+        if ($this->prime === null || $this->prime['day'] !== $workDate || ! array_key_exists($employmentId, $this->prime['punches'])) {
+            return null;
+        }
+
+        return collect($this->prime['punches'][$employmentId]);
+    }
+
+    private function primeHas(int $employmentId, string $workDate): bool
+    {
+        return $this->prime !== null
+            && $this->prime['day'] === $workDate
+            && array_key_exists($employmentId, $this->prime['cards']);
+    }
+
+    private function rememberCard(Timecard $card): void
+    {
+        if ($this->prime === null) {
+            return;
+        }
+
+        $day = $card->work_date instanceof \DateTimeInterface
+            ? $card->work_date->format('Y-m-d')
+            : (string) $card->work_date;
+        if ($this->prime['day'] !== $day) {
+            return;
+        }
+
+        $this->prime['cards'][(int) $card->employment_id] = $card;
     }
 }

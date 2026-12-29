@@ -12,8 +12,16 @@ use Modules\Organisation\Models\Company;
 
 final class PayPeriodService
 {
+    /** @var array<string, PayPeriod> */
+    private array $ensureCache = [];
+
     public function ensure(Company $c, int $year, int $month): PayPeriod
     {
+        $key = $c->id.'|'.$year.'|'.$month;
+        if (isset($this->ensureCache[$key])) {
+            return $this->ensureCache[$key];
+        }
+
         $existing = PayPeriod::withoutGlobalScopes()
             ->where('company_id', $c->id)
             ->where('year', $year)
@@ -21,12 +29,12 @@ final class PayPeriodService
             ->first();
 
         if ($existing !== null) {
-            return $existing;
+            return $this->ensureCache[$key] = $existing;
         }
 
         $start = Carbon::create($year, $month, 1, 0, 0, 0, config('app.timezone'))->startOfDay();
 
-        return PayPeriod::query()->create([
+        $period = PayPeriod::query()->create([
             'company_id' => $c->id,
             'year' => $year,
             'month' => $month,
@@ -37,6 +45,8 @@ final class PayPeriodService
             'closed_by' => null,
             'close_version' => 0,
         ]);
+
+        return $this->ensureCache[$key] = $period;
     }
 
     /** Ensures periods for every active company from $from's month to $to's month. Returns rows created. */

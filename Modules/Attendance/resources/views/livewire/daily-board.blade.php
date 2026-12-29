@@ -173,7 +173,7 @@
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Late total</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">OT total</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Super OT</th>
-                    {{-- <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th> --}}
+                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th>
                 </tr>
             </thead>
             <tbody class="divide-y">
@@ -222,7 +222,7 @@
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['late_total'] ?? '' }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['ot_total'] ?? '' }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['super_ot'] ?? '' }}</td>
-                        {{-- <td class="px-3 py-1.5 text-right text-xs">
+                        <td class="px-3 py-1.5 text-right text-xs">
                             <a
                                 href="{{ route('attendance.timecards.show', $row['id']) }}?month={{ $row['month'] }}"
                                 class="font-medium text-blue-700 hover:underline"
@@ -234,7 +234,7 @@
                                     onclick="event.stopPropagation()"
                                 >Edit</a>
                             @endif
-                        </td> --}}
+                        </td>
                     </tr>
                 @empty
                     <tr>

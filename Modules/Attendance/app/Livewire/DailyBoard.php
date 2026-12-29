@@ -223,11 +223,6 @@ class DailyBoard extends Component
     {
         $this->authorize('timecard.view');
         $built = $this->build();
-        [$from, $to] = $this->safeRange();
-        $singleDay = $from === $to;
-        $incompleteCount = $singleDay
-            ? (int) ($this->incompleteReport(app(DailyAttendanceReportService::class), $from, $to)['totals']['incomplete_count'] ?? 0)
-            : 0;
         $canSelect = $this->canApprove();
         $visibleKeys = array_map(fn (array $row): string => $this->rowKey($row), $built['rows']);
         $canComplete = $canSelect && $this->selected !== [];
@@ -266,7 +261,6 @@ class DailyBoard extends Component
             'allSelected' => $this->allVisibleSelected($visibleKeys),
             'canComplete' => $canComplete,
             'completeHint' => $completeHint,
-            'incompleteCount' => $incompleteCount,
         ])->layout('components.layouts.module', [
             'moduleName' => 'Time',
             'title' => 'Daily board',
@@ -337,7 +331,7 @@ class DailyBoard extends Component
 
         $timecards = Timecard::query()
             ->whereIn('employment_id', $ids)
-            ->whereDate('work_date', $date)
+            ->where('work_date', $date)
             ->get()
             ->keyBy('employment_id');
 
@@ -353,7 +347,7 @@ class DailyBoard extends Component
         $leavesByEmployment = LeaveRequest::query()
             ->with('leaveType')
             ->whereIn('employment_id', $ids)
-            ->whereDate('date', $date)
+            ->where('date', $date)
             ->where('status', LeaveStatus::APPROVED)
             ->get()
             ->keyBy(fn (LeaveRequest $leave) => (int) $leave->employment_id);
@@ -470,21 +464,37 @@ class DailyBoard extends Component
     ): Collection {
         $service = app(TimecardService::class);
         $dirty = false;
+        $computeIds = [];
 
         foreach ($employments as $employment) {
             $counts = $punchCounts->get($employment->id);
-            $punchCount = (int) ($counts->punch_count ?? 0);
-
-            if ($punchCount === 0) {
-                continue;
+            if ((int) ($counts->punch_count ?? 0) > 0) {
+                $computeIds[] = (int) $employment->id;
             }
+        }
 
-            try {
-                $service->compute($employment, $date);
-                $dirty = true;
-            } catch (TimecardLocked) {
-                // Closed period — leave existing card as-is.
+        if ($computeIds !== []) {
+            $service->primeDay($date, $computeIds);
+        }
+
+        try {
+            foreach ($employments as $employment) {
+                $counts = $punchCounts->get($employment->id);
+                $punchCount = (int) ($counts->punch_count ?? 0);
+
+                if ($punchCount === 0) {
+                    continue;
+                }
+
+                try {
+                    $service->compute($employment, $date);
+                    $dirty = true;
+                } catch (TimecardLocked) {
+                    // Closed period — leave existing card as-is.
+                }
             }
+        } finally {
+            $service->clearPrime();
         }
 
         if (! $dirty) {
@@ -493,7 +503,7 @@ class DailyBoard extends Component
 
         return Timecard::query()
             ->whereIn('employment_id', $employments->pluck('id')->all())
-            ->whereDate('work_date', $date)
+            ->where('work_date', $date)
             ->get()
             ->keyBy('employment_id');
     }
@@ -569,18 +579,18 @@ class DailyBoard extends Component
 
         return Employment::query()
             ->with([
-                'person',
-                'assignments' => fn ($query) => $query->effectiveOn($date)->with('orgUnit'),
-                'timeProfiles' => fn ($query) => $query->effectiveOn($date)->with('shift'),
+                'person:id,calling_name,name_with_initials',
+                'assignments' => fn ($query) => $query->effectiveOn($date)->with('orgUnit:id,name'),
+                'timeProfiles' => fn ($query) => $query->effectiveOn($date)->with('shift:id,code'),
             ])
-            ->whereDate('hire_date', '<=', $date)
+            ->where('hire_date', '<=', $date)
             ->where(function ($query) use ($date) {
-                $query->whereNull('exit_date')->orWhereDate('exit_date', '>=', $date);
+                $query->whereNull('exit_date')->orWhere('exit_date', '>=', $date);
             })
             ->whereHas('assignments', function ($query) use ($date, $unitIds) {
-                $query->whereDate('effective_from', '<=', $date)
+                $query->where('effective_from', '<=', $date)
                     ->where(function ($query) use ($date) {
-                        $query->whereNull('effective_to')->orWhereDate('effective_to', '>=', $date);
+                        $query->whereNull('effective_to')->orWhere('effective_to', '>=', $date);
                     });
                 if ($unitIds !== []) {
                     $query->whereIn('org_unit_id', $unitIds);
@@ -590,9 +600,9 @@ class DailyBoard extends Component
             ->when($this->shiftId !== '', function ($query) use ($date) {
                 $query->whereHas('timeProfiles', function ($query) use ($date) {
                     $query->where('shift_id', (int) $this->shiftId)
-                        ->whereDate('effective_from', '<=', $date)
+                        ->where('effective_from', '<=', $date)
                         ->where(function ($query) use ($date) {
-                            $query->whereNull('effective_to')->orWhereDate('effective_to', '>=', $date);
+                            $query->whereNull('effective_to')->orWhere('effective_to', '>=', $date);
                         });
                 });
             })
@@ -610,7 +620,7 @@ class DailyBoard extends Component
         $leaveService = app(LeaveService::class);
         $candidates = LeaveRequest::query()
             ->whereIn('employment_id', $employmentIds)
-            ->whereDate('date', $date)
+            ->where('date', $date)
             ->whereIn('status', [LeaveStatus::PENDING, LeaveStatus::APPROVED])
             ->get(['employment_id']);
 
@@ -792,7 +802,7 @@ class DailyBoard extends Component
         }
 
         return Timecard::query()
-            ->whereDate('work_date', $date)
+            ->where('work_date', $date)
             ->whereIn('employment_id', $employmentIds)
             ->whereNull('ot_approved_minutes')
             ->whereNull('exception')
@@ -857,7 +867,7 @@ class DailyBoard extends Component
         foreach ($chosen as $row) {
             $card = Timecard::query()
                 ->where('employment_id', (int) $row['id'])
-                ->whereDate('work_date', $row['date'])
+                ->where('work_date', $row['date'])
                 ->first();
             if ($card === null) {
                 continue;
