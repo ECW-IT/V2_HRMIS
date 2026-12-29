@@ -572,6 +572,20 @@ class EmployeeProfileTest extends TestCase
             ->assertDontSee('100.00');
     }
 
+    public function test_profile_hides_zero_allowances_except_the_required_fields(): void
+    {
+        $e = $this->paid('2026-01-01', components: ['TRAVEL' => '0.00', 'HOSTEL' => '0.00', 'INCENTIVE_1' => '2500.00']);
+        $this->loginAs('hr-manager', $e->company);
+
+        $this->get(route('employees.show', $e))
+            ->assertOk()
+            ->assertSeeInOrder(['Basic salary', 'OT rate mode', 'OT rate', 'Super OT Rate', 'Attendance Allowance', 'Performance allowance', 'Incentive I'])
+            ->assertSee('2,500.00')
+            ->assertDontSeeHtml('>Travel allowance</td>')
+            ->assertDontSeeHtml('>Hostel</td>')
+            ->assertDontSeeHtml('>Deductions</td>');
+    }
+
     private function approvePending(): void
     {
         $request = ApprovalRequest::query()->where('status', 'PENDING')->latest('id')->firstOrFail();

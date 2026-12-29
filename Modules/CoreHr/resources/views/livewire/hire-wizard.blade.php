@@ -646,13 +646,13 @@
                 </div>
             </div>
 
-            <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">hhtails</h4>
+            {{-- <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">hhtails</h4> --}}
             <label class="mb-4 flex items-center gap-2 text-sm text-gray-700">
                 <input wire:model.live="isCash" type="checkbox" class="rounded border" /> Paid in cash (no bank account)
             </label>
 
             @unless($isCash)
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <div>
                         <label class="mb-1 block text-xs font-medium text-gray-600">Bank <span class="text-red-500">*</span></label>
                         <select wire:model.live="bankId" class="{{ $input }} @error('bankId') border-red-400 @enderror">

@@ -191,10 +191,6 @@
                 <td class="label">Basic Salary</td><td class="value">{{ $basicSalary }}</td>
                 <td class="label">Bank Account</td><td class="value">{{ $bankAccount }}</td>
             </tr>
-            <tr>
-                <td class="label">Performance Allowance</td><td class="value">{{ $performanceAllowance ?? '—' }}</td>
-                <td class="label">Travel Allowance</td><td class="value">{{ $travelAllowance ?? '—' }}</td>
-            </tr>
         </table>
     </div>
 

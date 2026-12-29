@@ -164,17 +164,8 @@
             ? number_format((float) $compensation->super_ot_rate, 2, '.', ',')
             : '—';
         $salaryFields['Attendance Allowance'] = $compensation?->attendance_tier_code ?: '—';
-        if ($earningFields === []) {
-            $salaryFields['Earnings'] = '—';
-        } else {
-            foreach ($earningFields as $label => $amount) {
-                $salaryFields[$label] = $amount;
-            }
-        }
-        if ($deductionFields === []) {
-            $salaryFields['Deductions'] = '—';
-        } else {
-            foreach ($deductionFields as $label => $amount) {
+        foreach ([$earningFields, $deductionFields] as $componentFields) {
+            foreach ($componentFields as $label => $amount) {
                 $salaryFields[$label] = $amount;
             }
         }

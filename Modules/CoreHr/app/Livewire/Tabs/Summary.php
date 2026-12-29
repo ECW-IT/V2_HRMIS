@@ -21,6 +21,7 @@ use Modules\Organisation\Enums\OrgUnitType;
 use Modules\Organisation\Models\OrgUnit;
 use Modules\Organisation\Models\StaffWorkCategory;
 use Modules\Payroll\Models\EmployeeComponent;
+use Modules\Payroll\Models\PayComponent;
 use Modules\Payroll\Services\CompensationService;
 
 class Summary extends Component
@@ -270,6 +271,7 @@ class Summary extends Component
 
     /**
      * One labelled amount per pay component of the given kind.
+     * Performance allowance is always shown; other components only when above zero.
      *
      * @param  Collection<int, EmployeeComponent>  $components
      * @return array<string, string>
@@ -278,8 +280,21 @@ class Summary extends Component
     {
         $fields = [];
 
+        if ($kind === 'EARNING') {
+            $performance = $components->first(fn ($row) => $row->payComponent?->code === 'PERF');
+            $label = trim((string) ($performance?->payComponent->name
+                ?: PayComponent::query()->where('code', 'PERF')->value('name'))) ?: 'Performance allowance';
+            $fields[$label] = $performance !== null
+                ? number_format((float) $performance->amount, 2, '.', ',')
+                : '—';
+        }
+
         foreach ($components as $row) {
             if ($row->payComponent?->kind?->value !== $kind) {
+                continue;
+            }
+
+            if ($row->payComponent->code === 'PERF' || bccomp((string) $row->amount, '0', 2) <= 0) {
                 continue;
             }
 

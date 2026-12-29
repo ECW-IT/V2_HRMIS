@@ -4,6 +4,7 @@ namespace Modules\CoreHr\Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\CoreHr\Services\PersonalSheetPdfService;
 use Tests\Support\HrFixtures;
 use Tests\TestCase;
 
@@ -45,6 +46,18 @@ class PersonalSheetPdfTest extends TestCase
             'content-disposition',
             'attachment; filename="personal-sheet-'.$e->employee_no.'.pdf"'
         );
+    }
+
+    public function test_salary_details_show_only_basic_salary_and_bank_account(): void
+    {
+        $e = $this->hired();
+        $this->loginAs('hr-manager', $e->company);
+
+        $html = view('corehr::pdf.personal-sheet', app(PersonalSheetPdfService::class)->data($e))->render();
+        preg_match('/Salary Details<\/div>(.*?)<\/table>/s', $html, $section);
+        preg_match_all('/<td class="label">(.*?)<\/td>/', $section[1] ?? '', $labels);
+
+        $this->assertSame(['Basic Salary', 'Bank Account'], $labels[1]);
     }
 
     public function test_profile_shows_download_personal_sheet_link(): void
