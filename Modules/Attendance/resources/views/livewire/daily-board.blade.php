@@ -170,12 +170,10 @@
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Last out</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Super OT first</th>
                     <th class="px-3 py-2 text-left text-xs font-semibold text-gray-600">Super OT last</th>
-                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Morning late</th>
-                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Evening late</th>
-                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Morning OT</th>
-                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Evening OT</th>
+                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Late total</th>
+                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">OT total</th>
                     <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Super OT</th>
-                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th>
+                    {{-- <th class="px-3 py-2 text-right text-xs font-semibold text-gray-600"></th> --}}
                 </tr>
             </thead>
             <tbody class="divide-y">
@@ -221,29 +219,26 @@
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['last_out'] }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['super_ot_first'] ?? '' }}</td>
                         <td class="px-3 py-1.5 text-xs text-gray-700">{{ $row['super_ot_last'] ?? '' }}</td>
-                        <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['late_in'] }}</td>
-                        <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['early_out'] }}</td>
-                        <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['ot_morning'] ?? '' }}</td>
-                        <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['ot_evening'] ?? '' }}</td>
+                        <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['late_total'] ?? '' }}</td>
+                        <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['ot_total'] ?? '' }}</td>
                         <td class="px-3 py-1.5 text-right text-xs text-gray-700">{{ $row['super_ot'] ?? '' }}</td>
-                        <td class="px-3 py-1.5 text-right text-xs">
+                        {{-- <td class="px-3 py-1.5 text-right text-xs">
+                            <a
+                                href="{{ route('attendance.timecards.show', $row['id']) }}?month={{ $row['month'] }}"
+                                class="font-medium text-blue-700 hover:underline"
+                            >View</a>
                             @if (! empty($row['is_incomplete']))
                                 <a
                                     href="{{ route('attendance.timecards.show', $row['id']) }}?month={{ $row['month'] }}"
-                                    class="font-medium text-blue-700 hover:underline"
+                                    class="ml-2 font-medium text-blue-700 hover:underline"
                                     onclick="event.stopPropagation()"
                                 >Edit</a>
-                            @else
-                                <a
-                                    href="{{ route('attendance.timecards.show', $row['id']) }}?month={{ $row['month'] }}"
-                                    class="text-gray-500 hover:text-blue-700 hover:underline"
-                                >View</a>
                             @endif
-                        </td>
+                        </td> --}}
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $canSelect ? 15 : 14 }}" class="px-3 py-6 text-center text-sm text-gray-500">No employees for this date range.</td>
+                        <td colspan="{{ $canSelect ? 16 : 15 }}" class="px-3 py-6 text-center text-sm text-gray-500">No employees for this date range.</td>
                     </tr>
                 @endforelse
             </tbody>

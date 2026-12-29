@@ -372,7 +372,7 @@ class DailyBoardTest extends TestCase
         $this->assertMatchesRegularExpression('/'.preg_quote($incomplete->employee_no, '/').'.{0,1200}Incomplete/s', $html);
     }
 
-    public function test_board_shows_morning_and_evening_late_separately(): void
+    public function test_board_shows_late_total_and_view_opens_the_timecard_page(): void
     {
         Carbon::setTestNow('2026-12-10 09:00:00');
         $company = $this->company();
@@ -385,13 +385,16 @@ class DailyBoardTest extends TestCase
 
         Livewire::test(DailyBoard::class)
             ->set('from', '2026-12-01')->set('to', '2026-12-01')
-            ->assertSee('Morning late')
-            ->assertSee('Evening late')
-            ->assertSeeHtml('>30</td>')
-            ->assertSeeHtml('>30</td>');
+            ->assertSee('Late total')
+            ->assertSeeHtml('>60</td>')
+            ->assertDontSee('Morning late')
+            ->assertDontSee('Evening late')
+            ->assertDontSee('Attendance details')
+            ->assertSeeHtml(route('attendance.timecards.show', $employment->id).'?month=2026-12')
+            ->assertSee('View');
     }
 
-    public function test_board_shows_morning_and_evening_ot_separately(): void
+    public function test_board_shows_ot_total_and_view_opens_the_timecard_page(): void
     {
         Carbon::setTestNow('2026-12-10 09:00:00');
         $company = $this->company();
@@ -407,16 +410,20 @@ class DailyBoardTest extends TestCase
 
         $this->assertGreaterThan(0, (int) $card->ot_morning_minutes);
         $this->assertGreaterThan(0, (int) $card->ot_evening_minutes);
+        $otTotal = OtHours::display((int) $card->ot_morning_minutes + (int) $card->ot_evening_minutes);
 
         $this->loginAs('hr-manager', $company);
         CompanyContext::set($company->id);
 
         Livewire::test(DailyBoard::class)
             ->set('from', '2026-12-01')->set('to', '2026-12-01')
-            ->assertSee('Morning OT')
-            ->assertSee('Evening OT')
-            ->assertSeeHtml('>'.OtHours::display((int) $card->ot_morning_minutes).'</td>')
-            ->assertSeeHtml('>'.OtHours::display((int) $card->ot_evening_minutes).'</td>');
+            ->assertSee('OT total')
+            ->assertSeeHtml('>'.$otTotal.'</td>')
+            ->assertDontSee('Morning OT')
+            ->assertDontSee('Evening OT')
+            ->assertDontSee('Attendance details')
+            ->assertSeeHtml(route('attendance.timecards.show', $employment->id).'?month=2026-12')
+            ->assertSee('View');
     }
 
     public function test_board_shows_super_ot_first_and_last_punch_after_shift_end(): void
@@ -561,8 +568,7 @@ class DailyBoardTest extends TestCase
 
         Livewire::test(DailyBoard::class)
             ->set('from', '2026-12-01')->set('to', '2026-12-01')
-            ->assertSeeHtml('>30</td>')
-            ->assertSeeHtml('>30</td>');
+            ->assertSeeHtml('>60</td>');
 
         $this->assertDatabaseHas('timecards', [
             'employment_id' => $employment->id,
