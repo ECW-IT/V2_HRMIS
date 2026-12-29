@@ -8,6 +8,9 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Modules\Attendance\Enums\PunchResolution;
+use Modules\Attendance\Livewire\DailyBoard;
+use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Timecard;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Livewire\HomeDashboard;
@@ -83,6 +86,48 @@ class HomeDashboardTest extends TestCase
 
         $this->assertSame(1, $metrics['today_leave']['count']);
         $this->assertSame($e->employee_no, $metrics['today_leave']['people'][0]['employee_no']);
+    }
+
+    public function test_today_attendance_matches_the_daily_board_count(): void
+    {
+        $c = $this->company();
+        $in = $this->profiled('2026-01-01', $c);
+        $full = $this->profiled('2026-01-01', $c);
+        $credited = $this->profiled('2026-01-01', $c);
+        $this->profiled('2026-01-01', $c);
+        $user = User::factory()
+            ->forCompanies([$c])
+            ->withPermissions('employee.view', 'timecard.view')
+            ->create(['must_change_password' => false]);
+
+        foreach ([[$in, '08:00:00'], [$full, '07:55:00'], [$full, '09:30:00']] as [$e, $time]) {
+            Punch::factory()->create([
+                'employment_id' => $e->id,
+                'resolution' => PunchResolution::RESOLVED,
+                'punched_at' => '2026-11-15 '.$time,
+            ]);
+        }
+
+        LeaveRequest::factory()->create([
+            'company_id' => $c->id,
+            'employment_id' => $credited->id,
+            'leave_type_id' => LeaveType::factory()->create(['counts_as_credited' => true, 'deducts_balance' => false])->id,
+            'date' => '2026-11-15',
+            'portion' => LeavePortion::FULL,
+            'days' => 1.0,
+            'status' => LeaveStatus::APPROVED,
+            'requested_by' => $user->id,
+        ]);
+
+        $this->actingAs($user);
+        CompanyContext::set($c->id);
+
+        $metrics = app(HomeDashboardService::class)->summary(true);
+        $board = Livewire::test(DailyBoard::class)->viewData('cards');
+
+        $this->assertSame(3, $metrics['today_present']['count']);
+        $this->assertSame($board['Today attendance'], $metrics['today_present']['count']);
+        $this->assertSame(1, $metrics['today_absent']['count']);
     }
 
     public function test_birthdays_today_and_tomorrow_are_listed(): void

@@ -110,24 +110,30 @@ final class HomeDashboardService
             ->get()
             ->keyBy('employment_id');
 
-        $onLeave = LeaveRequest::query()
+        $leavesByEmployment = LeaveRequest::query()
+            ->with('leaveType')
             ->whereIn('employment_id', $ids)
             ->whereDate('date', $date)
             ->where('status', LeaveStatus::APPROVED)
-            ->pluck('employment_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+            ->get()
+            ->keyBy(fn (LeaveRequest $request) => (int) $request->employment_id);
 
         foreach ($employments as $employment) {
             $id = (int) $employment->id;
             $punchCount = (int) ($punchCounts->get($id)?->punch_count ?? 0);
             $card = $timecards->get($id);
+            $leaveRequest = $leavesByEmployment->get($id);
 
-            if (in_array($id, $onLeave, true)) {
-                $leave->push($employment);
-            } elseif ($punchCount >= 2) {
+            // Same rule as the daily board's "Today attendance" card.
+            if ($punchCount > 0) {
                 $present->push($employment);
-            } elseif ($punchCount === 0) {
+            } elseif ($leaveRequest !== null) {
+                if ($leaveRequest->leaveType?->countsAsPresent()) {
+                    $present->push($employment);
+                } else {
+                    $leave->push($employment);
+                }
+            } else {
                 $absent->push($employment);
             }
 
