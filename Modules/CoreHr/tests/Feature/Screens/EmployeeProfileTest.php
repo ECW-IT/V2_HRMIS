@@ -574,16 +574,18 @@ class EmployeeProfileTest extends TestCase
 
     public function test_profile_hides_zero_allowances_except_the_required_fields(): void
     {
-        $e = $this->paid('2026-01-01', components: ['TRAVEL' => '0.00', 'HOSTEL' => '0.00', 'INCENTIVE_1' => '2500.00']);
+        $e = $this->paid('2026-01-01', components: ['TRAVEL' => '0.00', 'SPECIAL' => '0.00', 'HOSTEL' => '1500.00', 'INCENTIVE_1' => '2500.00']);
+        app(BankAccountService::class)->set($e, $this->account());
         $this->loginAs('hr-manager', $e->company);
 
         $this->get(route('employees.show', $e))
             ->assertOk()
-            ->assertSeeInOrder(['Basic salary', 'OT rate mode', 'OT rate', 'Super OT Rate', 'Attendance Allowance', 'Performance allowance', 'Incentive I'])
+            ->assertSeeInOrder(['Basic salary', 'OT rate mode', 'OT rate', 'Super OT Rate', 'Attendance Allowance', 'Performance allowance', 'Travel allowance', 'Incentive I', 'Account no.'])
             ->assertSee('2,500.00')
-            ->assertDontSeeHtml('>Travel allowance</td>')
+            ->assertDontSeeHtml('>Special allowance</td>')
             ->assertDontSeeHtml('>Hostel</td>')
-            ->assertDontSeeHtml('>Deductions</td>');
+            ->assertDontSeeHtml('>Deductions</td>')
+            ->assertDontSeeHtml('>Account name</td>');
     }
 
     private function approvePending(): void

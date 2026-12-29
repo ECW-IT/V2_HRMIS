@@ -176,8 +176,7 @@ class Summary extends Component
             ])->values()->all(),
             'canViewCompensation' => $canViewCompensation,
             'compensation' => $pay,
-            'earningFields' => $this->componentFields($components, 'EARNING'),
-            'deductionFields' => $this->componentFields($components, 'DEDUCTION'),
+            'earningFields' => $canViewCompensation ? $this->earningFields($components) : [],
             'canViewBank' => $canViewBank,
             'bank' => $bank,
             'staffWorkCategories' => StaffWorkCategory::query()
@@ -270,31 +269,32 @@ class Summary extends Component
     }
 
     /**
-     * One labelled amount per pay component of the given kind.
-     * Performance allowance is always shown; other components only when above zero.
+     * One labelled amount per earning component.
+     * Performance and travel allowances are always shown; others only when above zero.
      *
      * @param  Collection<int, EmployeeComponent>  $components
      * @return array<string, string>
      */
-    private function componentFields(Collection $components, string $kind): array
+    private function earningFields(Collection $components): array
     {
         $fields = [];
+        $required = ['PERF' => 'Performance allowance', 'TRAVEL' => 'Travel allowance'];
+        $names = PayComponent::query()->whereIn('code', array_keys($required))->pluck('name', 'code');
 
-        if ($kind === 'EARNING') {
-            $performance = $components->first(fn ($row) => $row->payComponent?->code === 'PERF');
-            $label = trim((string) ($performance?->payComponent->name
-                ?: PayComponent::query()->where('code', 'PERF')->value('name'))) ?: 'Performance allowance';
-            $fields[$label] = $performance !== null
-                ? number_format((float) $performance->amount, 2, '.', ',')
+        foreach ($required as $code => $fallback) {
+            $row = $components->first(fn ($item) => $item->payComponent?->code === $code);
+            $label = trim((string) ($names[$code] ?? '')) ?: $fallback;
+            $fields[$label] = $row !== null
+                ? number_format((float) $row->amount, 2, '.', ',')
                 : '—';
         }
 
         foreach ($components as $row) {
-            if ($row->payComponent?->kind?->value !== $kind) {
+            if ($row->payComponent?->kind?->value !== 'EARNING') {
                 continue;
             }
 
-            if ($row->payComponent->code === 'PERF' || bccomp((string) $row->amount, '0', 2) <= 0) {
+            if (isset($required[$row->payComponent->code]) || bccomp((string) $row->amount, '0', 2) <= 0) {
                 continue;
             }
 

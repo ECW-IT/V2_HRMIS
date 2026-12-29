@@ -164,10 +164,8 @@
             ? number_format((float) $compensation->super_ot_rate, 2, '.', ',')
             : '—';
         $salaryFields['Attendance Allowance'] = $compensation?->attendance_tier_code ?: '—';
-        foreach ([$earningFields, $deductionFields] as $componentFields) {
-            foreach ($componentFields as $label => $amount) {
-                $salaryFields[$label] = $amount;
-            }
+        foreach ($earningFields as $label => $amount) {
+            $salaryFields[$label] = $amount;
         }
     }
     if ($canViewBank) {
@@ -180,7 +178,6 @@
             $salaryFields['Bank'] = $bank->bank?->name ?? '—';
             $salaryFields['Branch'] = $bank->branch?->name ?? '—';
             $salaryFields['Account no.'] = $bank->account_no ?: '—';
-            $salaryFields['Account name'] = $bank->account_name ?: '—';
             // $salaryFields['Effective from'] = $bank->effective_from->format('Y-m-d');
         }
     }
