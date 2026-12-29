@@ -12,7 +12,6 @@ use Modules\Attendance\Exceptions\InvalidPunch;
 use Modules\Attendance\Models\AttendanceAdjustment;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Timecard;
-use Modules\Attendance\Timecards\WorkDate;
 
 final class IncompleteAttendanceService
 {
@@ -120,12 +119,10 @@ final class IncompleteAttendanceService
             ->whereDate('work_date', $date)
             ->first();
 
-        [$windowFrom, $windowTo] = WorkDate::window($date);
         $rawPunches = Punch::query()
             ->where('employment_id', $employmentId)
             ->where('resolution', PunchResolution::RESOLVED)
-            ->where('punched_at', '>=', $windowFrom->format('Y-m-d H:i:s'))
-            ->where('punched_at', '<', $windowTo->format('Y-m-d H:i:s'))
+            ->forWorkDay($date)
             ->orderBy('punched_at')
             ->get();
 

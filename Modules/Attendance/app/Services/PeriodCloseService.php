@@ -137,6 +137,18 @@ final class PeriodCloseService
         return $next;
     }
 
+    /** Write a new summary version from the current timecards. */
+    public function snapshotCurrentSummaries(PayPeriod $p): void
+    {
+        DB::transaction(function () use ($p): void {
+            $next = ((int) PeriodTimeSummary::query()
+                ->where('pay_period_id', $p->id)
+                ->max('version')) + 1;
+
+            $this->writeSummaryRows($p, $next);
+        });
+    }
+
     public function close(PayPeriod $p, User $by): PayPeriod
     {
         $this->authorize($by, 'period.close', (int) $p->company_id);

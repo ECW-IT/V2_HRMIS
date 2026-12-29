@@ -18,7 +18,6 @@ use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Timecard;
 use Modules\Attendance\Models\TimecardDecisionLog;
 use Modules\Attendance\Timecards\DayCalculator;
-use Modules\Attendance\Timecards\WorkDate;
 use Modules\Calendar\Services\HolidayService;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
@@ -38,8 +37,6 @@ final class TimecardService
     /** @return list<CarbonImmutable> */
     public function effectivePunches(int $employmentId, string $workDate): array
     {
-        [$from, $to] = WorkDate::window($workDate);
-
         $adjustments = app(AdjustmentService::class)->approvedFor($employmentId, $workDate);
         $voidedPunchIds = $adjustments
             ->filter(fn ($a) => in_array($a->type, [AdjustmentType::VOID_PUNCH, AdjustmentType::CHANGE_PUNCH], true))
@@ -50,8 +47,7 @@ final class TimecardService
         $times = Punch::query()
             ->where('employment_id', $employmentId)
             ->where('resolution', PunchResolution::RESOLVED)
-            ->where('punched_at', '>=', $from->format('Y-m-d H:i:s'))
-            ->where('punched_at', '<', $to->format('Y-m-d H:i:s'))
+            ->forWorkDay($workDate)
             ->when($voidedPunchIds !== [], fn ($q) => $q->whereNotIn('id', $voidedPunchIds))
             ->orderBy('punched_at')
             ->get()

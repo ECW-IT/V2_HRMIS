@@ -11,7 +11,6 @@ use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Exceptions\TimecardLocked;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Services\TimecardService;
-use Modules\Attendance\Timecards\WorkDate;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Enums\EmploymentStatus;
@@ -481,13 +480,10 @@ final class LeaveService
 
     private function hasResolvedPunch(int $employmentId, string $day): bool
     {
-        [$from, $to] = WorkDate::window($day);
-
         return Punch::query()
             ->where('employment_id', $employmentId)
             ->where('resolution', PunchResolution::RESOLVED)
-            ->where('punched_at', '>=', $from->format('Y-m-d H:i:s'))
-            ->where('punched_at', '<', $to->format('Y-m-d H:i:s'))
+            ->forWorkDay($day)
             ->exists();
     }
 

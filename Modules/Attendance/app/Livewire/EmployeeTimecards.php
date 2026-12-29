@@ -26,7 +26,6 @@ use Modules\Attendance\Services\SummaryService;
 use Modules\Attendance\Summaries\SummaryFigures;
 use Modules\Attendance\Support\AttendanceNav;
 use Modules\Attendance\Support\OtHours;
-use Modules\Attendance\Timecards\WorkDate;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
@@ -392,14 +391,11 @@ class EmployeeTimecards extends Component
     /** @return array{punches: Collection<int, Punch>, adjustments: Collection<int, AttendanceAdjustment>} */
     private function detail(Employment $employment, string $date): array
     {
-        [$from, $to] = WorkDate::window($date);
-
         return [
             'punches' => Punch::query()
                 ->with('device')
                 ->where('employment_id', $employment->id)
-                ->where('punched_at', '>=', $from)
-                ->where('punched_at', '<', $to)
+                ->forWorkDay($date)
                 ->orderBy('punched_at')
                 ->get(),
             'adjustments' => AttendanceAdjustment::query()
@@ -416,6 +412,8 @@ class EmployeeTimecards extends Component
             AdjustmentType::ADD_PUNCH => 'Added punch',
             AdjustmentType::VOID_PUNCH => 'Void punch',
             AdjustmentType::CHANGE_PUNCH => 'Changed punch',
+            AdjustmentType::MOVE_PUNCH => 'Moved punch',
+            AdjustmentType::UNDO_MOVE => 'Undo moved punch',
         };
     }
 

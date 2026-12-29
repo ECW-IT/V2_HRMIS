@@ -11,7 +11,6 @@ use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Models\Punch;
-use Modules\Attendance\Timecards\WorkDate;
 use Modules\CoreHr\Enums\EmploymentStatus;
 use Modules\CoreHr\Exports\HrReportExport;
 use Modules\CoreHr\Models\Employment;
@@ -325,8 +324,6 @@ class HomeDashboard extends Component
 
             if ($includeAttendance) {
                 $date = $day->toDateString();
-                [$from, $to] = WorkDate::window($date);
-
                 $roster = Employment::query()
                     ->whereIn('company_id', $companyIds)
                     ->where('status', EmploymentStatus::ACTIVE)
@@ -338,8 +335,7 @@ class HomeDashboard extends Component
 
                 $present = Punch::query()
                     ->where('resolution', PunchResolution::RESOLVED)
-                    ->where('punched_at', '>=', $from)
-                    ->where('punched_at', '<', $to)
+                    ->forWorkDay($date)
                     ->whereHas('employment', fn ($q) => $q->whereIn('company_id', $companyIds))
                     ->selectRaw('employment_id, COUNT(*) as punch_count')
                     ->groupBy('employment_id')

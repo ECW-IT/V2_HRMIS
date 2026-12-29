@@ -4,10 +4,13 @@ namespace Modules\Attendance\Services;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
+use Modules\Attendance\Enums\AdjustmentStatus;
+use Modules\Attendance\Enums\AdjustmentType;
 use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Exceptions\AttendanceNotActive;
 use Modules\Attendance\Exceptions\InvalidPunch;
 use Modules\Attendance\Jobs\RecomputeTimecards;
+use Modules\Attendance\Models\AttendanceAdjustment;
 use Modules\Attendance\Models\Device;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Timecards\WorkDate;
@@ -45,6 +48,8 @@ final class ManualPunchService
 
     public function update(Punch $punch, Device $device, int $deviceUserId, string $punchedAt, ?int $verifyMode, ?int $state): void
     {
+        $this->assertNotMoved($punch);
+
         $oldEmploymentId = $punch->employment_id !== null ? (int) $punch->employment_id : null;
         $oldWorkDate = $oldEmploymentId !== null ? WorkDate::of($punch->punched_at) : null;
 
@@ -89,6 +94,8 @@ final class ManualPunchService
 
     public function delete(Punch $punch): void
     {
+        $this->assertNotMoved($punch, deleting: true);
+
         $employmentId = $punch->employment_id !== null ? (int) $punch->employment_id : null;
         $workDate = $employmentId !== null ? WorkDate::of($punch->punched_at) : null;
 
@@ -97,6 +104,25 @@ final class ManualPunchService
 
         if ($employmentId !== null && $workDate !== null) {
             RecomputeTimecards::dispatch([[$employmentId, $workDate]]);
+        }
+    }
+
+    private function assertNotMoved(Punch $punch, bool $deleting = false): void
+    {
+        $moves = AttendanceAdjustment::withoutGlobalScopes()
+            ->where('punch_id', $punch->id)
+            ->whereIn('type', [AdjustmentType::MOVE_PUNCH, AdjustmentType::UNDO_MOVE])
+            ->get();
+
+        foreach ($moves as $move) {
+            if ($move->type === AdjustmentType::MOVE_PUNCH
+                && in_array($move->status, [AdjustmentStatus::PENDING, AdjustmentStatus::APPROVED], true)) {
+                throw new InvalidPunch('This punch has a move to another work day. Undo or cancel the move first.');
+            }
+        }
+
+        if ($deleting && $moves->isNotEmpty()) {
+            throw new InvalidPunch('This punch has a work day change history and cannot be deleted.');
         }
     }
 

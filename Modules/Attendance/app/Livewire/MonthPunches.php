@@ -7,6 +7,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Modules\Attendance\Services\MonthPunchService;
 use Modules\Attendance\Support\AttendanceNav;
@@ -104,6 +105,16 @@ class MonthPunches extends Component
         $this->locked = false;
         $this->dayHoliday = $result['holiday'] ?? '';
         $this->loaded = true;
+    }
+
+    #[On('day-after-punches-updated')]
+    public function refreshAfterDayAfterUpdate(MonthPunchService $months): void
+    {
+        $this->authorize('attendance.punch.view');
+
+        if ($this->loaded) {
+            $this->loadMonth($months);
+        }
     }
 
     public function applySameTimes(): void

@@ -1,6 +1,9 @@
 <div class="w-full px-4 py-4">
-    <div class="mb-4">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-lg font-semibold text-slate-800">Attendance Edit</h1>
+        @if ($canAdjust)
+            <livewire:attendance.day-after-punches />
+        @endif
     </div>
 
     <div class="mb-4 flex flex-wrap items-end gap-3">

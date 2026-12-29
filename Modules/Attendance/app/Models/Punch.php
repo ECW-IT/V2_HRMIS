@@ -2,11 +2,15 @@
 
 namespace Modules\Attendance\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Attendance\Database\Factories\PunchFactory;
+use Modules\Attendance\Enums\AdjustmentStatus;
+use Modules\Attendance\Enums\AdjustmentType;
 use Modules\Attendance\Enums\PunchResolution;
+use Modules\Attendance\Timecards\WorkDate;
 use Modules\CoreHr\Models\Employment;
 
 class Punch extends Model
@@ -40,6 +44,37 @@ class Punch extends Model
             'verify_mode' => 'integer',
             'raw_state' => 'integer',
         ];
+    }
+
+    /** Raw punches assigned to a work date, including approved moves from the next morning. */
+    public function scopeForWorkDay(Builder $query, string $workDate): Builder
+    {
+        [$from, $to] = WorkDate::window($workDate);
+
+        $moves = function ($sub): void {
+            $sub->selectRaw('1')
+                ->from('attendance_adjustments as punch_moves')
+                ->whereColumn('punch_moves.punch_id', 'punches.id')
+                ->whereColumn('punch_moves.employment_id', 'punches.employment_id')
+                ->where('punch_moves.type', AdjustmentType::MOVE_PUNCH->value)
+                ->where('punch_moves.status', AdjustmentStatus::APPROVED->value);
+        };
+
+        return $query->where(function ($day) use ($from, $to, $workDate, $moves): void {
+            $day->where(function ($normal) use ($from, $to, $moves): void {
+                $normal->where('punches.punched_at', '>=', $from->format('Y-m-d H:i:s'))
+                    ->where('punches.punched_at', '<', $to->format('Y-m-d H:i:s'))
+                    ->whereNotExists(function ($sub) use ($moves): void {
+                        $moves($sub);
+                    });
+            })->orWhere(function ($moved) use ($workDate, $moves): void {
+                $moved->where('punches.resolution', PunchResolution::RESOLVED->value)
+                    ->whereExists(function ($sub) use ($workDate, $moves): void {
+                        $moves($sub);
+                        $sub->where('punch_moves.work_date', $workDate);
+                    });
+            });
+        });
     }
 
     public function device(): BelongsTo

@@ -224,12 +224,10 @@ class Exceptions extends Component
     private function suggest(Timecard $card): string
     {
         $date = Carbon::parse($card->work_date)->toDateString();
-        [$from, $to] = WorkDate::window($date);
         $punch = Punch::query()
             ->where('employment_id', $card->employment_id)
             ->where('resolution', PunchResolution::RESOLVED)
-            ->where('punched_at', '>=', $from)
-            ->where('punched_at', '<', $to)
+            ->forWorkDay($date)
             ->orderBy('punched_at')
             ->first();
 

@@ -26,7 +26,6 @@ use Modules\Attendance\Services\OtApprovalService;
 use Modules\Attendance\Services\TimecardService;
 use Modules\Attendance\Support\AttendanceNav;
 use Modules\Attendance\Support\OtHours;
-use Modules\Attendance\Timecards\WorkDate;
 use Modules\Calendar\Services\HolidayService;
 use Modules\CoreHr\Models\Employment;
 use Modules\CoreHr\Support\OrgUnitOptions;
@@ -325,14 +324,12 @@ class DailyBoard extends Component
         }
 
         $ids = $employments->pluck('id')->all();
-        [$windowFrom, $windowTo] = WorkDate::window($date);
         $isToday = $date === Carbon::now(config('app.timezone'))->toDateString();
 
         $punchCounts = Punch::query()
             ->whereIn('employment_id', $ids)
             ->where('resolution', PunchResolution::RESOLVED)
-            ->where('punched_at', '>=', $windowFrom)
-            ->where('punched_at', '<', $windowTo)
+            ->forWorkDay($date)
             ->groupBy('employment_id')
             ->selectRaw('employment_id, COUNT(*) as punch_count, MIN(punched_at) as first_at, MAX(punched_at) as last_at')
             ->get()

@@ -12,7 +12,6 @@ use Modules\Attendance\Enums\TimecardException;
 use Modules\Attendance\Exceptions\TimecardLocked;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Models\Timecard;
-use Modules\Attendance\Timecards\WorkDate;
 use Modules\CoreHr\Models\Employment;
 use Modules\Leave\Enums\LeaveStatus;
 use Modules\Leave\Models\LeaveRequest;
@@ -626,13 +625,10 @@ final class DailyAttendanceReportService
         }
 
         $ids = $employments->pluck('id')->all();
-        [$from, $to] = WorkDate::window($date);
-
         $punchCounts = Punch::query()
             ->whereIn('employment_id', $ids)
             ->where('resolution', PunchResolution::RESOLVED)
-            ->where('punched_at', '>=', $from)
-            ->where('punched_at', '<', $to)
+            ->forWorkDay($date)
             ->groupBy('employment_id')
             ->selectRaw('employment_id, COUNT(*) as punch_count, MIN(punched_at) as first_at, MAX(punched_at) as last_at')
             ->get()

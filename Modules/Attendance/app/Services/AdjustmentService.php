@@ -2,6 +2,7 @@
 
 namespace Modules\Attendance\Services;
 
+use App\Exceptions\Domain\DomainException;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use Carbon\Carbon;
@@ -15,8 +16,10 @@ use Modules\Attendance\Enums\PunchResolution;
 use Modules\Attendance\Exceptions\AttendanceNotActive;
 use Modules\Attendance\Exceptions\InvalidAdjustment;
 use Modules\Attendance\Models\AttendanceAdjustment;
+use Modules\Attendance\Models\PeriodTimeSummary;
 use Modules\Attendance\Models\Punch;
 use Modules\Attendance\Timecards\WorkDate;
+use Modules\Calendar\Enums\PeriodStatus;
 use Modules\Calendar\Models\PayPeriod;
 use Modules\Calendar\Services\PayPeriodService;
 use Modules\CoreHr\Models\Employment;
@@ -26,7 +29,250 @@ use Modules\Workflow\Services\ApprovalService;
 
 final class AdjustmentService
 {
+    private bool $deferMoveSummaries = false;
+
+    /** @var array<int, PayPeriod> */
+    private array $deferredMovePeriods = [];
+
     public function __construct(private readonly ApprovalService $approvals) {}
+
+    public function movePunch(Punch $punch, string $targetDate, User $by, string $reason = 'Next-day out punch moved to previous work day'): AttendanceAdjustment
+    {
+        return DB::transaction(function () use ($punch, $targetDate, $by, $reason): AttendanceAdjustment {
+            $locked = Punch::query()->whereKey($punch->id)->lockForUpdate()->firstOrFail();
+            if ($locked->employment_id !== null) {
+                $this->authorize($by, Employment::query()->findOrFail($locked->employment_id));
+            }
+            $employment = $this->validateMove($locked, $targetDate);
+            $this->assertReason($reason);
+
+            $at = CarbonImmutable::parse($locked->punched_at, config('app.timezone'));
+
+            return $this->createAdjustment(
+                $employment,
+                $targetDate,
+                AdjustmentType::MOVE_PUNCH,
+                $at->format('Y-m-d H:i:s'),
+                (int) $locked->id,
+                $reason,
+                $by,
+                false,
+                $at->format('Y-m-d H:i:s'),
+            );
+        });
+    }
+
+    /**
+     * Move several punches and refresh each affected summary once.
+     *
+     * @param  list<array{punch_id: int, target_date: string}>  $moves
+     * @return array{moved: int, pending: int, errors: list<string>}
+     */
+    public function movePunches(array $moves, User $by): array
+    {
+        $moved = 0;
+        $pending = 0;
+        $errors = [];
+        $this->deferMoveSummaries = true;
+        $this->deferredMovePeriods = [];
+
+        try {
+            foreach ($moves as $move) {
+                try {
+                    $punch = Punch::query()->find($move['punch_id']);
+                    if ($punch === null) {
+                        throw new InvalidAdjustment('The selected punch was not found.');
+                    }
+                    $adjustment = $this->movePunch($punch, $move['target_date'], $by);
+                    if ($adjustment->status === AdjustmentStatus::PENDING) {
+                        $pending++;
+                    } else {
+                        $moved++;
+                    }
+                } catch (DomainException $e) {
+                    $label = isset($punch) && $punch !== null
+                        ? (string) ($punch->employment?->employee_no ?? '')
+                        : '';
+                    $errors[] = trim($label.' '.$e->getMessage());
+                }
+            }
+
+            $periods = $this->deferredMovePeriods;
+        } finally {
+            $this->deferMoveSummaries = false;
+            $this->deferredMovePeriods = [];
+        }
+
+        foreach ($periods as $period) {
+            app(PeriodCloseService::class)->snapshotCurrentSummaries($period);
+        }
+
+        return ['moved' => $moved, 'pending' => $pending, 'errors' => $errors];
+    }
+
+    public function undoMove(AttendanceAdjustment $move, User $by): AttendanceAdjustment
+    {
+        return DB::transaction(function () use ($move, $by): AttendanceAdjustment {
+            $a = AttendanceAdjustment::query()->whereKey($move->id)->lockForUpdate()->firstOrFail();
+            if ($a->type !== AdjustmentType::MOVE_PUNCH) {
+                throw new InvalidAdjustment('This adjustment is not a moved punch.');
+            }
+
+            $employment = Employment::query()->findOrFail($a->employment_id);
+            $this->authorize($by, $employment);
+
+            if ($a->status === AdjustmentStatus::PENDING) {
+                return $this->cancel($a, $by);
+            }
+
+            if ($a->status !== AdjustmentStatus::APPROVED) {
+                throw new InvalidAdjustment('This move cannot be undone.');
+            }
+
+            $this->assertMovePeriodsOpen($a);
+
+            if ($by->can('attendance.adjust.direct')) {
+                return $this->cancel($a, $by);
+            }
+
+            $exists = AttendanceAdjustment::withoutGlobalScopes()
+                ->where('punch_id', $a->punch_id)
+                ->where('type', AdjustmentType::UNDO_MOVE)
+                ->where('status', AdjustmentStatus::PENDING)
+                ->exists();
+            if ($exists) {
+                throw new InvalidAdjustment('An undo request is already waiting for approval.');
+            }
+
+            $at = CarbonImmutable::parse($a->punched_at, config('app.timezone'));
+
+            return $this->createAdjustment(
+                $employment,
+                Carbon::parse($a->work_date)->toDateString(),
+                AdjustmentType::UNDO_MOVE,
+                $at->format('Y-m-d H:i:s'),
+                (int) $a->punch_id,
+                'Undo move of next-day out punch',
+                $by,
+                true,
+                $at->format('Y-m-d H:i:s'),
+                (int) $a->id,
+            );
+        });
+    }
+
+    private function validateMove(Punch $punch, string $targetDate, ?int $ignoreAdjustmentId = null): Employment
+    {
+        if ($punch->resolution !== PunchResolution::RESOLVED || $punch->employment_id === null) {
+            throw new InvalidAdjustment('Only a resolved punch can be moved.');
+        }
+
+        $employment = Employment::query()->findOrFail($punch->employment_id);
+        $at = CarbonImmutable::parse($punch->punched_at, config('app.timezone'))->timezone(config('app.timezone'));
+        $previous = $at->startOfDay()->subDay()->toDateString();
+
+        if ($targetDate !== $previous) {
+            throw new InvalidAdjustment('The work date must be the day before the punch date.');
+        }
+
+        if ($at->hour >= 12) {
+            throw new InvalidAdjustment('Only a morning punch can be moved to the previous day.');
+        }
+
+        $original = WorkDate::of($at);
+        if ($original === $targetDate) {
+            throw new InvalidAdjustment('This punch already belongs to the previous work day.');
+        }
+
+        $this->assertAttendanceActive($employment, $targetDate);
+        $this->assertWorkDateAllowed($employment, $targetDate, $at);
+        $this->assertMoveDateOpen((int) $employment->company_id, $targetDate);
+        $this->assertMoveDateOpen((int) $employment->company_id, $original);
+
+        $conflict = AttendanceAdjustment::withoutGlobalScopes()
+            ->where('punch_id', $punch->id)
+            ->whereIn('type', [AdjustmentType::VOID_PUNCH, AdjustmentType::CHANGE_PUNCH, AdjustmentType::MOVE_PUNCH])
+            ->whereIn('status', [AdjustmentStatus::PENDING, AdjustmentStatus::APPROVED])
+            ->when($ignoreAdjustmentId !== null, fn ($q) => $q->whereKeyNot($ignoreAdjustmentId))
+            ->exists();
+
+        if ($conflict) {
+            throw new InvalidAdjustment('This punch already has a move, void, or change adjustment.');
+        }
+
+        $earlier = false;
+        foreach (app(TimecardService::class)->effectivePunches((int) $employment->id, $targetDate) as $time) {
+            if ($time->lt($at)) {
+                $earlier = true;
+                break;
+            }
+        }
+        if (! $earlier) {
+            throw new InvalidAdjustment('The previous work day has no earlier punch.');
+        }
+
+        return $employment;
+    }
+
+    private function assertMoveDateOpen(int $companyId, string $date): void
+    {
+        $closed = PayPeriod::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereDate('start_date', '<=', $date)
+            ->whereDate('end_date', '>=', $date)
+            ->where('status', PeriodStatus::CLOSED)
+            ->exists();
+
+        if ($closed || app(PayPeriodService::class)->isDateLocked($companyId, $date)) {
+            throw new InvalidAdjustment('That period is closed.');
+        }
+    }
+
+    /** @return array{0: string, 1: string} Target work date and original work date. */
+    private function moveDates(AttendanceAdjustment $a): array
+    {
+        $at = CarbonImmutable::parse($a->punched_at, config('app.timezone'));
+
+        return [Carbon::parse($a->work_date)->toDateString(), WorkDate::of($at)];
+    }
+
+    private function assertMovePeriodsOpen(AttendanceAdjustment $a): void
+    {
+        foreach ($this->moveDates($a) as $date) {
+            $this->assertMoveDateOpen((int) $a->company_id, $date);
+        }
+    }
+
+    private function recomputeMove(AttendanceAdjustment $a): void
+    {
+        $refresh = [];
+
+        foreach (array_unique($this->moveDates($a)) as $date) {
+            app(TimecardService::class)->compute((int) $a->employment_id, $date);
+
+            $periods = PayPeriod::query()
+                ->where('company_id', $a->company_id)
+                ->whereDate('start_date', '<=', $date)
+                ->whereDate('end_date', '>=', $date)
+                ->where('status', PeriodStatus::OPEN)
+                ->get();
+
+            foreach ($periods as $period) {
+                if (! PeriodTimeSummary::query()->where('pay_period_id', $period->id)->exists()) {
+                    continue;
+                }
+                $refresh[(int) $period->id] = $period;
+            }
+        }
+
+        foreach ($refresh as $id => $period) {
+            if ($this->deferMoveSummaries) {
+                $this->deferredMovePeriods[$id] = $period;
+            } else {
+                app(PeriodCloseService::class)->snapshotCurrentSummaries($period);
+            }
+        }
+    }
 
     public function addPunch(
         Employment $e,
@@ -257,6 +503,24 @@ final class AdjustmentService
         if ($a->status === AdjustmentStatus::APPROVED) {
             $this->authorizeDirect($by, $employment);
 
+            if ($a->type === AdjustmentType::MOVE_PUNCH) {
+                return DB::transaction(function () use ($a, $by): AttendanceAdjustment {
+                    $this->assertMovePeriodsOpen($a);
+                    $a->update([
+                        'status' => AdjustmentStatus::CANCELLED,
+                        'decided_by' => $by->id,
+                        'decided_at' => now(),
+                    ]);
+                    $this->recomputeMove($a);
+
+                    return $a->fresh();
+                });
+            }
+
+            if ($a->type === AdjustmentType::UNDO_MOVE) {
+                throw new InvalidAdjustment('This adjustment cannot be cancelled.');
+            }
+
             $workDate = Carbon::parse($a->work_date)->toDateString();
             if (app(PayPeriodService::class)->isDateLocked((int) $a->company_id, $workDate)) {
                 throw new InvalidAdjustment('That period is closed.');
@@ -290,16 +554,70 @@ final class AdjustmentService
     /** Count of PENDING adjustments with work_date inside the period. */
     public function pendingCount(PayPeriod $period): int
     {
+        $start = Carbon::parse($period->start_date)->toDateString();
+        $end = Carbon::parse($period->end_date)->toDateString();
+
         return AttendanceAdjustment::withoutGlobalScopes()
             ->where('company_id', $period->company_id)
             ->where('status', AdjustmentStatus::PENDING)
-            ->whereDate('work_date', '>=', Carbon::parse($period->start_date)->toDateString())
-            ->whereDate('work_date', '<=', Carbon::parse($period->end_date)->toDateString())
+            ->where(function ($query) use ($start, $end): void {
+                $query->where(function ($q) use ($start, $end): void {
+                    $q->whereDate('work_date', '>=', $start)
+                        ->whereDate('work_date', '<=', $end);
+                })->orWhere(function ($q) use ($start, $end): void {
+                    $q->whereIn('type', [AdjustmentType::MOVE_PUNCH, AdjustmentType::UNDO_MOVE])
+                        ->whereDate('punched_at', '>=', $start)
+                        ->whereDate('punched_at', '<=', $end);
+                });
+            })
             ->count();
     }
 
     public function markApproved(AttendanceAdjustment $a, User $by): AttendanceAdjustment
     {
+        if (in_array($a->type, [AdjustmentType::MOVE_PUNCH, AdjustmentType::UNDO_MOVE], true)) {
+            return DB::transaction(function () use ($a, $by): AttendanceAdjustment {
+                $a = AttendanceAdjustment::withoutGlobalScopes()->whereKey($a->id)->lockForUpdate()->firstOrFail();
+                if ($a->status !== AdjustmentStatus::PENDING) {
+                    throw new InvalidAdjustment('This adjustment is no longer waiting for approval.');
+                }
+
+                if ($a->type === AdjustmentType::MOVE_PUNCH) {
+                    $punch = Punch::query()->whereKey($a->punch_id)->lockForUpdate()->first();
+                    if ($punch === null || (int) $punch->employment_id !== (int) $a->employment_id) {
+                        throw new InvalidAdjustment('The original punch is no longer available for this employee.');
+                    }
+                    $this->validateMove($punch, Carbon::parse($a->work_date)->toDateString(), (int) $a->id);
+                } else {
+                    $this->assertMovePeriodsOpen($a);
+                    $move = AttendanceAdjustment::withoutGlobalScopes()
+                        ->where('punch_id', $a->punch_id)
+                        ->where('employment_id', $a->employment_id)
+                        ->where('type', AdjustmentType::MOVE_PUNCH)
+                        ->where('status', AdjustmentStatus::APPROVED)
+                        ->lockForUpdate()
+                        ->first();
+                    if ($move === null) {
+                        throw new InvalidAdjustment('This punch is no longer moved.');
+                    }
+                    $move->update([
+                        'status' => AdjustmentStatus::CANCELLED,
+                        'decided_by' => $by->id,
+                        'decided_at' => now(),
+                    ]);
+                }
+
+                $a->update([
+                    'status' => AdjustmentStatus::APPROVED,
+                    'decided_by' => $by->id,
+                    'decided_at' => now(),
+                ]);
+                $this->recomputeMove($a);
+
+                return $a->fresh();
+            });
+        }
+
         $a->update([
             'status' => AdjustmentStatus::APPROVED,
             'decided_by' => $by->id,
@@ -358,7 +676,11 @@ final class AdjustmentService
                 if ($cancelAdjustmentId !== null) {
                     $this->cancelApprovedAddQuietly($cancelAdjustmentId, $by);
                 }
-                app(TimecardService::class)->compute((int) $e->id, $workDate);
+                if ($type === AdjustmentType::MOVE_PUNCH) {
+                    $this->recomputeMove($adjustment);
+                } else {
+                    app(TimecardService::class)->compute((int) $e->id, $workDate);
+                }
 
                 return $adjustment->fresh();
             }
@@ -385,7 +707,14 @@ final class AdjustmentService
                 'old_time' => $type === AdjustmentType::ADD_PUNCH ? null : $resolvedOld,
                 'reason' => $reason,
             ];
-            if ($cancelAdjustmentId !== null) {
+            if ($type === AdjustmentType::MOVE_PUNCH || $type === AdjustmentType::UNDO_MOVE) {
+                $original = WorkDate::of(CarbonImmutable::parse($punchedAt, config('app.timezone')));
+                $payload['old_work_date'] = $type === AdjustmentType::MOVE_PUNCH ? $original : $workDate;
+                $payload['new_work_date'] = $type === AdjustmentType::MOVE_PUNCH ? $workDate : $original;
+                if ($type === AdjustmentType::UNDO_MOVE) {
+                    $payload['undo_adjustment_id'] = $cancelAdjustmentId;
+                }
+            } elseif ($cancelAdjustmentId !== null) {
                 $payload['cancel_adjustment_id'] = $cancelAdjustmentId;
             }
 
@@ -426,6 +755,15 @@ final class AdjustmentService
 
     private function assertPunchNotAlreadyReplaced(int $punchId): void
     {
+        $moved = AttendanceAdjustment::withoutGlobalScopes()
+            ->where('punch_id', $punchId)
+            ->where('type', AdjustmentType::MOVE_PUNCH)
+            ->whereIn('status', [AdjustmentStatus::PENDING, AdjustmentStatus::APPROVED])
+            ->exists();
+        if ($moved) {
+            throw new InvalidAdjustment('This punch has a move to another work day. Undo or cancel the move first.');
+        }
+
         $exists = AttendanceAdjustment::withoutGlobalScopes()
             ->where('punch_id', $punchId)
             ->whereIn('type', [AdjustmentType::VOID_PUNCH, AdjustmentType::CHANGE_PUNCH])

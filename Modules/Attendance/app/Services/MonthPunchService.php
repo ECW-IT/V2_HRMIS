@@ -340,9 +340,33 @@ final class MonthPunchService
             ->orderBy('punched_at')
             ->get();
 
+        $moves = AttendanceAdjustment::query()
+            ->where('employment_id', $employment->id)
+            ->where('type', AdjustmentType::MOVE_PUNCH)
+            ->where('status', AdjustmentStatus::APPROVED)
+            ->whereNotNull('punch_id')
+            ->get();
+        $movedTo = [];
+        foreach ($moves as $move) {
+            $movedTo[(int) $move->punch_id] = $move->work_date->toDateString();
+        }
+
+        $incomingIds = array_keys(array_filter(
+            $movedTo,
+            fn (string $date) => $date >= $start->toDateString() && $date <= $end->toDateString(),
+        ));
+        if ($incomingIds !== []) {
+            $incoming = Punch::query()
+                ->where('employment_id', $employment->id)
+                ->where('resolution', PunchResolution::RESOLVED)
+                ->whereIn('id', $incomingIds)
+                ->get();
+            $rawPunches = $rawPunches->concat($incoming)->unique('id')->sortBy('punched_at')->values();
+        }
+
         $rawByDate = [];
         foreach ($rawPunches as $punch) {
-            $rawByDate[WorkDate::of($punch->punched_at)][] = $punch;
+            $rawByDate[$movedTo[(int) $punch->id] ?? WorkDate::of($punch->punched_at)][] = $punch;
         }
 
         $days = [];

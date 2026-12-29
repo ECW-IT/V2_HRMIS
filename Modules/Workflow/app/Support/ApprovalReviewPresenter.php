@@ -715,6 +715,13 @@ final class ApprovalReviewPresenter
             self::row('Date and time', $oldTime, $newTime, true),
         ];
 
+        if (in_array($typeRaw, [AdjustmentType::MOVE_PUNCH->value, AdjustmentType::UNDO_MOVE->value], true)) {
+            $rows = [
+                self::row('Punch time', $oldTime, $newTime, false),
+                self::row('Work date', self::display($payload['old_work_date'] ?? null), self::display($payload['new_work_date'] ?? null), true),
+            ];
+        }
+
         $reason = $payload['reason'] ?? null;
         if ($reason !== null && $reason !== '') {
             $rows[] = self::row('Reason', '—', self::display($reason), true);
